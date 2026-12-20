@@ -456,41 +456,112 @@ class MainActivity : Activity() {
     }
 
     private fun home(): View {
-        val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(14), dp(4), dp(14), dp(6)); setBackgroundColor(Color.BLACK) }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(5, 7, 13))
+            setPadding(dp(18), dp(8), dp(18), dp(14))
+        }
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        head.addView(tv(Brain.p().getString("ui_brand", "J A R V I S") ?: "J A R V I S", 14f, CY).apply { letterSpacing = 0.3f }, LinearLayout.LayoutParams(0, -2, 1f))
-        val h = tv(hudText(), 12f, DIM); hud = h; head.addView(h)
-        c.addView(head)
-        if (Updater.newVersion > Updater.current(this)) c.addView(pill("Update available · tap to install", true) { doUpdate() })
-        val notice = Brain.p().getString("remote_notice", "") ?: ""
-        if (notice.isNotEmpty()) c.addView(tv(notice, 12f, DIM).apply { gravity = Gravity.CENTER })
-        val dash = HudDashboardView(this)
-        hudView = dash
-        dash.stateLabel = if (Brain.on) Brain.state else "STANDBY"
-        val bm = getSystemService(BATTERY_SERVICE) as BatteryManager
-        dash.batteryLabel = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).toString() + "%"
-        dash.networkLabel = "DEVICE LINK"
-        dash.onAction = { action ->
-            when (action) {
-                "core" -> { if (Brain.speaking) Brain.interrupt() else toggleLive() }
-                "voice" -> toggleLive()
-                "device" -> Brain.submit("battery")
-                "quick" -> show(2)
-                else -> Brain.submit("time")
+        val menu = tv("☰", 24f, Color.WHITE).apply {
+            setPadding(dp(4), dp(8), dp(16), dp(8))
+            setOnClickListener { showChatDrawer() }
+        }
+        head.addView(menu)
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(tv("JARVIS", 17f, Color.WHITE).apply { typeface = Typeface.create("sans-serif-medium", Typeface.BOLD); letterSpacing = .12f })
+        brand.addView(tv("PERSONAL AI ASSISTANT", 9f, DIM).apply { letterSpacing = .12f })
+        head.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        val status = tv(hudText(), 11f, DIM).apply { gravity = Gravity.CENTER_VERTICAL }
+        hud = status
+        head.addView(status)
+        root.addView(head, lp(-1, dp(48)))
+
+        val center = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        }
+        val greeting = tv("Hello, I'm JARVIS", 25f, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        }
+        center.addView(greeting)
+        center.addView(tv("Your day, your device, your AI.", 12f, DIM).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(5), 0, dp(2))
+        })
+        val orb = OrbView(this).apply {
+            photo = avatar()
+            amp = if (Brain.on) .1f else .035f
+            setOnClickListener { toggleLive() }
+        }
+        orbV = orb
+        center.addView(orb, LinearLayout.LayoutParams(-1, dp(218)))
+        val state = tv(if (Brain.on) Brain.state.uppercase() else "READY WHEN YOU ARE", 11f, CY).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = .14f
+            setPadding(0, dp(2), 0, dp(10))
+        }
+        hState = state
+        center.addView(state)
+        val sub = tv(if (Brain.on) "Live · talk any time" else "Ask anything or start a voice conversation", 12f, DIM).apply { gravity = Gravity.CENTER }
+        hSub = sub
+        center.addView(sub)
+        root.addView(center, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val actions = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
+        val live = pill(if (Brain.on) "■  END LIVE" else "◉  LIVE CONVERSATION", true) { toggleLive() }
+        liveB = live
+        actions.addView(live, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(pill("✎  NEW CHAT") {
+            Brain.p().edit().remove("act").apply()
+            Brain.lastA = ""; Brain.pending = ""
+            show(1)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(actions)
+
+        val composer = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = shape(0xFF151A24.toInt(), 0xFF263448.toInt(), 26)
+            setPadding(dp(12), dp(3), dp(5), dp(3))
+        }
+        val prompt = EditText(this).apply {
+            hint = "Message JARVIS…"
+            setHintTextColor(DIM)
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            singleLine = true
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            setPadding(dp(8), dp(11), dp(8), dp(11))
+            background = null
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                    val message = text.toString().trim()
+                    if (message.isNotEmpty()) { text.clear(); show(1); Brain.submit(message) }
+                    true
+                } else false
             }
         }
-        c.addView(dash, LinearLayout.LayoutParams(-1, 0, 1f))
-        val hs = tv(Brain.p().getString("ui_home_title", "STANDBY") ?: "STANDBY", 22f).apply { typeface = Typeface.create("sans-serif-light", Typeface.NORMAL); gravity = Gravity.CENTER }
-        hState = hs; c.addView(hs)
-        val sub = tv(Brain.p().getString("ui_home_subtitle", "Tap LIVE and just talk") ?: "Tap LIVE and just talk", 11f, DIM).apply { gravity = Gravity.CENTER }; hSub = sub; c.addView(sub)
-        val chips = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        val actions = try { JSONArray(Brain.p().getString("ui_quick_actions", "[\"torch\",\"battery\",\"time\"]")) } catch (_: Exception) { JSONArray(listOf("torch", "battery", "time")) }
-        for (i in 0 until actions.length()) {
-            val command = actions.optString(i).trim()
-            if (command.isNotEmpty()) chips.addView(pill(command.replaceFirstChar { it.uppercase() }) { Brain.submit(command) })
+        composer.addView(prompt)
+        val send = tv("↑", 22f, BG).apply {
+            gravity = Gravity.CENTER
+            background = shape(CY, CY, 22)
+            setPadding(dp(13), dp(5), dp(13), dp(5))
+            setOnClickListener {
+                val message = prompt.text.toString().trim()
+                if (message.isNotEmpty()) { prompt.text.clear(); show(1); Brain.submit(message) }
+            }
         }
-        c.addView(chips, lp(-1, -2, 0, 4, 0, 0))
-        return c
+        composer.addView(send)
+        root.addView(composer, lp(-1, -2, 0, 12, 0, 4))
+
+        val quick = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        for ((label, command) in listOf("Battery" to "battery", "Time" to "time", "Torch" to "torch")) {
+            quick.addView(pill(label) { Brain.submit(command) })
+        }
+        root.addView(quick)
+        return root
     }
 
     // Separate full-screen black chat workspace. No HUD/photo remains behind it.
