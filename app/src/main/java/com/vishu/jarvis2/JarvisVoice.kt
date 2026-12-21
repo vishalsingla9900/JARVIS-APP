@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -54,6 +55,7 @@ object JarvisVoice {
     @Volatile var level = 0f                  // microphone loudness 0..1 (drives the avatar)
     @Volatile var lastHeard = ""
     @Volatile var last = ""
+    @Volatile private var lastTtsEndAt = 0L
     @Volatile var oneShotRate: Float? = null
     private var lastActive = 0L
 
@@ -127,12 +129,14 @@ object JarvisVoice {
 
                         override fun onDone(utteranceId: String?) {
                             speaking = false
+                            lastTtsEndAt = SystemClock.elapsedRealtime()
                             onState?.invoke(if (awake) "listening" else "sleeping")
                         }
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
                             speaking = false
+                            lastTtsEndAt = SystemClock.elapsedRealtime()
                         }
                     })
                     val w = waiting.toList()
@@ -646,7 +650,8 @@ object JarvisListener {
                 }
                 val heard = PhoneCommands.norm(text)
                 val spoken = PhoneCommands.norm(JarvisVoice.last)
-                val likelyOwnTts = JarvisVoice.speaking && spoken.isNotBlank() &&
+                val recentTts = JarvisVoice.speaking || SystemClock.elapsedRealtime() - JarvisVoice.lastTtsEndAt < 1800L
+                val likelyOwnTts = recentTts && spoken.isNotBlank() &&
                     (spoken.contains(heard) || heard.contains(spoken) ||
                         heard.split(" ").filter { it.length > 2 }.toSet().intersect(
                             spoken.split(" ").filter { it.length > 2 }.toSet()
