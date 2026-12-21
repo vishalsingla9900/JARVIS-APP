@@ -338,7 +338,7 @@ You may get SCREEN text of the current app; use it to answer questions about the
             }
             if (inString) {
                 if (escaped) escaped = false
-                else if (ch == '\\\\') escaped = true
+                else if (ch == '\\') escaped = true
                 else if (ch == '"') inString = false
                 continue
             }
