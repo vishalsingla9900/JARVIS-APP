@@ -96,7 +96,8 @@ object ConnectorHub {
         Connector("wikimedia-commons", "Wikimedia Commons API", "Search openly licensed media and images", "Free APIs", setupUrl = "https://www.mediawiki.org/wiki/API:Main_page", freeInfo = "FREE API · NO KEY · attribution/licensing applies"),
         Connector("openfda", "openFDA", "Public FDA drug, device and food datasets", "Free APIs", setupUrl = "https://open.fda.gov/apis/", freeInfo = "FREE API · NO KEY · rate limits apply"),
         Connector("cdc-data", "CDC Public Data API", "Public health datasets and statistics", "Free APIs", setupUrl = "https://data.cdc.gov/", freeInfo = "FREE API · NO KEY · dataset-specific limits"),
-        Connector("picsum", "Lorem Picsum", "Placeholder photos for UI and app previews", "Free APIs", setupUrl = "https://picsum.photos/", freeInfo = "FREE API · NO KEY · image service")
+        Connector("picsum", "Lorem Picsum", "Placeholder photos for UI and app previews", "Free APIs", setupUrl = "https://picsum.photos/", freeInfo = "FREE API · NO KEY · image service"),
+        Connector("nasa", "NASA APIs", "Astronomy pictures, space data and Earth imagery", "Free APIs", setupUrl = "https://api.nasa.gov/", freeInfo = "FREE API KEY · signup required · rate limits apply")
     )
 
     fun autoSelect(context: Context): Boolean =
