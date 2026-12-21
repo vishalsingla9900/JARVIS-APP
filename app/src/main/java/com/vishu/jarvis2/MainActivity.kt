@@ -506,6 +506,17 @@ class MainActivity : Activity() {
                 if (clean.isNotEmpty()) Brain.submit(clean)
             }
         }
+        @JavascriptInterface fun speakText(message: String) {
+            val clean = message.trim()
+            if (clean.isNotEmpty()) Brain.speak(clean)
+        }
+        @JavascriptInterface fun copyText(message: String) {
+            runOnUiThread {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("JARVIS reply", message))
+                Tools.toast("Copied")
+            }
+        }
         @JavascriptInterface fun openTab(index: Int) {
             runOnUiThread { if (index in 0..4) show(index) }
         }
