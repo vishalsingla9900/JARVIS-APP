@@ -301,19 +301,49 @@ class MainActivity : Activity() {
 
     // ---------- shell: full-screen ChatGPT-style workspace; navigation lives in the top menu ----------
     private fun shell() {
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val fl = FrameLayout(this); content = fl
-        root.addView(fl, FrameLayout.LayoutParams(-1, -1))
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+        }
+        val fl = FrameLayout(this)
+        content = fl
+        root.addView(fl, LinearLayout.LayoutParams(-1, 0, 1f))
         navs.clear()
+        val navBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(5), dp(8), dp(7))
+            background = shape(0xFF090D18.toInt(), 0x332B3650, 22)
+        }
+        val destinations = listOf(0, 1, 3, 4)
+        val labels = listOf("⌂\nHome", "▤\nChats", "◷\nHistory", "⚙\nSettings")
+        labels.forEachIndexed { index, label ->
+            val item = tv(label, 11f, DIM).apply {
+                gravity = Gravity.CENTER
+                setLineSpacing(0f, 0.92f)
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                isAllCaps = false
+                setOnClickListener { show(destinations[index]) }
+            }
+            navs.add(item)
+            navBar.addView(item, LinearLayout.LayoutParams(0, dp(54), 1f))
+        }
+        root.addView(navBar, LinearLayout.LayoutParams(-1, dp(66)).apply {
+            setMargins(dp(10), dp(3), dp(10), dp(5))
+        })
         setContentView(root)
         if (!Brain.flag("setup", false)) Brain.p().edit().putBoolean("setup", true).apply()
-        show(0) // Always open the JARVIS Home screen; Settings is opened only from the menu.
+        show(0)
         checkUpdates()
     }
 
     private fun show(i: Int) {
         tab = i; hState = null; hSub = null; hud = null; hChat = null; hScroll = null; orbV = null; hudView = null; homeMic = null
-        for (k in navs.indices) navs[k].setTextColor(if (k == i) CY else DIM)
+        val navDestinations = listOf(0, 1, 3, 4)
+        for (k in navs.indices) {
+            navs[k].setTextColor(if (navDestinations[k] == i) CY else DIM)
+            navs[k].background = if (navDestinations[k] == i) shape(0x332D3B62, 0x225EE7FF, 16) else null
+        }
         content?.removeAllViews()
         val v = when (i) { 0 -> home(); 1 -> chat(); 2 -> autos(); 3 -> activityTab(); else -> settings() }
         v.alpha = 0f; content?.addView(v); v.animate().alpha(1f).setDuration(180).start()
@@ -478,6 +508,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun openTab(index: Int) {
             runOnUiThread { if (index in 0..4) show(index) }
         }
+        @JavascriptInterface fun setWakeEnabled(enabled: Boolean) {
+            Brain.p().edit().putBoolean("wake", enabled).apply()
+            runOnUiThread { Tools.toast(if (enabled) "Wake word enabled" else "Wake word disabled") }
+        }
+        @JavascriptInterface fun isWakeEnabled(): Boolean = Brain.flag("wake", false)
     }
 
     private fun home(): View {
@@ -486,11 +521,16 @@ class MainActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
-            webViewClient = WebViewClient()
             addJavascriptInterface(HomeBridge(), "JarvisNative")
             loadUrl("file:///android_asset/jarvis_home.html")
         }
         homeWeb = web
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                view?.evaluateJavascript("window.jarvisSetWake && window.jarvisSetWake(" + Brain.flag("wake", false) + ")", null)
+            }
+        }
         return web
     }
 
