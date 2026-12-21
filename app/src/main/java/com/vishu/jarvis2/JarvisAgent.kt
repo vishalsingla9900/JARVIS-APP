@@ -127,23 +127,23 @@ class JarvisAgent(
 
     private fun act(svc: JarvisService, snap: JarvisService.Snap, cmd: String, arg: String): Boolean =
         when (cmd) {
-            "click" -> {
-                val node = nodeAt(snap, arg) ?: return false
+            "click" -> nodeAt(snap, arg)?.let { node ->
                 val label = (node.text ?: node.contentDescription ?: "").toString()
                 if (sensitiveAction.containsMatchIn(label)) {
                     blockedReason = "सुरक्षा के लिए भुगतान, खरीद या खाता हटाने वाला बटन दबाने से पहले रोक दिया। यह अंतिम कदम आप खुद जाँचकर करें।"
                     false
                 } else svc.clickNode(node)
-            }
+            } ?: false
             "type" -> {
                 val i = arg.substringBefore('|').trim()
                 val t = arg.substringAfter('|', "")
-                val node = nodeAt(snap, i) ?: return false
-                val label = (node.text ?: node.contentDescription ?: "").toString()
-                if (sensitiveField.containsMatchIn(label) || sensitiveField.containsMatchIn(t)) {
-                    blockedReason = "सुरक्षा के लिए password, OTP, PIN या card details भरने से रोक दिया।"
-                    false
-                } else svc.setNodeText(node, t)
+                nodeAt(snap, i)?.let { node ->
+                    val label = (node.text ?: node.contentDescription ?: "").toString()
+                    if (sensitiveField.containsMatchIn(label) || sensitiveField.containsMatchIn(t)) {
+                        blockedReason = "सुरक्षा के लिए password, OTP, PIN या card details भरने से रोक दिया।"
+                        false
+                    } else svc.setNodeText(node, t)
+                } ?: false
             }
             "scroll" -> nodeAt(snap, arg)?.let { svc.scrollNode(it) } ?: svc.scroll()
             "swipe" -> svc.swipe(arg)
