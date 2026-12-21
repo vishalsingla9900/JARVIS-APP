@@ -66,7 +66,27 @@ object ConnectorHub {
         Connector("wikipedia", "Wikipedia REST API", "Article summaries and encyclopedia content", "Free APIs", setupUrl = "https://en.wikipedia.org/api/rest_v1/", freeInfo = "FREE API · NO KEY · usage policy applies"),
         Connector("openlibrary", "Open Library", "Book search, editions and author data", "Free APIs", setupUrl = "https://openlibrary.org/developers/api", freeInfo = "FREE API · NO KEY · fair-use limits"),
         Connector("jsonplaceholder", "JSONPlaceholder", "Demo REST API for testing and prototypes", "Free APIs", setupUrl = "https://jsonplaceholder.typicode.com/guide/", freeInfo = "FREE API · NO KEY · test data only"),
-        Connector("dummyjson", "DummyJSON", "Mock products, users and test data", "Free APIs", setupUrl = "https://dummyjson.com/docs", freeInfo = "FREE API · NO KEY · mock data only")
+        Connector("dummyjson", "DummyJSON", "Mock products, users and test data", "Free APIs", setupUrl = "https://dummyjson.com/docs", freeInfo = "FREE API · NO KEY · mock data only"),
+        Connector("restcountries", "REST Countries", "Country names, flags, currencies and languages", "Free APIs", setupUrl = "https://restcountries.com/", freeInfo = "FREE API · NO KEY · public data"),
+        Connector("usgs-earthquakes", "USGS Earthquakes", "Live earthquake events and seismic feeds", "Free APIs", setupUrl = "https://earthquake.usgs.gov/fdsnws/event/1/", freeInfo = "FREE API · NO KEY · public data"),
+        Connector("sunrise-sunset", "Sunrise-Sunset", "Sunrise, sunset and daylight times by coordinates", "Free APIs", setupUrl = "https://sunrise-sunset.org/api", freeInfo = "FREE API · NO KEY · fair-use limits"),
+        Connector("ipify", "ipify", "Public IP address lookup", "Free APIs", setupUrl = "https://www.ipify.org/", freeInfo = "FREE API · NO KEY"),
+        Connector("randomuser", "Random User", "Generate sample user profiles for testing", "Free APIs", setupUrl = "https://randomuser.me/documentation", freeInfo = "FREE API · NO KEY · generated test data"),
+        Connector("dog-ceo", "Dog CEO API", "Random dog images and breed lists", "Free APIs", setupUrl = "https://dog.ceo/dog-api/", freeInfo = "FREE API · NO KEY"),
+        Connector("pokeapi", "PokéAPI", "Pokémon species, abilities and game data", "Free APIs", setupUrl = "https://pokeapi.co/docs/v2", freeInfo = "FREE API · NO KEY · community service"),
+        Connector("swapi", "SWAPI", "Star Wars films, people, planets and vehicles", "Free APIs", setupUrl = "https://swapi.dev/documentation", freeInfo = "FREE API · NO KEY"),
+        Connector("tvmaze", "TVmaze", "TV shows, episodes, schedules and cast", "Free APIs", setupUrl = "https://www.tvmaze.com/api", freeInfo = "FREE API · NO KEY · rate limits apply"),
+        Connector("opentdb", "Open Trivia DB", "Trivia questions by category and difficulty", "Free APIs", setupUrl = "https://opentdb.com/api_config.php", freeInfo = "FREE API · NO KEY · request limits apply"),
+        Connector("dictionaryapi", "Free Dictionary API", "English word definitions and phonetics", "Free APIs", setupUrl = "https://dictionaryapi.dev/", freeInfo = "FREE API · NO KEY"),
+        Connector("jokeapi", "JokeAPI", "Programming, misc and themed jokes", "Free APIs", setupUrl = "https://jokeapi.dev/", freeInfo = "FREE API · NO KEY · content filters available"),
+        Connector("spaceflight-news", "Spaceflight News API", "Space industry articles and launch news", "Free APIs", setupUrl = "https://spaceflightnewsapi.net/documentation", freeInfo = "FREE API · NO KEY · fair-use limits"),
+        Connector("worldbank", "World Bank Open Data", "Country indicators, population and development data", "Free APIs", setupUrl = "https://datahelpdesk.worldbank.org/knowledgebase/articles/889392-about-the-indicators-api-documentation", freeInfo = "FREE API · NO KEY · public data"),
+        Connector("crossref", "Crossref", "Research papers, DOI and scholarly metadata", "Free APIs", setupUrl = "https://www.crossref.org/documentation/retrieve-metadata/rest-api/", freeInfo = "FREE API · NO KEY · polite pool via contact email"),
+        Connector("gutendex", "Gutendex", "Project Gutenberg public-domain book catalogue", "Free APIs", setupUrl = "https://gutendex.com/", freeInfo = "FREE API · NO KEY · public-domain catalogue"),
+        Connector("musicbrainz", "MusicBrainz", "Open music artist, release and recording database", "Free APIs", setupUrl = "https://musicbrainz.org/doc/MusicBrainz_API", freeInfo = "FREE API · NO KEY · max 1 request/sec + User-Agent"),
+        Connector("itunes-search", "Apple iTunes Search", "Search music, podcasts, films and apps", "Free APIs", setupUrl = "https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/", freeInfo = "FREE API · NO KEY · request limits apply"),
+        Connector("hackernews", "Hacker News API", "Live stories, comments and user profiles", "Free APIs", setupUrl = "https://github.com/HackerNews/API", freeInfo = "FREE API · NO KEY"),
+        Connector("picsum", "Lorem Picsum", "Placeholder photos for UI and app previews", "Free APIs", setupUrl = "https://picsum.photos/", freeInfo = "FREE API · NO KEY · image service")
     )
 
     fun autoSelect(context: Context): Boolean =
