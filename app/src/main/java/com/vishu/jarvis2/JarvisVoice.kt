@@ -494,7 +494,6 @@ object JarvisListener {
 
     fun stop() {
         running = false
-        handling = false
         main.post { destroy() }
         setBeepMuted(false)
         JarvisVoice.onState?.invoke("stopped")
