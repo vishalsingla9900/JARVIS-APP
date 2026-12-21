@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis AI</title>
+<style>
+:root{--bg1:#0b0b2b;--bg2:#2a1a6e;--bg3:#4b6bff;--glass:rgba(255,255,255,.10);--border:rgba(255,255,255,.22);--text:#fff;--muted:rgba(255,255,255,.65);--accent:#8f7bff}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);min-height:100vh;background:radial-gradient(circle at 20% 10%,var(--bg3) 0,transparent 45%),radial-gradient(circle at 85% 85%,#a15cff 0,transparent 40%),linear-gradient(160deg,var(--bg1),var(--bg2));background-attachment:fixed;overflow-x:hidden}
+.app{max-width:480px;margin:0 auto;padding:18px 18px 110px;min-height:100vh}
+.glass{background:var(--glass);border:1px solid var(--border);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:22px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:600;font-size:18px}
+.logo i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:linear-gradient(135deg,#fff,#b7a8ff);color:#2a1a6e}
+.iconbtn{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;cursor:pointer;border:1px solid var(--border);background:var(--glass);color:#fff;font-size:18px}
+.status{font-size:12px;color:var(--muted);text-align:center}
+.status b{display:inline-block;width:7px;height:7px;border-radius:50%;background:#59f08a;margin-right:6px;box-shadow:0 0 8px #59f08a}
+.orb-wrap{display:grid;place-items:center;margin:26px 0 12px;position:relative;height:230px}
+.orb{width:170px;height:170px;border-radius:50%;cursor:pointer;position:relative;background:radial-gradient(circle at 30% 28%,#fff 0,#c9bcff 12%,#7b6cff 40%,#2b1d8f 75%,#120a45 100%);box-shadow:0 0 60px 10px rgba(143,123,255,.55),inset -14px -18px 40px rgba(0,0,0,.45),inset 10px 10px 30px rgba(255,255,255,.35);animation:float 5s ease-in-out infinite}
+.orb:before,.orb:after{content:"";position:absolute;inset:-18px;border-radius:50%;border:1.5px solid rgba(255,255,255,.28);animation:pulse 2.8s ease-out infinite}
+.orb:after{border-color:rgba(143,123,255,.5);animation-delay:1.4s}
+.orb.listening{animation:float 1.2s ease-in-out infinite;box-shadow:0 0 90px 22px rgba(89,240,255,.55),inset -14px -18px 40px rgba(0,0,0,.4),inset 10px 10px 30px rgba(255,255,255,.4)}
+@keyframes float{50%{transform:translateY(-10px) scale(1.03)}}@keyframes pulse{0%{transform:scale(.9);opacity:.9}100%{transform:scale(1.5);opacity:0}}
+h1{font-size:26px;text-align:center;font-weight:600;line-height:1.3}h1 span{background:linear-gradient(90deg,#fff,#b7a8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{text-align:center;color:var(--muted);margin:6px 0 22px;font-size:14px;min-height:20px}
+.bar{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;margin-bottom:18px}
+.bar input{flex:1;background:none;border:0;outline:0;color:#fff;font-size:15px;min-width:0}.bar input::placeholder{color:var(--muted)}
+.send,.mic{width:42px;height:42px;border-radius:50%;border:0;cursor:pointer;font-size:17px;color:#fff;background:linear-gradient(135deg,#6a7dff,#a15cff)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:22px}
+.card{padding:16px;cursor:pointer;min-height:104px;display:flex;flex-direction:column;justify-content:space-between;transition:transform .15s}.card:active{transform:scale(.97)}.card em{font-style:normal;font-size:22px}
+.sec{display:flex;justify-content:space-between;align-items:center;margin:4px 2px 10px;font-size:15px;font-weight:600}.sec a{font-size:12px;color:var(--muted);font-weight:400;cursor:pointer}
+.item{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:10px;font-size:14px}.item i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:rgba(255,255,255,.14)}.item span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(440px,calc(100% - 28px));display:flex;justify-content:space-around;padding:10px}
+nav button{background:none;border:0;color:var(--muted);font-size:11px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:4px 14px;border-radius:16px}
+nav button span{font-size:20px}nav button.on{color:#fff;background:rgba(255,255,255,.14)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:.25s;z-index:10}.overlay.show{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:50%;bottom:0;transform:translate(-50%,100%);width:min(480px,100%);max-height:85vh;overflow:auto;padding:20px 18px 30px;border-radius:28px 28px 0 0;z-index:11;transition:.3s;background:rgba(30,20,90,.92)}
+.sheet.show{transform:translate(-50%,0)}.sheet h2{font-size:20px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;align-items:center;justify-content:space-between;padding:14px 4px;border-bottom:1px solid rgba(255,255,255,.12);font-size:15px}.row small{display:block;color:var(--muted);font-size:12px}
+.sw{position:relative;width:48px;height:28px;flex:none}.sw input{opacity:0;width:100%;height:100%;position:absolute;inset:0;z-index:2;cursor:pointer}.sw b{position:absolute;inset:0;border-radius:20px;background:rgba(255,255,255,.2);transition:.2s}.sw b:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}.sw input:checked+b{background:var(--accent)}.sw input:checked+b:after{transform:translateX(20px)}
+select,input[type=range]{accent-color:var(--accent)}select{background:rgba(255,255,255,.14);color:#fff;border:1px solid var(--border);border-radius:12px;padding:8px 10px}select option{color:#000}.colors{display:flex;gap:10px}.colors button{width:28px;height:28px;border-radius:50%;border:2px solid transparent;cursor:pointer}.colors button.on{border-color:#fff}
+</style>
+</head>
+<body>
+<div class="app">
+<header><div class="logo"><i>J</i> Jarvis</div><div class="iconbtn" onclick="openSheet()" aria-label="Settings">&#9881;</div></header>
+<div class="status"><b></b>Online</div>
+<div class="orb-wrap"><div class="orb" id="orb" onclick="toggleListen()"></div></div>
+<h1>Hello, <span>I'm Jarvis</span></h1><p class="sub" id="sub">How can I help you today?</p>
+<div class="glass bar"><input id="q" placeholder="Ask Jarvis anything..." /><button class="mic" onclick="toggleListen()" aria-label="Mic">&#127908;</button><button class="send" onclick="sendMsg()" aria-label="Send">&#10148;</button></div>
+<div class="grid">
+<div class="glass card" onclick="toggleListen()"><em>&#127908;</em><div>Talk with Jarvis</div></div>
+<div class="glass card" onclick="document.getElementById('q').focus()"><em>&#128172;</em><div>Chat</div></div>
+<div class="glass card" onclick="setSub('Image search is coming soon')"><em>&#128444;</em><div>Search by Image</div></div>
+<div class="glass card" onclick="openSheet()"><em>&#9881;</em><div>Settings</div></div>
+</div>
+<div class="sec">History <a onclick="openTab(3)">See all</a></div>
+<div class="glass item"><i>&#128161;</i><span>Give me some ideas for UI design</span></div>
+<div class="glass item"><i>&#127912;</i><span>Show me dark theme color palettes</span></div>
+<div class="glass item"><i>&#128241;</i><span>Best mobile apps of 2026</span></div>
+</div>
+<nav class="glass">
+<button class="on" onclick="openTab(0)"><span>&#8962;</span>Home</button>
+<button onclick="openTab(1)"><span>&#128172;</span>Chats</button>
+<button onclick="openTab(3)"><span>&#128339;</span>History</button>
+<button onclick="openTab(4)"><span>&#9881;</span>Settings</button>
+</nav>
+<div class="overlay" id="ov" onclick="closeSheet()"></div>
+<div class="sheet glass" id="sheet">
+<h2>Settings <span class="iconbtn" onclick="closeSheet()">&#10005;</span></h2>
+<div class="row"><div>Voice Assistant<small>Enable spoken responses</small></div><label class="sw"><input type="checkbox" id="voiceOn" checked><b></b></label></div>
+<div class="row"><div>Glass Transparency<small>Adjust card transparency</small></div><input type="range" id="glass" min="4" max="30" value="10"></div>
+<div class="row"><div>Animations<small>Orb movement</small></div><label class="sw"><input type="checkbox" id="anim" checked><b></b></label></div>
+<div class="row"><div>Notifications</div><label class="sw"><input type="checkbox" checked><b></b></label></div>
+<div class="row"><div>Language</div><select id="lang"><option value="en-IN">English</option><option value="hi-IN">Hindi</option></select></div>
+<div class="row"><div>Theme Color</div><div class="colors" id="colors">
+<button class="on" style="background:#8f7bff" data-a="#8f7bff" data-b="#2a1a6e" data-c="#4b6bff"></button>
+<button style="background:#27d3c3" data-a="#27d3c3" data-b="#06383d" data-c="#2a9dff"></button>
+<button style="background:#ff6bb5" data-a="#ff6bb5" data-b="#4a0f3d" data-c="#ff8a5c"></button>
+<button style="background:#b8f23a" data-a="#b8f23a" data-b="#1b2a05" data-c="#2f7d32"></button>
+</div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),root=document.documentElement.style;
+function openSheet(){$('ov').classList.add('show');$('sheet').classList.add('show')}
+function closeSheet(){$('ov').classList.remove('show');$('sheet').classList.remove('show')}
+function setSub(t){$('sub').textContent=t}
+function openTab(i){if(window.JarvisNative)JarvisNative.openTab(i)}
+$('glass').oninput=e=>root.setProperty('--glass',`rgba(255,255,255,${e.target.value/100})`);
+$('anim').onchange=e=>{$('orb').style.animationPlayState=e.target.checked?'running':'paused'};
+$('colors').onclick=e=>{const b=e.target.closest('button');if(!b)return;[...$('colors').children].forEach(x=>x.classList.remove('on'));b.classList.add('on');root.setProperty('--accent',b.dataset.a);root.setProperty('--bg2',b.dataset.b);root.setProperty('--bg3',b.dataset.c)};
+let listening=false;
+function toggleListen(){if(!window.JarvisNative)return;listening=!listening;$('orb').classList.toggle('listening',listening);setSub(listening?'Live conversation is active...':'Tap the orb to start talking');JarvisNative.toggleLive()}
+function sendMsg(){const t=$('q').value.trim();if(!t)return;$('q').value='';setSub('Jarvis is thinking...');if(window.JarvisNative)JarvisNative.sendMessage(t)}
+function jarvisSetState(s){listening=(s==='Listening');$('orb').classList.toggle('listening',listening);setSub(s==='Listening'?'Listening...':s==='Speaking'?'Jarvis is speaking...':s==='Thinking'?'Jarvis is thinking...':'How can I help you today?')}
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter')sendMsg()});
+</script>
+</body>
+</html>
