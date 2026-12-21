@@ -518,7 +518,6 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun newChat() {
             runOnUiThread {
-                Brain.p().edit().remove("act").apply()
                 Brain.lastA = ""
                 Brain.pending = ""
                 show(1)
