@@ -105,8 +105,8 @@ object Brain {
     private val dog = object : Runnable {
         override fun run() {
             if (on && earMode() && !Ear.running()) {
-                val src = if (flag("talkover", false)) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
-                Ear.start(app, src, { on && !busy && !(speaking && !flag("talkover", false)) }, { pcm -> onUtterance(pcm) }, { m -> earFailed(m) })
+                val src = MediaRecorder.AudioSource.VOICE_COMMUNICATION
+                Ear.start(app, src, { on && !busy && !speaking }, { pcm -> onUtterance(pcm) }, { m -> earFailed(m) })
             }
             if (on) main.postDelayed(this, 5000)
         }
@@ -214,7 +214,7 @@ object Brain {
     private fun listen() {
         main.post {
             if (earMode()) return@post
-            if (!on || (speaking && !flag("talkover", false))) return@post
+            if (!on || speaking) return@post
             if (!SpeechRecognizer.isRecognitionAvailable(app)) {
                 lastA = "Speech recognition is not available. Install or enable the Google app."; on = false; changeState("Standby"); return@post
             }
@@ -412,7 +412,7 @@ object Brain {
             if (flag("wave", true)) reg()
             main.removeCallbacks(watch); main.postDelayed(watch, 15000L + t.length * 90L)
             if (e.speak(t, TextToSpeech.QUEUE_FLUSH, null, "u" + System.nanoTime()) != TextToSpeech.SUCCESS) finishSpeak()
-            if (on && flag("talkover", false)) listen()
+            // Never keep the microphone active while JARVIS is speaking; this prevents self-hearing.
         }
     }
 
