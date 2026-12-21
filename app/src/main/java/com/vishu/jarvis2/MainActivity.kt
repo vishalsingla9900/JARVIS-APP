@@ -214,6 +214,17 @@ class MainActivity : Activity() {
         super.onPause(); Brain.listeners.remove(ui)
     }
 
+    // Android edge-back from any in-app page returns to the JARVIS home screen.
+    // The app is only allowed to finish when Back is pressed again from Home.
+    @Deprecated("Use the platform back dispatcher when migrating to AndroidX Activity")
+    override fun onBackPressed() {
+        if (content != null && tab != 0) {
+            show(0)
+            return
+        }
+        super.onBackPressed()
+    }
+
     private fun applyRemoteUi() {
         val p = Brain.p()
         fun color(key: String, fallback: Int): Int = try { Color.parseColor(p.getString(key, "") ?: "") } catch (_: Exception) { fallback }
