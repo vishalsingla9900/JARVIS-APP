@@ -419,7 +419,7 @@ object Brain {
 Google connectors:
 - Gmail: ${status}. Actions: gmail_list (arg=Gmail search query, e.g. in:inbox newer_than:7d); gmail_send (arg=recipient email|subject|body).
 - Google Drive: ${status}. Action: drive_list (arg=Drive API query, e.g. name contains 'report'; empty means recent files).
-- Google Calendar: ${status}. Action: calendar_list (arg=empty; lists upcoming events).
+- Google Calendar: ${status}. Action: calendar_list (arg=empty; lists upcoming events).\n- GitHub: ${if (ConnectorHub.githubToken(app).isBlank()) "not connected" else "connected"}. Actions: github_repos (arg=empty); github_issues (arg=owner/repo); github_create_issue (arg=owner/repo|title|description).
 Use these actions only for explicit requests to access the user's Google account. If Google is not connected, tell the user to connect it in Settings > Connectors. Never claim success before the connector action returns.
 """.trimIndent()
     }
@@ -480,6 +480,50 @@ Use these actions only for explicit requests to access the user's Google account
         }
     }
 
+    private fun githubReady(): Boolean {
+        if (ConnectorHub.githubToken(app).isBlank()) {
+            notice("पहले Settings > Connectors में GitHub connect करो।")
+            return false
+        }
+        return true
+    }
+
+    private fun githubRepos() {
+        if (!githubReady()) return
+        GitHubConnectorApi.repos(app) { ok, repos ->
+            val lines = (0 until repos.length().coerceAtMost(20)).map { i ->
+                val r = repos.optJSONObject(i) ?: JSONObject()
+                "${i + 1}. ${r.optString("full_name")} · ${r.optString("description")}"
+            }
+            notice(if (ok) if (lines.isEmpty()) "GitHub पर repositories नहीं मिलीं।" else "GitHub repositories:\n" + lines.joinToString("\n")
+                else "GitHub repositories नहीं खुलीं। Token की repository access जाँचो।")
+        }
+    }
+
+    private fun githubIssues(repo: String) {
+        if (!githubReady()) return
+        GitHubConnectorApi.issues(app, repo) { ok, issues ->
+            val lines = (0 until issues.length().coerceAtMost(20)).map { i ->
+                val x = issues.optJSONObject(i) ?: JSONObject()
+                "#${x.optInt("number")} ${x.optString("title")}"
+            }
+            notice(if (ok) if (lines.isEmpty()) "${repo} में open issues नहीं हैं।" else "Open issues in ${repo}:\n" + lines.joinToString("\n")
+                else "Repository issues नहीं पढ़ पाए। owner/repo और token access जाँचो।")
+        }
+    }
+
+    private fun githubCreateIssue(arg: String) {
+        if (!githubReady()) return
+        val p = arg.split('|', limit = 3)
+        if (p.size < 2 || p[0].isBlank() || p[1].isBlank()) {
+            notice("Issue बनाने के लिए owner/repo|title|description format चाहिए।")
+            return
+        }
+        GitHubConnectorApi.createIssue(app, p[0].trim(), p[1].trim(), p.getOrElse(2) { "" }) { ok, issue ->
+            notice(if (ok) "GitHub issue बनाया: #${issue.optInt("number")} ${issue.optString("html_url")}" else "GitHub issue नहीं बना। Repository में Issues: Write access जाँचो।")
+        }
+    }
+
     private fun split2(arg: String): Pair<String, String> {
         val i = arg.indexOf('|')
         return if (i < 0) arg.trim() to "" else arg.substring(0, i).trim() to arg.substring(i + 1).trim()
@@ -492,6 +536,9 @@ Use these actions only for explicit requests to access the user's Google account
             "gmail_send" -> googleGmailSend(arg)
             "drive_list" -> googleDriveList(arg)
             "calendar_list" -> googleCalendarList()
+            "github_repos" -> githubRepos()
+            "github_issues" -> githubIssues(arg)
+            "github_create_issue" -> githubCreateIssue(arg)
             "whatsapp_call" -> notice(Tools.whatsappCall(arg, false))
             "whatsapp_video" -> notice(Tools.whatsappCall(arg, true))
             "open_app" -> if (!Tools.openApp(arg)) notice("App '$arg' not found.")
