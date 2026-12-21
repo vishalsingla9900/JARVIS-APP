@@ -97,7 +97,7 @@ object Llm {
     /** Decides how the always-on mic turns speech into text. */
     fun sttPlan(): SttPlan {
         val android = SttPlan("android", null, "", "")
-        if (!Brain.flag("smooth", true)) return android
+        if (!Brain.flag("smooth", true) || Brain.flag("wake", false)) return android
         val p = Brain.p(); val c = load()
         val pref = p.getString("sttprov", "auto") ?: "auto"; val sk = (p.getString("sttkey", "") ?: "").trim()
         val g = byId("gemini")
