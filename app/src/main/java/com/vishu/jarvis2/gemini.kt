@@ -58,12 +58,40 @@ object Llm {
         k.startsWith("hf_") -> "huggingface"; k.startsWith("ghp_") || k.startsWith("github_pat_") -> "github"
         k.startsWith("sk-") -> "openai"; else -> ""
     }
+    /** Provider-specific key vault. The old single active key remains a fallback for upgrades. */
+    fun savedKey(id: String): String = Brain.p().getString("key_${id.lowercase()}", "") ?: ""
+
     fun load(): Cfg {
-        val p = Brain.p(); val k = p.getString("key", "") ?: ""
-        val id = (p.getString("prov", "") ?: "").ifEmpty { guess(k).ifEmpty { "gemini" } }
+        val p = Brain.p()
+        val legacyKey = p.getString("key", "") ?: ""
+        val id = (p.getString("prov", "") ?: "").ifEmpty { guess(legacyKey).ifEmpty { "gemini" } }
         val pr = byId(id)
+        val k = savedKey(pr.id).ifBlank { legacyKey }
         val m = p.getString("model", "") ?: ""; val b = p.getString("base", "") ?: ""
         return Cfg(pr, k, if (m.isEmpty()) pr.model else m, if (b.isEmpty()) pr.base else b)
+    }
+
+    /** Import provider keys stored by the older AiRouter without overwriting current settings. */
+    fun migrateLegacyKeys(context: android.content.Context) {
+        val target = context.applicationContext.getSharedPreferences("j", 0)
+        val legacy = context.applicationContext.getSharedPreferences("jarvis_ai", 0)
+        val mappings = listOf("gemini" to "gemini", "openai" to "openai", "anthropic" to "claude")
+        val edit = target.edit()
+        for ((current, old) in mappings) {
+            val value = legacy.getString("key_$old", "") ?: ""
+            if (value.isNotBlank() && !target.contains("key_$current")) edit.putString("key_$current", value)
+        }
+        val activeOld = legacy.getString("provider", "") ?: ""
+        val active = when (activeOld) { "claude" -> "anthropic"; "gemini" -> "gemini"; "openai" -> "openai"; else -> "" }
+        val activeKey = if (activeOld.isNotBlank()) legacy.getString("key_$activeOld", "") ?: "" else ""
+        if (target.getString("key", "").isNullOrBlank() && active.isNotBlank() && activeKey.isNotBlank()) {
+            val provider = byId(active)
+            edit.putString("key", activeKey)
+                .putString("prov", active)
+                .putString("model", legacy.getString("model", "")?.takeIf { it.isNotBlank() } ?: provider.model)
+                .putString("base", provider.base)
+        }
+        edit.apply()
     }
 
     /** Decides how the always-on mic turns speech into text. */
