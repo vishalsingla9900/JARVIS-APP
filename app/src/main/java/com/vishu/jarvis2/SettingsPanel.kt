@@ -2,6 +2,7 @@ package com.vishu.jarvis2
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -281,6 +282,73 @@ class SettingsPanel(
                 toast("मॉडल सेव हो गया")
             }
             switchRow(b, "वेब सर्च से जवाब (सिर्फ़ Claude)", AiRouter.webSearch(ctx)) { AiRouter.setWebSearch(ctx, it) }
+        }
+
+        // ---- connectors and integrations
+        card("CONNECTORS & INTEGRATIONS") { b ->
+            note(b, "एक जगह से सेवाएँ जोड़ें। JARVIS केवल उन्हीं integrations को Connected बताएगा जिनका वास्तविक connection उपलब्ध है।")
+            switchRow(b, "Auto connector selection", ConnectorHub.autoSelect(ctx)) { enabled ->
+                ConnectorHub.setAutoSelect(ctx, enabled)
+                toast(if (enabled) "Auto selection preference सेव हो गई" else "Auto selection बंद")
+            }
+            note(b, "Auto selection preference सेव है। बाहरी सेवाओं का automatic execution उनके OAuth/API adapter और backend जुड़ने के बाद सक्रिय होगा।")
+
+            val groups = ConnectorHub.connectors.groupBy { it.category }
+            for ((groupName, items) in groups) {
+                note(b, groupName.uppercase())
+                for (connector in items) {
+                    val row = LinearLayout(act)
+                    row.orientation = LinearLayout.HORIZONTAL
+                    row.gravity = Gravity.CENTER_VERTICAL
+                    row.setPadding(0, dp(7), 0, dp(7))
+                    val info = LinearLayout(act)
+                    info.orientation = LinearLayout.VERTICAL
+                    info.addView(tv(connector.name, 14f, UiTheme.text, true))
+                    info.addView(tv(ConnectorHub.status(ctx, connector), 10.5f,
+                        if (ConnectorHub.isConnected(ctx, connector)) 0xFF34D399.toInt() else UiTheme.dim))
+                    row.addView(info, LinearLayout.LayoutParams(0, WRAP, 1f))
+                    val connect = tv(
+                        if (ConnectorHub.isConnected(ctx, connector)) "CONNECTED" else "CONNECT",
+                        11f, if (ConnectorHub.isConnected(ctx, connector)) 0xFF34D399.toInt() else UiTheme.accent, true
+                    )
+                    connect.setPadding(dp(10), dp(8), dp(10), dp(8))
+                    connect.background = UiTheme.box(act, 90, 120, 10f)
+                    connect.setOnClickListener {
+                        if (connector.providerId.isNotBlank()) {
+                            val field = EditText(act).apply {
+                                hint = "Paste " + connector.name + " API key"
+                                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                                setSingleLine(true)
+                                setTextColor(UiTheme.text)
+                                setHintTextColor(UiTheme.dim)
+                            }
+                            AlertDialog.Builder(act)
+                                .setTitle("Connect " + connector.name)
+                                .setMessage("API key आपके फोन में Android Keystore encryption के साथ सेव होगी।")
+                                .setView(field)
+                                .setPositiveButton("Save and connect") { _, _ ->
+                                    if (ConnectorHub.saveAiKey(ctx, connector.providerId, field.text.toString())) {
+                                        toast(connector.name + " AI provider connected")
+                                        rebuild()
+                                    } else toast("Valid API key डालो")
+                                }
+                                .setNegativeButton("Cancel", null)
+                                .show()
+                        } else {
+                            AlertDialog.Builder(act)
+                                .setTitle(connector.name + " setup")
+                                .setMessage("इस सेवा के लिए OAuth/API credentials, callback और JARVIS backend adapter अभी configure करना बाकी है। इसलिए इसे अभी Connected नहीं दिखाया जाएगा।")
+                                .setPositiveButton("Open developer setup") { _, _ ->
+                                    if (connector.setupUrl.isNotBlank()) go(Intent(Intent.ACTION_VIEW, Uri.parse(connector.setupUrl)))
+                                }
+                                .setNegativeButton("Close", null)
+                                .show()
+                        }
+                    }
+                    row.addView(connect)
+                    b.addView(row)
+                }
+            }
         }
 
         // ---- voice
