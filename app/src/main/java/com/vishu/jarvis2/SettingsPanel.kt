@@ -291,15 +291,9 @@ class SettingsPanel(
                 ConnectorHub.setAutoSelect(ctx, enabled)
                 toast(if (enabled) "Auto selection preference सेव हो गई" else "Auto selection बंद")
             }
-            note(b, "Auto selection preference सेव है। Google अकाउंट जोड़ने के लिए Gmail या Drive के CONNECT बटन से Google अनुमति दें।")
-            action(b, "Refresh Google connection status") {
-                GoogleOAuth.refresh(act) { connected, email ->
-                    toast(if (connected) "Google connected: ${email ?: ""}" else "Google account not connected")
-                    rebuild()
-                }
-            }
+            note(b, "Google अकाउंट बाईं तरफ नीचे प्रोफाइल से कनेक्ट करें।")
 
-            val groups = ConnectorHub.connectors.groupBy { it.category }
+            val groups = ConnectorHub.connectors.filterNot { it.id in listOf("gmail", "drive") }.groupBy { it.category }
             for ((groupName, items) in groups) {
                 note(b, groupName.uppercase())
                 for (connector in items) {
