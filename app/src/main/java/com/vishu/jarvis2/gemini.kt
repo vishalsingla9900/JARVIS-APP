@@ -147,6 +147,10 @@ whatsapp (arg="contact name or number|message text"); whatsapp_call (arg=contact
 alarm (arg="HH:MM in 24h|label"); timer (arg="seconds|label"); routine (arg="routine name|step1; step2; step3");
 back; home; recents; remember (arg=a lasting fact about the user).
 Write contact names in Latin letters as saved in a phone (Rahul, Mom). Use actions only when the user asks for something on the phone.
+Google connector actions:
+gmail_list (arg=Gmail search query, e.g. in:inbox newer_than:7d); gmail_send (arg=recipient email|subject|body);
+drive_list (arg=Google Drive query, e.g. name contains 'report', or empty for recent files); calendar_list (arg=empty).
+Use these only for explicit requests involving the user's Gmail, Drive or Calendar. Check Google connector status in the supplied context. If disconnected, explain that the user must connect Google in Settings > Connectors. Never invent connector results. Only use gmail_send when the user explicitly asks to send an email; follow the configured auto-send confirmation policy.
 You may get SCREEN text of the current app; use it to answer questions about the screen."""
 
     private fun system(known: String, friendly: Boolean, autosend: Boolean, assistantId: String): String {
