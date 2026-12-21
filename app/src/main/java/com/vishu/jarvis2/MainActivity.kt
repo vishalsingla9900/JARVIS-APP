@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -873,25 +875,57 @@ class MainActivity : Activity() {
             else -> name.take(1).uppercase()
         }
 
-        fun logo(name: String): TextView = tv(icon(name), 22f, Color.WHITE).apply {
-            gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            background = GradientDrawable().apply {
-                setColor(when (name.lowercase()) {
-                    "google workspace", "gmail", "google drive", "google calendar" -> 0xFF1A73E8.toInt()
-                    "github" -> 0xFF24292F.toInt()
-                    "openai / chatgpt api" -> 0xFF10A37F.toInt()
-                    "google gemini" -> 0xFF5946D2.toInt()
-                    "anthropic claude" -> 0xFFB87952.toInt()
-                    "openrouter" -> 0xFF34313B.toInt()
-                    "canva" -> 0xFF00A6D6.toInt()
-                    "figma" -> 0xFF8B5CF6.toInt()
-                    "spotify" -> 0xFF1DB954.toInt()
-                    "dropbox" -> 0xFF0866FF.toInt()
-                    "stripe" -> 0xFF635BFF.toInt()
-                    else -> 0xFF263247.toInt()
-                })
-                cornerRadius = dp(13).toFloat()
+        fun logo(name: String): View {
+            if (name.equals("openai / chatgpt api", ignoreCase = true)) {
+                return object : View(this@MainActivity) {
+                    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        style = Paint.Style.STROKE
+                        strokeWidth = dp(2.5f)
+                        strokeCap = Paint.Cap.ROUND
+                    }
+                    init {
+                        background = GradientDrawable().apply {
+                            setColor(0xFF10A37F.toInt())
+                            cornerRadius = dp(13).toFloat()
+                        }
+                        contentDescription = "OpenAI logo"
+                    }
+                    override fun onDraw(canvas: Canvas) {
+                        super.onDraw(canvas)
+                        val cx = width / 2f
+                        val cy = height / 2f
+                        val orbit = dp(5.2f)
+                        val radius = dp(7.1f)
+                        for (i in 0 until 6) {
+                            val a = Math.toRadians((i * 60.0) - 90.0)
+                            val x = cx + kotlin.math.cos(a).toFloat() * orbit
+                            val y = cy + kotlin.math.sin(a).toFloat() * orbit
+                            canvas.drawCircle(x, y, radius, mark)
+                        }
+                        canvas.drawCircle(cx, cy, dp(3.4f), mark)
+                    }
+                }
+            }
+            return tv(icon(name), 22f, Color.WHITE).apply {
+                gravity = Gravity.CENTER
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                background = GradientDrawable().apply {
+                    setColor(when (name.lowercase()) {
+                        "google workspace", "gmail", "google drive", "google calendar" -> 0xFF1A73E8.toInt()
+                        "github" -> 0xFF24292F.toInt()
+                        "google gemini" -> 0xFF5946D2.toInt()
+                        "anthropic claude" -> 0xFFB87952.toInt()
+                        "openrouter" -> 0xFF34313B.toInt()
+                        "canva" -> 0xFF00A6D6.toInt()
+                        "figma" -> 0xFF8B5CF6.toInt()
+                        "spotify" -> 0xFF1DB954.toInt()
+                        "dropbox" -> 0xFF0866FF.toInt()
+                        "stripe" -> 0xFF635BFF.toInt()
+                        else -> 0xFF263247.toInt()
+                    })
+                    cornerRadius = dp(13).toFloat()
+                }
             }
         }
 
