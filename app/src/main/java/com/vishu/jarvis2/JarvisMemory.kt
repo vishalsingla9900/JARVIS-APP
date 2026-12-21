@@ -5,85 +5,122 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Small on-device memory: facts about the user + the last few chat turns.
- * Add JarvisMemory.promptContext(ctx) to every AI request so JARVIS remembers.
+ * On-device memory partitioned by assistant profile. JARVIS and NOVA use
+ * different preference files, so facts and recent turns never cross-contaminate.
  */
 object JarvisMemory {
-    private const val PREF = "jarvis_memory"
+    private const val LEGACY_PREF = "jarvis_memory"
     private const val FACTS = "facts"
     private const val TURNS = "turns"
     private const val MAX_TURNS = 12
     private const val MAX_FACTS = 60
     private const val ENABLED = "memory_enabled"
 
-    private fun sp(ctx: Context) =
-        ctx.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+    private fun validId(id: String) = if (id == AssistantProfiles.SECONDARY) AssistantProfiles.SECONDARY else AssistantProfiles.PRIMARY
+    private fun sp(ctx: Context, assistantId: String = AssistantProfiles.activeId(ctx)) =
+        ctx.applicationContext.getSharedPreferences("jarvis_memory_${validId(assistantId)}", Context.MODE_PRIVATE)
 
-    fun isEnabled(ctx: Context): Boolean = sp(ctx).getBoolean(ENABLED, true)
-
-    fun setEnabled(ctx: Context, enabled: Boolean) {
-        sp(ctx).edit().putBoolean(ENABLED, enabled).apply()
+    /** One-time migration of the former shared memory into the primary JARVIS profile. */
+    @Synchronized
+    private fun migrateLegacy(ctx: Context, assistantId: String) {
+        if (validId(assistantId) != AssistantProfiles.PRIMARY) return
+        val target = sp(ctx, AssistantProfiles.PRIMARY)
+        val legacy = ctx.applicationContext.getSharedPreferences(LEGACY_PREF, Context.MODE_PRIVATE)
+        if (target.getBoolean("legacy_migrated", false) || legacy.all.isEmpty()) return
+        val edit = target.edit()
+        legacy.getString(FACTS, null)?.let { edit.putString(FACTS, it) }
+        legacy.getString(TURNS, null)?.let { edit.putString(TURNS, it) }
+        if (legacy.contains(ENABLED)) edit.putBoolean(ENABLED, legacy.getBoolean(ENABLED, true))
+        edit.putBoolean("legacy_migrated", true).apply()
     }
 
-    fun factCount(ctx: Context): Int = readFacts(ctx).length()
-
-    fun clearTurns(ctx: Context) {
-        sp(ctx).edit().remove(TURNS).apply()
+    fun isEnabled(ctx: Context): Boolean = isEnabled(ctx, AssistantProfiles.activeId(ctx))
+    fun isEnabled(ctx: Context, assistantId: String): Boolean {
+        migrateLegacy(ctx, assistantId)
+        return sp(ctx, assistantId).getBoolean(ENABLED, true)
     }
 
-    private fun readFacts(ctx: Context): JSONObject =
-        try { JSONObject(sp(ctx).getString(FACTS, "{}") ?: "{}") } catch (e: Exception) { JSONObject() }
+    fun setEnabled(ctx: Context, enabled: Boolean) = setEnabled(ctx, AssistantProfiles.activeId(ctx), enabled)
+    fun setEnabled(ctx: Context, assistantId: String, enabled: Boolean) {
+        migrateLegacy(ctx, assistantId)
+        sp(ctx, assistantId).edit().putBoolean(ENABLED, enabled).apply()
+    }
 
-    fun remember(ctx: Context, key: String, value: String) {
-        if (key.isBlank() || value.isBlank()) return
-        val o = readFacts(ctx)
+    fun factCount(ctx: Context): Int = factCount(ctx, AssistantProfiles.activeId(ctx))
+    fun factCount(ctx: Context, assistantId: String): Int = readFacts(ctx, assistantId).length()
+
+    fun clearTurns(ctx: Context) = clearTurns(ctx, AssistantProfiles.activeId(ctx))
+    fun clearTurns(ctx: Context, assistantId: String) {
+        migrateLegacy(ctx, assistantId)
+        sp(ctx, assistantId).edit().remove(TURNS).apply()
+    }
+
+    private fun readFacts(ctx: Context, assistantId: String): JSONObject {
+        migrateLegacy(ctx, assistantId)
+        return try { JSONObject(sp(ctx, assistantId).getString(FACTS, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+    }
+
+    fun remember(ctx: Context, key: String, value: String) = remember(ctx, AssistantProfiles.activeId(ctx), key, value)
+    fun remember(ctx: Context, assistantId: String, key: String, value: String) {
+        if (key.isBlank() || value.isBlank() || !isEnabled(ctx, assistantId)) return
+        val o = readFacts(ctx, assistantId)
         o.put(key.trim().take(40), value.trim().take(200))
-        while (o.length() > MAX_FACTS) o.remove(o.keys().next())
-        sp(ctx).edit().putString(FACTS, o.toString()).apply()
+        while (o.length() > MAX_FACTS) {
+            val first = o.keys().asSequence().firstOrNull() ?: break
+            o.remove(first)
+        }
+        sp(ctx, assistantId).edit().putString(FACTS, o.toString()).apply()
     }
 
-    fun forget(ctx: Context, key: String) {
-        val o = readFacts(ctx)
+    fun forget(ctx: Context, key: String) = forget(ctx, AssistantProfiles.activeId(ctx), key)
+    fun forget(ctx: Context, assistantId: String, key: String) {
+        val o = readFacts(ctx, assistantId)
         o.remove(key.trim())
-        sp(ctx).edit().putString(FACTS, o.toString()).apply()
+        sp(ctx, assistantId).edit().putString(FACTS, o.toString()).apply()
     }
 
-    fun clearAll(ctx: Context) {
-        sp(ctx).edit().clear().apply()
+    fun clearAll(ctx: Context) = clearAll(ctx, AssistantProfiles.activeId(ctx))
+    fun clearAll(ctx: Context, assistantId: String) {
+        sp(ctx, assistantId).edit().clear().putBoolean("legacy_migrated", true).apply()
     }
 
-    fun facts(ctx: Context): Map<String, String> {
-        val o = readFacts(ctx)
+    fun facts(ctx: Context): Map<String, String> = facts(ctx, AssistantProfiles.activeId(ctx))
+    fun facts(ctx: Context, assistantId: String): Map<String, String> {
+        val o = readFacts(ctx, assistantId)
         val m = LinkedHashMap<String, String>()
         for (k in o.keys()) m[k] = o.optString(k)
         return m
     }
 
-    fun addTurn(ctx: Context, user: String, ai: String) {
-        val old = try { JSONArray(sp(ctx).getString(TURNS, "[]") ?: "[]") } catch (e: Exception) { JSONArray() }
+    fun addTurn(ctx: Context, user: String, ai: String) = addTurn(ctx, AssistantProfiles.activeId(ctx), user, ai)
+    fun addTurn(ctx: Context, assistantId: String, user: String, ai: String) {
+        if (!isEnabled(ctx, assistantId)) return
+        val prefs = sp(ctx, assistantId)
+        val old = try { JSONArray(prefs.getString(TURNS, "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
         val all = ArrayList<JSONObject>()
         for (i in 0 until old.length()) old.optJSONObject(i)?.let { all.add(it) }
         all.add(JSONObject().put("u", user.take(300)).put("a", ai.take(300)))
         val arr = JSONArray()
         all.takeLast(MAX_TURNS).forEach { arr.put(it) }
-        sp(ctx).edit().putString(TURNS, arr.toString()).apply()
+        prefs.edit().putString(TURNS, arr.toString()).apply()
     }
 
-    /** Text block to put at the start of every AI prompt. */
-    fun promptContext(ctx: Context): String {
+    fun promptContext(ctx: Context): String = promptContext(ctx, AssistantProfiles.activeId(ctx))
+    fun promptContext(ctx: Context, assistantId: String): String {
+        if (!isEnabled(ctx, assistantId)) return ""
         val sb = StringBuilder()
-        val f = facts(ctx)
+        val f = facts(ctx, assistantId)
         if (f.isNotEmpty()) {
-            sb.append("Known about the user:\n")
+            sb.append("Private memory for ").append(AssistantProfiles.displayName(assistantId)).append(" only:\n")
             f.forEach { (k, v) -> sb.append("- ").append(k).append(": ").append(v).append('\n') }
         }
-        val arr = try { JSONArray(sp(ctx).getString(TURNS, "[]") ?: "[]") } catch (e: Exception) { JSONArray() }
+        val arr = try { JSONArray(sp(ctx, assistantId).getString(TURNS, "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
         if (arr.length() > 0) {
-            sb.append("Recent conversation:\n")
+            sb.append("Recent turns for this assistant only:\n")
             for (i in maxOf(0, arr.length() - 6) until arr.length()) {
                 val t = arr.optJSONObject(i) ?: continue
                 sb.append("User: ").append(t.optString("u")).append('\n')
-                sb.append("Jarvis: ").append(t.optString("a")).append('\n')
+                sb.append(AssistantProfiles.displayName(assistantId)).append(": ").append(t.optString("a")).append('\n')
             }
         }
         return sb.toString()
@@ -92,8 +129,9 @@ object JarvisMemory {
     private val nameRe = Regex("(?i)(?:mera naam|mera nam|my name is|मेरा नाम)\\s+([\\p{L}\\p{M}]+)")
     private val noteRe = Regex("(?i)(?:yaad rakho|yaad rakhna|remember that|remember|याद रखो|याद रखना)\\s+(.+)")
 
-    /** Picks up "mera naam X hai" and "yaad rakho ..." from what the user said. Returns true if saved. */
+    /** Explicit memory phrases are saved only in the currently active assistant's partition. */
     fun learnFrom(ctx: Context, text: String): Boolean {
+        if (!isEnabled(ctx)) return false
         var saved = false
         nameRe.find(text)?.let { remember(ctx, "user_name", it.groupValues[1]); saved = true }
         noteRe.find(text)?.let {
