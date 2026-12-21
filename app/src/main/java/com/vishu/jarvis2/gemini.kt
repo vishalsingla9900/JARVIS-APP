@@ -149,7 +149,7 @@ back; home; recents; remember (arg=a lasting fact about the user).
 Write contact names in Latin letters as saved in a phone (Rahul, Mom). Use actions only when the user asks for something on the phone.
 You may get SCREEN text of the current app; use it to answer questions about the screen."""
 
-    private fun system(known: String, friendly: Boolean, autosend: Boolean): String {
+    private fun system(known: String, friendly: Boolean, autosend: Boolean, assistantId: String): String {
         val persona = if (friendly)
             "\nPersonality: you are the user's warm, cheerful close friend. Talk casually like a yaar (arre, bilkul, tension mat lo), caring, a little playful, never long and never fake."
         else "\nPersonality: calm, concise and professional."
@@ -157,7 +157,7 @@ You may get SCREEN text of the current app; use it to answer questions about the
             "\nThe user has allowed auto-send: when asked to send a message or place a call, do it right away with the action, without asking for confirmation. Still ask before payments or deleting things."
         else "\nBefore sending a message, calling, paying or deleting, ask the user to confirm first and act only after they say yes."
         val extra = try { Brain.p().getString("remote_prompt", "") ?: "" } catch (e: Exception) { "" }
-        val profileHint = AssistantProfiles.roleHint(AssistantProfiles.activeId(Brain.app))
+        val profileHint = AssistantProfiles.roleHint(assistantId)
         return BASE + persona + policy + "\n" + profileHint + (if (known.isBlank()) "" else "\n" + known) + (if (extra.isBlank()) "" else "\n" + extra)
     }
 
@@ -218,8 +218,8 @@ You may get SCREEN text of the current app; use it to answer questions about the
         throw last ?: Exception("The AI is busy")
     }
 
-    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null): String =
-        retry(c) { m -> run(c, m, system(known, friendly, autosend), hist, screen, wav) }
+    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app)): String =
+        retry(c) { m -> run(c, m, system(known, friendly, autosend, assistantId), hist, screen, wav) }
 
     /** One-off call with your own system prompt (used by the app-control agent). */
     fun askWith(c: Cfg, sys: String, text: String): String = retry(c) { m -> run(c, m, sys, listOf("user" to text), null, null) }
