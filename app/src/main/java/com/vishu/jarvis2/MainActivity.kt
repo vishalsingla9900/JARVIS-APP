@@ -38,6 +38,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.JavascriptInterface
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -57,6 +60,7 @@ class MainActivity : Activity() {
     private var hChat: LinearLayout? = null; private var hScroll: ScrollView? = null
     private var orbV: OrbView? = null; private var hudView: HudDashboardView? = null; private var liveB: TextView? = null
     private var homeMic: ImageButton? = null
+    private var homeWeb: WebView? = null
     private val tapTone by lazy { ToneGenerator(AudioManager.STREAM_SYSTEM, 32) }
     private fun tapBeep() { try { tapTone.startTone(ToneGenerator.TONE_PROP_BEEP2, 65) } catch (_: Exception) {} }
     private val navs = ArrayList<TextView>()
@@ -81,6 +85,7 @@ class MainActivity : Activity() {
         homeMic?.background = shape(if (Brain.on) 0xFFFF7777.toInt() else CY, if (Brain.on) 0xFFFF7777.toInt() else CY, 24)
         homeMic?.contentDescription = if (Brain.on) "Stop voice conversation" else "Start voice conversation"
         hud?.text = hudText()
+        homeWeb?.evaluateJavascript("window.jarvisSetState && window.jarvisSetState(" + org.json.JSONObject.quote(s) + ")", null)
         fillChat()
     }
 
@@ -462,175 +467,31 @@ class MainActivity : Activity() {
     }
 
     // ---------- HOME: transparent JARVIS live-conversation landing screen ----------
+    private inner class HomeBridge {
+        @JavascriptInterface fun toggleLive() { runOnUiThread { this@MainActivity.toggleLive() } }
+        @JavascriptInterface fun sendMessage(message: String) {
+            runOnUiThread {
+                val clean = message.trim()
+                if (clean.isNotEmpty()) { show(1); Brain.submit(clean) }
+            }
+        }
+        @JavascriptInterface fun openTab(index: Int) {
+            runOnUiThread { if (index in 0..4) show(index) }
+        }
+    }
+
     private fun home(): View {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF070A14.toInt(), 0xFF11102A.toInt(), 0xFF070B16.toInt())
-            )
-            setPadding(dp(18), dp(8), dp(18), dp(12))
-        }
-
-        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        head.addView(tv("☰", 24f, Color.WHITE).apply {
-            setPadding(dp(3), dp(8), dp(16), dp(8))
-            contentDescription = "Open navigation"
-            setOnClickListener { showChatDrawer() }
-        })
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(tv("J.A.R.V.I.S", 19f, Color.WHITE).apply {
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            letterSpacing = .12f
-        })
-        brand.addView(tv("PERSONAL AI  ·  ONLINE", 9f, 0xFF9AA8C7.toInt()).apply { letterSpacing = .12f })
-        head.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(tv("✎", 22f, Color.WHITE).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(5), dp(4), dp(5))
-            contentDescription = "New chat"
-            setOnClickListener {
-                Brain.p().edit().remove("act").apply()
-                Brain.lastA = ""; Brain.pending = ""
-                show(1)
-            }
-        })
-        head.addView(tv("⋮", 24f, Color.WHITE).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(5), dp(2), dp(5))
-            contentDescription = "More options"
-            setOnClickListener { showChatOptions(this) }
-        })
-        root.addView(head, lp(-1, dp(54)))
-
-        val center = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(8))
-            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
-        }
-        center.addView(tv("YOUR AI COMPANION", 10f, 0xFF9CA9C9.toInt()).apply {
-            gravity = Gravity.CENTER
-            letterSpacing = .24f
-        })
-
-        val orbFrame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, dp(286))
+        val web = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = true
+            webViewClient = WebViewClient()
+            addJavascriptInterface(HomeBridge(), "JarvisNative")
+            loadUrl("file:///android_asset/jarvis_home.html")
         }
-        val orb = OrbView(this).apply {
-            photo = avatar()
-            amp = if (Brain.on) 0.12f else 0.045f
-            setOnClickListener { toggleLive() }
-            contentDescription = "Animated JARVIS voice orb. Tap to start or stop live conversation."
-        }
-        orbV = orb
-        orbFrame.addView(orb, FrameLayout.LayoutParams(-1, -1))
-        center.addView(orbFrame)
-
-        val statePanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0x553A4B78, 0x33252B55)
-            ).apply {
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(1), 0x557E9DFF)
-            }
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-            layoutParams = lp(-1, -2, 4, 0, 4, 0)
-        }
-        val state = tv(if (Brain.on) "LISTENING" else "STANDBY", 13f, 0xFFEAF4FF.toInt()).apply {
-            gravity = Gravity.CENTER
-            letterSpacing = .18f
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        }
-        hState = state
-        statePanel.addView(state)
-        val sub = tv(if (Brain.on) "Live conversation is active · speak naturally" else "Tap the orb or LIVE to start talking", 12f, 0xFFB8C5E2.toInt()).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, 0)
-        }
-        hSub = sub
-        statePanel.addView(sub)
-        center.addView(statePanel)
-
-        val live = tv(if (Brain.on) "■  END CONVERSATION" else "●  START LIVE CONVERSATION", 13f, Color.WHITE).apply {
-            gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            letterSpacing = .07f
-            setPadding(dp(22), dp(16), dp(22), dp(16))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                if (Brain.on) intArrayOf(0xFFE45F83.toInt(), 0xFFB34B91.toInt())
-                else intArrayOf(0xFF4B7BFF.toInt(), 0xFF9B62F5.toInt())
-            ).apply { cornerRadius = dp(30).toFloat() }
-            layoutParams = lp(-1, -2, 18, 16, 18, 4)
-            setOnClickListener {
-                performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                tapBeep()
-                toggleLive()
-            }
-        }
-        liveB = live
-        center.addView(live)
-
-        val prompt = EditText(this).apply {
-            hint = "Message JARVIS..."
-            setHintTextColor(0xFF9AA8C7.toInt())
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            isSingleLine = true
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
-            setPadding(dp(8), dp(10), dp(8), dp(10))
-            background = null
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
-                    val message = text.toString().trim()
-                    if (message.isNotEmpty()) { text.clear(); show(1); Brain.submit(message) }
-                    true
-                } else false
-            }
-        }
-        val composer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                setColor(0x66303B59)
-                cornerRadius = dp(28).toFloat()
-                setStroke(dp(1), 0x557B8DB8)
-            }
-            setPadding(dp(10), dp(7), dp(7), dp(7))
-        }
-        composer.addView(tv("+", 23f, 0xFFE4EBFF.toInt()).apply {
-            gravity = Gravity.CENTER
-            layoutParams = lp(dp(34), dp(40), 0, 0, 5, 0)
-            contentDescription = "More options"
-            setOnClickListener { showChatOptions(this) }
-        })
-        composer.addView(prompt)
-        composer.addView(tv("↑", 23f, Color.WHITE).apply {
-            gravity = Gravity.CENTER
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF5B86FF.toInt(), 0xFF9C63F5.toInt())
-            ).apply { cornerRadius = dp(22).toFloat() }
-            layoutParams = lp(dp(42), dp(42), 3, 0, 0, 0)
-            contentDescription = "Send message"
-            setOnClickListener {
-                val message = prompt.text.toString().trim()
-                if (message.isNotEmpty()) { prompt.text.clear(); show(1); Brain.submit(message) }
-            }
-        })
-        root.addView(center, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(composer, lp(-1, -2, 0, 8, 0, 0))
-        root.addView(tv("A little intelligence. A lot of possibility.", 10f, 0xFF8592B0.toInt()).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, 0)
-        })
-        return root
+        homeWeb = web
+        return web
     }
 
     // Separate full-screen black chat workspace. No HUD/photo remains behind it.
