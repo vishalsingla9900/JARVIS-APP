@@ -11,6 +11,14 @@ import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import java.io.ByteArrayOutputStream
 
+/** Playback detection used to keep media/reel audio from becoming microphone commands. */
+object MediaPlaybackGuard {
+    fun isActive(context: Context): Boolean = try {
+        val manager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        manager.isMusicActive
+    } catch (_: Exception) { false }
+}
+
 /** Continuous microphone capture with adaptive voice activity detection. Audio stays in memory. */
 object Ear {
     @Volatile private var run = false
