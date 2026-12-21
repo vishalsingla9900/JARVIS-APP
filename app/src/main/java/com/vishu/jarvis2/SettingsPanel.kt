@@ -268,6 +268,7 @@ class SettingsPanel(
                 rebuild()
             }
             note(b, "अभी चालू: ${AiRouter.provider(ctx)} · ${AiRouter.model(ctx)}")
+            note(b, "सुरक्षा: API keys Android Keystore में AES-GCM से encrypted हैं। HTTP बंद है; API traffic के लिए HTTPS और system-trusted certificates अनिवार्य हैं।")
             input(b, "${names[idx]} की API key यहाँ डालो", "", true) { v ->
                 if (v.isEmpty()) toast("पहले key डालो") else {
                     AiRouter.configure(ctx, editProvider, v)
