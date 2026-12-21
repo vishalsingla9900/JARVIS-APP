@@ -241,6 +241,7 @@ class MainActivity : Activity() {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 804)
             }
         }
+        handleGoogleLoginIntent(intent)
     }
     private fun googleLoginScreen(message: String = "Sign in securely with your Google account.") {
         content = null
@@ -257,6 +258,7 @@ class MainActivity : Activity() {
         val u = i?.data ?: return
         if (u.scheme != "jarvis" || u.host != "auth" || u.path != "/google") return
         val code = u.getQueryParameter("code") ?: return googleLoginScreen("Login link is missing. Please try again.")
+        setIntent(Intent(this, MainActivity::class.java))
         googleLoginScreen("Finishing Google sign-in…")
         GoogleOAuth.complete(this, code) { success, email ->
             if (success) { Tools.toast("Signed in as " + (email ?: "your Google account")); if (Brain.key().isEmpty()) onboarding() else shell() }
@@ -272,7 +274,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        handleGoogleLoginIntent(intent)
         val updatePrefs = getSharedPreferences("jarvis_update", Context.MODE_PRIVATE)
         if (updatePrefs.getBoolean("resume_after_install_permission", false)) {
             updatePrefs.edit().remove("resume_after_install_permission").apply()
