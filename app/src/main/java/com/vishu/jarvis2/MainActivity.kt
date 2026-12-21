@@ -740,8 +740,8 @@ class MainActivity : Activity() {
         k.addView(pill("Engine: " + (names.firstOrNull { it.first == curS }?.second ?: "Auto") + "  ▾") {
             AlertDialog.Builder(this).setTitle("Microphone engine").setItems(names.map { it.second }.toTypedArray()) { _, w -> Brain.p().edit().putString("sttprov", names[w].first).apply(); show(4) }.show()
         })
-        val sk = field("Voice key (only if different from the AI key)").apply { setText(Brain.p().getString("sttkey", "")); isSingleLine = true }
-        k.addView(sk); k.addView(pill("Save voice key") { Brain.p().edit().putString("sttkey", sk.text.toString().trim()).apply(); show(4) })
+        val sk = field("Voice key (only if different from the AI key)").apply { setText(Llm.savedSttKey()); isSingleLine = true }
+        k.addView(sk); k.addView(pill("Save voice key") { Brain.p().edit().putString("sttkey", ApiKeyVault.protect(sk.text.toString().trim())).apply(); show(4) })
 
         k = sec(c, "Two independent assistants")
         val activeAssistant = AssistantProfiles.activeId(this)
