@@ -341,8 +341,15 @@ class MainActivity : Activity() {
         })
         setContentView(root)
         if (!Brain.flag("setup", false)) Brain.p().edit().putBoolean("setup", true).apply()
-        show(0)
+        startNewChat()
         checkUpdates()
+    }
+
+    private fun startNewChat() {
+        val count = Brain.arr("act").length()
+        Brain.p().edit().putInt("chat_start_index", count).apply()
+        Brain.resetConversation()
+        show(1)
     }
 
     private fun show(i: Int) {
@@ -377,7 +384,7 @@ class MainActivity : Activity() {
         val items = arrayOf("New chat", "Home", "Automations", "Activity", "Settings")
         AlertDialog.Builder(this).setTitle("JARVIS").setItems(items) { _, which ->
             when (which) {
-                0 -> { Brain.p().edit().remove("act").apply(); Brain.lastA = ""; Brain.pending = ""; show(1) }
+                0 -> startNewChat()
                 1 -> show(0)
                 2 -> show(2)
                 3 -> show(3)
@@ -390,7 +397,7 @@ class MainActivity : Activity() {
         val items = arrayOf("New chat", "Google Drive backup", "Restore backup", "Settings")
         AlertDialog.Builder(this).setTitle("More options").setItems(items) { _, which ->
             when (which) {
-                0 -> { Brain.p().edit().remove("act").apply(); Brain.lastA = ""; Brain.pending = ""; show(1) }
+                0 -> startNewChat()
                 1 -> createBackup()
                 2 -> chooseBackup()
                 else -> show(4)
@@ -484,9 +491,10 @@ class MainActivity : Activity() {
         val box = hChat ?: return
         val a = Brain.arr("act")
         // Skip rebuilding chat rows for state-only callbacks.
-        val from = maxOf(0, a.length() - 8)
+        val start = Brain.p().getInt("chat_start_index", 0).coerceIn(0, a.length())
+        val from = maxOf(start, a.length() - 8)
         val key = buildString {
-            append(Brain.pending).append('|').append(Brain.lastA).append('|').append(a.length())
+            append(start).append('|').append(Brain.pending).append('|').append(Brain.lastA).append('|').append(a.length())
             for (i in from until a.length()) {
                 val o = a.optJSONObject(i) ?: continue
                 append('|').append(o.optString("u")).append('\u0001').append(o.optString("a"))
@@ -495,11 +503,11 @@ class MainActivity : Activity() {
         if (key == chatRenderKey) return
         chatRenderKey = key
         box.removeAllViews()
-        for (i in maxOf(0, a.length() - 8) until a.length()) {
+        for (i in from until a.length()) {
             val o = a.getJSONObject(i); box.addView(bubble(o.optString("u"), true)); box.addView(bubble(o.optString("a"), false))
         }
         if (Brain.pending.isNotEmpty()) { box.addView(bubble(Brain.pending, true)); box.addView(bubble("…", false)) }
-        else if (Brain.lastA.isNotEmpty() && a.length() > 0 && a.getJSONObject(a.length() - 1).optString("a") != Brain.lastA) box.addView(bubble(Brain.lastA, false))
+        else if (Brain.lastA.isNotEmpty() && a.length() > start && a.getJSONObject(a.length() - 1).optString("a") != Brain.lastA) box.addView(bubble(Brain.lastA, false))
         if (box.childCount == 0) box.addView(tv("Say something or type below.", 13f, DIM).apply { gravity = Gravity.CENTER; setPadding(0, dp(20), 0, 0) })
         hScroll?.post { hScroll?.fullScroll(View.FOCUS_DOWN) }
     }
@@ -518,9 +526,7 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun newChat() {
             runOnUiThread {
-                Brain.lastA = ""
-                Brain.pending = ""
-                show(1)
+                startNewChat()
             }
         }
         @JavascriptInterface fun setWakeEnabled(enabled: Boolean) {
