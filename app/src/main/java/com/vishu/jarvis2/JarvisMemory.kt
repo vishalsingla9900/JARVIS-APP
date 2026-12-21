@@ -26,18 +26,19 @@ object JarvisMemory {
         if (validId(assistantId) != AssistantProfiles.PRIMARY) return
         val target = sp(ctx, AssistantProfiles.PRIMARY)
         val legacy = ctx.applicationContext.getSharedPreferences(LEGACY_PREF, Context.MODE_PRIVATE)
-        if (target.getBoolean("legacy_migrated", false) || legacy.all.isEmpty()) return
-        val edit = target.edit()
-        legacy.getString(FACTS, null)?.let { edit.putString(FACTS, ApiKeyVault.protect(it)) }
-        legacy.getString(TURNS, null)?.let { edit.putString(TURNS, ApiKeyVault.protect(it)) }
-        if (legacy.contains(ENABLED)) edit.putBoolean(ENABLED, legacy.getBoolean(ENABLED, true))
-        edit.putBoolean("legacy_migrated", true).apply()
+        if (!target.getBoolean("legacy_migrated", false)) {
+            val edit = target.edit()
+            legacy.getString(FACTS, null)?.let { edit.putString(FACTS, ApiKeyVault.protect(it)) }
+            legacy.getString(TURNS, null)?.let { edit.putString(TURNS, ApiKeyVault.protect(it)) }
+            if (legacy.contains(ENABLED)) edit.putBoolean(ENABLED, legacy.getBoolean(ENABLED, true))
+            edit.putBoolean("legacy_migrated", true).apply()
+        }
         // Older Brain builds kept a small JSON-array memory in the shared "j" preferences.
         val appPrefs = ctx.applicationContext.getSharedPreferences("j", Context.MODE_PRIVATE)
         if (!appPrefs.getBoolean("legacy_brain_memory_migrated", false)) {
             val oldMem = try { JSONArray(appPrefs.getString("mem", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
             if (oldMem.length() > 0) {
-                val facts = readFacts(ctx, AssistantProfiles.PRIMARY)
+                val facts = try { JSONObject(ApiKeyVault.reveal(target.getString(FACTS, "") ?: "").ifBlank { "{}" }) } catch (_: Exception) { JSONObject() }
                 for (i in 0 until oldMem.length()) {
                     val value = oldMem.optString(i).trim()
                     if (value.isNotEmpty()) facts.put("legacy_note_${i + 1}", value.take(200))
