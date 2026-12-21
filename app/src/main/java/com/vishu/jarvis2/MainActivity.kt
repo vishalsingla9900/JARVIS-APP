@@ -582,8 +582,8 @@ class MainActivity : Activity() {
         }
         head.addView(menu, LinearLayout.LayoutParams(dp(48), dp(52)))
         val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
-        titleBox.addView(tv("JARVIS", 16f, Color.WHITE).apply { typeface = Typeface.create("sans-serif-medium", Typeface.BOLD) })
-        titleBox.addView(tv("AI assistant", 11f, 0xFF929292.toInt()))
+        titleBox.addView(tv(AssistantProfiles.displayName(AssistantProfiles.activeId(this)), 16f, Color.WHITE).apply { typeface = Typeface.create("sans-serif-medium", Typeface.BOLD) })
+        titleBox.addView(tv("Independent AI profile", 11f, 0xFF929292.toInt()))
         head.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
         val overflow = tv("⋮", 25f, Color.WHITE).apply {
             gravity = Gravity.CENTER; setPadding(dp(12), dp(4), dp(8), dp(4))
@@ -608,7 +608,7 @@ class MainActivity : Activity() {
         hScroll = sc
         root.addView(sc, LinearLayout.LayoutParams(-1, 0, 1f))
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0) }
-        val et = field("Message JARVIS…").apply { isSingleLine = true; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        val et = field("Message " + AssistantProfiles.displayName(AssistantProfiles.activeId(this)) + "…").apply { isSingleLine = true; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
         row.addView(et)
         row.addView(pill("Send", true) {
             val t = et.text.toString().trim()
@@ -768,7 +768,7 @@ class MainActivity : Activity() {
             }.show()
         })
         k.addView(pill("Default voice") { AssistantProfiles.setVoice(this, activeAssistant, null); Brain.speak("Back to the default voice.") })
-        k.addView(pill("Test voice", true) { Brain.speak("Hello, I am JARVIS. How does this sound?") })
+        k.addView(pill("Test voice", true) { Brain.speak("Hello, I am " + AssistantProfiles.displayName(activeAssistant) + ". How does this sound?") })
 
         k = sec(c, "Appearance")
         item(k, "Face", if (Brain.p().getString("avatar", "") == "photo") "Your photo" else "Glowing orb", null)
