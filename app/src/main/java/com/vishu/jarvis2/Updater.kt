@@ -16,7 +16,7 @@ import java.security.MessageDigest
 
 /** Self-update from GitHub Releases, plus a small remote.json that changes prompts and skills with no reinstall. */
 object Updater {
-    const val OWNER = "vishal1604422-del"
+    const val OWNER = "vishalsingla9900"
     const val REPO = "JARVIS-APP"
     @Volatile var newVersion = 0L
     @Volatile var apkUrl = ""
