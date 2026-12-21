@@ -60,7 +60,7 @@ object ConnectorHub {
         Connector("openfda", "openFDA", "Public FDA drug, device and food datasets", "Free APIs", setupUrl = "https://open.fda.gov/apis/", freeInfo = "FREE API · NO KEY · rate limits apply"),
         Connector("cdc-data", "CDC Public Data API", "Public health datasets and statistics", "Free APIs", setupUrl = "https://data.cdc.gov/", freeInfo = "FREE API · NO KEY · dataset-specific limits"),
         Connector("picsum", "Lorem Picsum", "Placeholder photos for UI and app previews", "Free APIs", setupUrl = "https://picsum.photos/", freeInfo = "FREE API · NO KEY · image service"),
-        Connector("nasa", "NASA APIs", "Astronomy pictures, space data and Earth imagery", "Free APIs", setupUrl = "https://api.nasa.gov/", freeInfo = "FREE API KEY · signup required · rate limits apply")
+        Connector("nasa", "NASA APIs", "Astronomy pictures, space data and Earth imagery", "Free APIs", setupUrl = "https://api.nasa.gov/", freeInfo = "FREE API KEY · signup required · rate limits apply"),
 
         Connector("openai", "OpenAI / ChatGPT API", "AI models and tool calling", "AI", "openai", "https://platform.openai.com/api-keys"),
         Connector("gemini", "Google Gemini", "Gemini AI models", "AI", "gemini", "https://aistudio.google.com/app/apikey", "FREE TIER · usage limits apply"),
