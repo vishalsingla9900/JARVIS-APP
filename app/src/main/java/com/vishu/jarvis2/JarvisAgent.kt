@@ -22,7 +22,7 @@ class JarvisAgent(
     fun cancel() { cancelled = true }
 
     private val sensitiveAction = Regex("(?i)(pay|payment|buy|purchase|checkout|place order|transfer|withdraw|delete account|remove account|subscribe|confirm payment|भुगतान|पेमेंट|खरीद|ऑर्डर|ट्रांसफर|पैसे भेज|खाता हटाओ|डिलीट)")
-    private val sensitiveField = Regex("(?i)(password|passcode|\\\\botp\\\\b|one.time|verification code|upi pin|\\\\bpin\\\\b|cvv|card number|पासवर्ड|ओटीपी|पिन|सीवीवी)")
+    private val sensitiveField = Regex("(?i)(password|passcode|\\botp\\b|one.time|verification code|upi pin|\\bpin\\b|cvv|card number|पासवर्ड|ओटीपी|पिन|सीवीवी)")
 
     private val noGo = listOf(
         "bank", "upi", "paytm", "phonepe", "gpay", "paisa", "wallet", "password", "authenticator"
@@ -30,6 +30,10 @@ class JarvisAgent(
 
     /** Do a task like "WhatsApp kholo aur Rahul ko hello bhejo". */
     fun run(task: String, maxSteps: Int = 15, onDone: (String) -> Unit) {
+        if (!Brain.flag("privacy_screen_context", true)) {
+            onDone("Privacy setting में screen sharing बंद है। Phone automation से पहले Settings → Privacy & Security में इसे चालू करें।")
+            return
+        }
         cancelled = false
         Thread {
             val history = ArrayList<String>()
@@ -114,6 +118,10 @@ class JarvisAgent(
 
     /** "Is screen par kya hai?" - reads and summarizes the current screen. */
     fun describeScreen(onDone: (String) -> Unit) {
+        if (!Brain.flag("privacy_screen_context", true)) {
+            onDone("Screen context sharing is disabled in Privacy & Security.")
+            return
+        }
         Thread {
             val text = JarvisService.i?.screenText()
             if (text.isNullOrBlank()) {
