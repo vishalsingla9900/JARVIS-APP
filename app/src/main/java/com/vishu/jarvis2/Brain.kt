@@ -264,7 +264,7 @@ object Brain {
                     val assistantId = AssistantProfiles.activeId(app)
                     val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
                     val memory = JarvisMemory.promptContext(app, assistantId)
-                    val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav)
+                    val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId)
                     val j = Llm.parse(raw)
                     val h = j?.optString("heard", "") ?: ""; val say = j?.optString("say", "") ?: ""; val acts = j?.optJSONArray("actions")
                     main.post { onHeard(h, say, acts, assistantId) }
@@ -373,7 +373,7 @@ object Brain {
                 hist.add("user" to prompt)
                 val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
                 val memory = JarvisMemory.promptContext(app, assistantId)
-                val raw = Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true))
+                val raw = Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
                 val j = Llm.parse(raw)
                 val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
                 hist.add("model" to say)
