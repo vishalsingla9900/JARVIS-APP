@@ -1,0 +1,97 @@
+package com.vishu.jarvis2
+
+import android.content.Context
+
+/**
+ * Central catalogue and secure credential registration for JARVIS integrations.
+ * Only AI providers currently routed by Llm are marked connected after a working
+ * credential has been saved. Other services remain setup-required until their
+ * OAuth/API adapter and backend callback are implemented.
+ */
+object ConnectorHub {
+    data class Connector(
+        val id: String,
+        val name: String,
+        val detail: String,
+        val category: String,
+        val providerId: String = "",
+        val setupUrl: String = ""
+    )
+
+    val connectors = listOf(
+        Connector("openai", "OpenAI / ChatGPT API", "AI models and tool calling", "AI", "openai", "https://platform.openai.com/api-keys"),
+        Connector("gemini", "Google Gemini", "Gemini AI models", "AI", "gemini", "https://aistudio.google.com/app/apikey"),
+        Connector("anthropic", "Anthropic Claude", "Claude AI models", "AI", "anthropic", "https://console.anthropic.com/settings/keys"),
+        Connector("openrouter", "OpenRouter", "Multiple AI models through one API", "AI", "openrouter", "https://openrouter.ai/keys"),
+
+        Connector("github", "GitHub", "Repositories, commits, issues and code", "Development", setupUrl = "https://github.com/settings/developers"),
+        Connector("replit", "Replit", "Development workspaces and deployments", "Development", setupUrl = "https://replit.com/account"),
+        Connector("vercel", "Vercel", "Deployments and hosting", "Development", setupUrl = "https://vercel.com/account/tokens"),
+        Connector("cloudflare", "Cloudflare", "Workers, APIs and cloud services", "Development", setupUrl = "https://dash.cloudflare.com/profile/api-tokens"),
+        Connector("railway", "Railway", "Backend projects and deployments", "Development", setupUrl = "https://railway.com/account/tokens"),
+        Connector("supabase", "Supabase", "Database, authentication and storage", "Development", setupUrl = "https://supabase.com/dashboard/account/tokens"),
+        Connector("mongodb", "MongoDB Atlas", "Database and data operations", "Development", setupUrl = "https://cloud.mongodb.com/"),
+        Connector("context7", "Context7", "Current developer documentation", "Development", setupUrl = "https://context7.com/"),
+
+        Connector("gmail", "Gmail", "Search, draft and send email", "Productivity", setupUrl = "https://console.cloud.google.com/"),
+        Connector("drive", "Google Drive", "Find and manage cloud files", "Productivity", setupUrl = "https://console.cloud.google.com/"),
+        Connector("calendar", "Google Calendar", "Events and calendar management", "Productivity", setupUrl = "https://console.cloud.google.com/"),
+        Connector("outlook", "Microsoft Outlook", "Email and calendar", "Productivity", setupUrl = "https://entra.microsoft.com/"),
+        Connector("dropbox", "Dropbox", "Cloud file management", "Productivity", setupUrl = "https://www.dropbox.com/developers"),
+        Connector("notion", "Notion", "Notes and workspace", "Productivity", setupUrl = "https://www.notion.so/profile/integrations"),
+        Connector("monday", "monday.com", "Tasks and project boards", "Productivity", setupUrl = "https://developer.monday.com/"),
+
+        Connector("canva", "Canva", "Designs and presentations", "Creative", setupUrl = "https://www.canva.com/developers/"),
+        Connector("figma", "Figma", "UI/UX files and prototypes", "Creative", setupUrl = "https://www.figma.com/developers/"),
+        Connector("magnific", "Magnific", "AI image and creative generation", "Creative", setupUrl = "https://magnific.ai/"),
+        Connector("runway", "Runway", "AI video generation", "Creative", setupUrl = "https://runwayml.com/"),
+        Connector("higgsfield", "Higgsfield", "AI video and branded content", "Creative", setupUrl = "https://higgsfield.ai/"),
+        Connector("heygen", "HeyGen", "AI avatar and video", "Creative", setupUrl = "https://www.heygen.com/"),
+        Connector("fal", "fal", "AI image, video and audio generation", "Creative", setupUrl = "https://fal.ai/"),
+
+        Connector("tinyfish", "TinyFish", "Browser automation and website workflows", "Web & Automation", setupUrl = "https://tinyfish.ai/"),
+        Connector("firecrawl", "Firecrawl", "Website search and content extraction", "Web & Automation", setupUrl = "https://www.firecrawl.dev/"),
+
+        Connector("spotify", "Spotify", "Music and playlists", "Music", setupUrl = "https://developer.spotify.com/dashboard"),
+        Connector("suno", "Suno", "AI music generation", "Music", setupUrl = "https://suno.com/"),
+        Connector("wizprompt", "WizPrompt Studio", "Songwriting and music prompts", "Music", setupUrl = "https://wizprompt.studio/")
+    )
+
+    fun autoSelect(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences("j", Context.MODE_PRIVATE)
+            .getBoolean("connector_auto_select", true)
+
+    fun setAutoSelect(context: Context, enabled: Boolean) {
+        context.applicationContext.getSharedPreferences("j", Context.MODE_PRIVATE)
+            .edit().putBoolean("connector_auto_select", enabled).apply()
+    }
+
+    fun isAiConnected(context: Context, providerId: String): Boolean {
+        if (providerId.isBlank()) return false
+        return try { Llm.savedKey(providerId).isNotBlank() } catch (_: Exception) { false }
+    }
+
+    fun saveAiKey(context: Context, providerId: String, key: String): Boolean {
+        val value = key.trim()
+        if (value.isEmpty() || providerId.isBlank()) return false
+        val provider = Llm.provs.firstOrNull { it.id == providerId } ?: return false
+        if (provider.id in listOf("ollama", "lmstudio", "custom")) return false
+        val prefs = context.applicationContext.getSharedPreferences("j", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("key_${provider.id}", ApiKeyVault.protect(value))
+            .putString("prov", provider.id)
+            .putString("model", provider.model)
+            .putString("base", provider.base)
+            .apply()
+        return true
+    }
+
+    fun isConnected(context: Context, connector: Connector): Boolean =
+        connector.providerId.isNotBlank() && isAiConnected(context, connector.providerId)
+
+    fun status(context: Context, connector: Connector): String = when {
+        isConnected(context, connector) -> "Connected · AI provider ready"
+        connector.providerId.isNotBlank() -> "Not connected · API key needed"
+        else -> "Setup required · OAuth/API adapter pending"
+    }
+}
