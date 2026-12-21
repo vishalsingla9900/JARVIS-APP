@@ -1,104 +1,122 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jarvis AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#212121">
+<title>JARVIS</title>
 <style>
-:root{--bg1:#0b0b2b;--bg2:#2a1a6e;--bg3:#4b6bff;--glass:rgba(255,255,255,.10);--border:rgba(255,255,255,.22);--text:#fff;--muted:rgba(255,255,255,.65);--accent:#8f7bff}
+:root{--bg:#212121;--side:#171717;--hover:#2a2a2a;--input:#2f2f2f;--text:#ececec;--muted:#9b9b9b;--line:#3a3a3a;--accent:#fff}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);min-height:100vh;background:radial-gradient(circle at 20% 10%,var(--bg3) 0,transparent 45%),radial-gradient(circle at 85% 85%,#a15cff 0,transparent 40%),linear-gradient(160deg,var(--bg1),var(--bg2));background-attachment:fixed;overflow-x:hidden}
-.app{max-width:480px;margin:0 auto;padding:18px 18px 110px;min-height:100vh}
-.glass{background:var(--glass);border:1px solid var(--border);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:22px}
-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.head-actions{display:flex;align-items:center;gap:8px}.wakebtn{border:1px solid var(--border);background:var(--glass);color:#fff;border-radius:22px;padding:10px 12px;font-size:11px;font-weight:600}.wakebtn.active{background:rgba(89,240,138,.18);border-color:rgba(89,240,138,.65);color:#9affba}
-.logo{display:flex;align-items:center;gap:10px;font-weight:600;font-size:18px}
-.logo i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:linear-gradient(135deg,#fff,#b7a8ff);color:#2a1a6e}
-.iconbtn{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;cursor:pointer;border:1px solid var(--border);background:var(--glass);color:#fff;font-size:18px}
-.status{font-size:12px;color:var(--muted);text-align:center}
-.status b{display:inline-block;width:7px;height:7px;border-radius:50%;background:#59f08a;margin-right:6px;box-shadow:0 0 8px #59f08a}
-.orb-wrap{display:grid;place-items:center;margin:26px 0 12px;position:relative;height:230px}
-.orb{width:170px;height:170px;border-radius:50%;cursor:pointer;position:relative;background:radial-gradient(circle at 30% 28%,#fff 0,#c9bcff 12%,#7b6cff 40%,#2b1d8f 75%,#120a45 100%);box-shadow:0 0 60px 10px rgba(143,123,255,.55),inset -14px -18px 40px rgba(0,0,0,.45),inset 10px 10px 30px rgba(255,255,255,.35);animation:float 5s ease-in-out infinite}
-.orb:before,.orb:after{content:"";position:absolute;inset:-18px;border-radius:50%;border:1.5px solid rgba(255,255,255,.28);animation:pulse 2.8s ease-out infinite}
-.orb:after{border-color:rgba(143,123,255,.5);animation-delay:1.4s}
-.orb.listening{animation:float 1.2s ease-in-out infinite;box-shadow:0 0 90px 22px rgba(89,240,255,.55),inset -14px -18px 40px rgba(0,0,0,.4),inset 10px 10px 30px rgba(255,255,255,.4)}
-@keyframes float{50%{transform:translateY(-10px) scale(1.03)}}@keyframes pulse{0%{transform:scale(.9);opacity:.9}100%{transform:scale(1.5);opacity:0}}
-h1{font-size:26px;text-align:center;font-weight:600;line-height:1.3}h1 span{background:linear-gradient(90deg,#fff,#b7a8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
-.sub{text-align:center;color:var(--muted);margin:6px 0 22px;font-size:14px;min-height:20px}
-.bar{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;margin-bottom:18px}
-.bar input{flex:1;background:none;border:0;outline:0;color:#fff;font-size:15px;min-width:0}.bar input::placeholder{color:var(--muted)}
-.send,.mic{width:42px;height:42px;border-radius:50%;border:0;cursor:pointer;font-size:17px;color:#fff;background:linear-gradient(135deg,#6a7dff,#a15cff)}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:22px}
-.card{padding:16px;cursor:pointer;min-height:104px;display:flex;flex-direction:column;justify-content:space-between;transition:transform .15s}.card:active{transform:scale(.97)}.card em{font-style:normal;font-size:22px}
-.sec{display:flex;justify-content:space-between;align-items:center;margin:4px 2px 10px;font-size:15px;font-weight:600}.sec a{font-size:12px;color:var(--muted);font-weight:400;cursor:pointer}
-.item{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:10px;font-size:14px}.item i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:rgba(255,255,255,.14)}.item span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-nav{display:none}
-nav button{background:none;border:0;color:var(--muted);font-size:11px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:4px 14px;border-radius:16px}
-nav button span{font-size:20px}nav button.on{color:#fff;background:rgba(255,255,255,.14)}
-.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:.25s;z-index:10}.overlay.show{opacity:1;pointer-events:auto}
-.sheet{position:fixed;left:50%;bottom:0;transform:translate(-50%,100%);width:min(480px,100%);max-height:85vh;overflow:auto;padding:20px 18px 30px;border-radius:28px 28px 0 0;z-index:11;transition:.3s;background:rgba(30,20,90,.92)}
-.sheet.show{transform:translate(-50%,0)}.sheet h2{font-size:20px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center}
-.row{display:flex;align-items:center;justify-content:space-between;padding:14px 4px;border-bottom:1px solid rgba(255,255,255,.12);font-size:15px}.row small{display:block;color:var(--muted);font-size:12px}
-.sw{position:relative;width:48px;height:28px;flex:none}.sw input{opacity:0;width:100%;height:100%;position:absolute;inset:0;z-index:2;cursor:pointer}.sw b{position:absolute;inset:0;border-radius:20px;background:rgba(255,255,255,.2);transition:.2s}.sw b:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}.sw input:checked+b{background:var(--accent)}.sw input:checked+b:after{transform:translateX(20px)}
-select,input[type=range]{accent-color:var(--accent)}select{background:rgba(255,255,255,.14);color:#fff;border:1px solid var(--border);border-radius:12px;padding:8px 10px}select option{color:#000}.colors{display:flex;gap:10px}.colors button{width:28px;height:28px;border-radius:50%;border:2px solid transparent;cursor:pointer}.colors button.on{border-color:#fff}
+html,body{height:100%;width:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,textarea:focus-visible{outline:2px solid #8ab4ff;outline-offset:2px}
+svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.app{height:100%;display:flex;overflow:hidden}
+.sidebar{width:260px;flex:0 0 260px;background:var(--side);display:flex;flex-direction:column;padding:9px;transition:transform .22s ease;z-index:20}
+.side-top{display:flex;align-items:center;justify-content:space-between;padding:2px 3px 13px}
+.brand{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:650}
+.brand-mark{width:32px;height:32px;border:1.5px solid #eee;border-radius:50%;display:grid;place-items:center;font-size:14px}
+.icon-btn{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;color:var(--muted);flex:none}
+.icon-btn:hover,.nav-item:hover{background:var(--hover);color:var(--text)}
+.nav-item{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:11px 10px;border-radius:10px;font-size:14px;color:#dedede}
+.nav-item svg{width:19px;height:19px}
+.side-label{font-size:12px;color:var(--muted);padding:21px 10px 8px}
+.side-spacer{flex:1}
+.wake-card{margin:8px 2px;padding:11px;border:1px solid var(--line);border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.wake-card small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.wakebtn{border:1px solid #555;border-radius:18px;padding:7px 10px;font-size:11px;white-space:nowrap}
+.wakebtn.active{background:#173c29;border-color:#39895a;color:#9affba}
+.profile{display:flex;align-items:center;gap:10px;padding:10px 8px;border-top:1px solid var(--line);font-size:13px;color:#ddd}
+.avatar{width:32px;height:32px;border-radius:50%;background:#555;display:grid;place-items:center;font-weight:650}
+.profile small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+main{min-width:0;flex:1;height:100%;display:flex;flex-direction:column;position:relative}
+header{height:58px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:8px 14px}
+.header-left,.header-right{display:flex;align-items:center;gap:7px}
+.model-btn{display:flex;align-items:center;gap:7px;padding:8px 10px;border-radius:9px;font-size:17px;font-weight:550}
+.model-btn:hover{background:var(--hover)}
+.model-btn svg{width:15px;height:15px;color:var(--muted)}
+.status{font-size:11px;color:var(--muted);padding:0 10px}
+.status:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#4bc987;margin-right:7px;box-shadow:0 0 8px #4bc987}
+.chat{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;scroll-behavior:smooth}
+.welcome{margin:auto;text-align:center;padding:20px;font-size:27px;font-weight:550;letter-spacing:-.5px}
+.welcome small{display:block;font-size:13px;font-weight:400;color:var(--muted);letter-spacing:0;margin-top:9px}
+.orb-wrap{height:90px;display:grid;place-items:center;margin-bottom:18px}
+.orb{width:65px;height:65px;border-radius:50%;position:relative;cursor:pointer;background:radial-gradient(circle at 30% 25%,#fff 0,#d6d0ff 13%,#8a7cff 43%,#393078 76%,#15132b 100%);box-shadow:0 0 34px 5px #8f7bff55,inset -8px -9px 18px #0007,inset 6px 6px 16px #fff6;animation:float 4s ease-in-out infinite}
+.orb:before,.orb:after{content:"";position:absolute;inset:-8px;border:1px solid #ffffff40;border-radius:50%;animation:pulse 2.8s ease-out infinite}
+.orb:after{animation-delay:1.4s;border-color:#9d8cff88}
+.orb.listening{box-shadow:0 0 48px 12px #54dfff66,inset -8px -9px 18px #0007,inset 6px 6px 16px #fff6}
+@keyframes float{50%{transform:translateY(-5px) scale(1.035)}}@keyframes pulse{0%{transform:scale(.9);opacity:.8}100%{transform:scale(1.65);opacity:0}}
+.messages{width:100%;max-width:790px;margin:0 auto;padding:12px 22px 24px;display:none;flex-direction:column;gap:22px}
+.message{display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.message.user{justify-content:flex-end}
+.bubble{max-width:78%;padding:10px 16px;background:var(--input);border-radius:20px}
+.bot-mark{width:27px;height:27px;flex:none;border:1px solid #aaa;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700}
+.composer-wrap{width:100%;max-width:790px;margin:0 auto;padding:8px 16px max(8px,env(safe-area-inset-bottom))}
+.composer{display:flex;align-items:flex-end;gap:4px;padding:7px 8px;background:var(--input);border:1px solid #ffffff0b;border-radius:27px}
+.composer textarea{flex:1;min-width:0;max-height:170px;min-height:42px;resize:none;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:15px;line-height:1.5;padding:10px 7px}
+.composer textarea::placeholder{color:var(--muted)}
+.composer .icon-btn{color:var(--text);border-radius:50%}
+.send{background:#fff;color:#111!important}
+.send:disabled{background:#555;color:#aaa!important;cursor:default}
+.mic.on{background:#8e2929;color:#fff}
+.foot{text-align:center;color:var(--muted);font-size:10px;padding:6px 0 2px}
+.scrim{display:none}
+@media(max-width:760px){
+ .sidebar{position:fixed;inset:0 auto 0 0;transform:translateX(-100%);box-shadow:12px 0 35px #0005}
+ .sidebar.open{transform:translateX(0)}
+ .scrim{display:block;position:fixed;inset:0;background:#0009;opacity:0;pointer-events:none;z-index:19;transition:opacity .2s}
+ .scrim.show{opacity:1;pointer-events:auto}
+ .welcome{font-size:23px}
+ header{padding-left:9px;padding-right:9px}
+ .messages{padding-left:14px;padding-right:14px}
+ .composer-wrap{padding-left:10px;padding-right:10px}
+}
+@media(min-width:761px){.sidebar.closed{margin-left:-260px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
 <div class="app">
-<header><div class="logo"><i>J</i> Jarvis</div><div class="head-actions"><button class="wakebtn" id="wakeToggle" onclick="toggleWake()">Wake: OFF</button><div class="iconbtn" onclick="openSheet()" aria-label="Settings">&#9881;</div></div></header>
-<div class="status"><b></b>Online</div>
-<div class="orb-wrap"><div class="orb" id="orb" onclick="toggleListen()"></div></div>
-<h1>Hello, <span>I'm Jarvis</span></h1><p class="sub" id="sub">How can I help you today?</p>
-<div class="glass bar"><input id="q" placeholder="Ask Jarvis anything..." /><button class="mic" onclick="toggleListen()" aria-label="Mic">&#127908;</button><button class="send" onclick="sendMsg()" aria-label="Send">&#10148;</button></div>
-<div class="grid">
-<div class="glass card" onclick="toggleListen()"><em>&#127908;</em><div>Talk with Jarvis</div></div>
-<div class="glass card" onclick="document.getElementById('q').focus()"><em>&#128172;</em><div>Chat</div></div>
-<div class="glass card" onclick="setSub('Image search is coming soon')"><em>&#128444;</em><div>Search by Image</div></div>
-<div class="glass card" onclick="openSheet()"><em>&#9881;</em><div>Settings</div></div>
-</div>
-<div class="sec">History <a onclick="openTab(3)">See all</a></div>
-<div class="glass item"><i>&#128161;</i><span>Give me some ideas for UI design</span></div>
-<div class="glass item"><i>&#127912;</i><span>Show me dark theme color palettes</span></div>
-<div class="glass item"><i>&#128241;</i><span>Best mobile apps of 2026</span></div>
-</div>
-<nav class="glass">
-<button class="on" onclick="openTab(0)"><span>&#8962;</span>Home</button>
-<button onclick="openTab(1)"><span>&#128172;</span>Chats</button>
-<button onclick="openTab(3)"><span>&#128339;</span>History</button>
-<button onclick="openTab(4)"><span>&#9881;</span>Settings</button>
-</nav>
-<div class="overlay" id="ov" onclick="closeSheet()"></div>
-<div class="sheet glass" id="sheet">
-<h2>Settings <span class="iconbtn" onclick="closeSheet()">&#10005;</span></h2>
-<div class="row"><div>Voice Assistant<small>Enable spoken responses</small></div><label class="sw"><input type="checkbox" id="voiceOn" checked><b></b></label></div>
-<div class="row"><div>Glass Transparency<small>Adjust card transparency</small></div><input type="range" id="glass" min="4" max="30" value="10"></div>
-<div class="row"><div>Animations<small>Orb movement</small></div><label class="sw"><input type="checkbox" id="anim" checked><b></b></label></div>
-<div class="row"><div>Notifications</div><label class="sw"><input type="checkbox" checked><b></b></label></div>
-<div class="row"><div>Language</div><select id="lang"><option value="en-IN">English</option><option value="hi-IN">Hindi</option></select></div>
-<div class="row"><div>Theme Color</div><div class="colors" id="colors">
-<button class="on" style="background:#8f7bff" data-a="#8f7bff" data-b="#2a1a6e" data-c="#4b6bff"></button>
-<button style="background:#27d3c3" data-a="#27d3c3" data-b="#06383d" data-c="#2a9dff"></button>
-<button style="background:#ff6bb5" data-a="#ff6bb5" data-b="#4a0f3d" data-c="#ff8a5c"></button>
-<button style="background:#b8f23a" data-a="#b8f23a" data-b="#1b2a05" data-c="#2f7d32"></button>
-</div></div>
+<aside class="sidebar" id="sidebar">
+ <div class="side-top"><div class="brand"><span class="brand-mark">J</span>JARVIS</div><button class="icon-btn" id="closeSide" aria-label="साइडबार बंद करें"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button></div>
+ <button class="nav-item" id="newChat"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>नई चैट</button>
+ <button class="nav-item" onclick="openTab(1)"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 01-9 8.5 9 9 0 01-4-.9L3 21l1.9-4.3A8.4 8.4 0 013 11.5 8.5 8.5 0 0112 3a8.5 8.5 0 019 8.5z"/></svg>चैट</button>
+ <div class="side-label">WORKSPACE</div>
+ <button class="nav-item" onclick="openTab(2)"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="1"/><circle cx="16" cy="12" r="1"/></svg>Automations</button>
+ <button class="nav-item" onclick="openTab(3)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Activity & History</button>
+ <button class="nav-item" onclick="openTab(4)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1-1.7 2.9-.2-.1a1.7 1.7 0 00-1.8.1 1.7 1.7 0 00-.8 1.5v.2h-3.4v-.2a1.7 1.7 0 00-1.1-1.6 1.7 1.7 0 00-1.8.3l-.1.1-2.9-1.7.1-.2a1.7 1.7 0 00-.1-1.8 1.7 1.7 0 00-1.5-.8h-.2v-3.4h.2a1.7 1.7 0 001.6-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1 1.7-2.9.2.1a1.7 1.7 0 001.8-.1 1.7 1.7 0 00.8-1.5v-.2h3.4v.2a1.7 1.7 0 001.1 1.6 1.7 1.7 0 001.8-.3l.1-.1 2.9 1.7-.1.2a1.7 1.7 0 00.1 1.8 1.7 1.7 0 001.5.8h.2v3.4h-.2a1.7 1.7 0 00-1.6 1.1z"/></svg>Settings</button>
+ <div class="side-spacer"></div>
+ <div class="wake-card"><div>Wake word<small>Hands-free activation</small></div><button class="wakebtn" id="wakeToggle" onclick="toggleWake()">Wake: OFF</button></div>
+ <div class="profile"><div class="avatar">J</div><div>JARVIS Assistant<small>Personal AI</small></div></div>
+</aside>
+<div class="scrim" id="scrim"></div>
+<main>
+ <header><div class="header-left"><button class="icon-btn" id="openSide" aria-label="मेन्यू खोलें"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button><button class="model-btn" onclick="openTab(0)">Jarvis <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div><div class="header-right"><span class="status" id="status">Online</span><button class="icon-btn" onclick="openTab(4)" aria-label="सेटिंग्स"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 13.5a7 7 0 000-3l2-1.5-2-3.4-2.4 1a7 7 0 00-2.6-1.5L13.6 3h-3.2L10 5.1a7 7 0 00-2.6 1.5l-2.4-1L3 9l2 1.5a7 7 0 000 3L3 15l2 3.4 2.4-1a7 7 0 002.6 1.5l.4 2.1h3.2l.4-2.1a7 7 0 002.6-1.5l2.4 1 2-3.4z"/></svg></button></div></header>
+ <div class="chat" id="chat"><div class="welcome" id="welcome"><div class="orb-wrap"><div class="orb" id="orb" onclick="toggleListen()" role="button" aria-label="Live conversation शुरू करें"></div></div>आज मैं आपकी क्या मदद करूँ?<small id="sub">बात करने के लिए orb दबाएँ या नीचे लिखें</small></div><div class="messages" id="messages"></div></div>
+ <div class="composer-wrap"><div class="composer"><button class="icon-btn" aria-label="फ़ाइल जोड़ें" onclick="openTab(4)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><textarea id="input" rows="1" placeholder="JARVIS से कुछ भी पूछें…"></textarea><button class="icon-btn mic" id="mic" aria-label="Live conversation"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button><button class="icon-btn send" id="send" disabled aria-label="भेजें"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div><div class="foot">JARVIS से गलती हो सकती है। ज़रूरी जानकारी दोबारा जाँच लें।</div></div>
+</main>
 </div>
 <script>
-const $=id=>document.getElementById(id),root=document.documentElement.style;
-function openSheet(){$('ov').classList.add('show');$('sheet').classList.add('show')}
-function closeSheet(){$('ov').classList.remove('show');$('sheet').classList.remove('show')}
-function setSub(t){$('sub').textContent=t}
-function openTab(i){if(window.JarvisNative)JarvisNative.openTab(i)}
-$('glass').oninput=e=>root.setProperty('--glass',`rgba(255,255,255,${e.target.value/100})`);
-$('anim').onchange=e=>{$('orb').style.animationPlayState=e.target.checked?'running':'paused'};
-$('colors').onclick=e=>{const b=e.target.closest('button');if(!b)return;[...$('colors').children].forEach(x=>x.classList.remove('on'));b.classList.add('on');root.setProperty('--accent',b.dataset.a);root.setProperty('--bg2',b.dataset.b);root.setProperty('--bg3',b.dataset.c)};
-let listening=false;
-let wakeEnabled=false;
-function jarvisSetWake(enabled){wakeEnabled=!!enabled;const b=$('wakeToggle');if(b){b.textContent='Wake: '+(wakeEnabled?'ON':'OFF');b.classList.toggle('active',wakeEnabled)}}
-function toggleWake(){wakeEnabled=!wakeEnabled;jarvisSetWake(wakeEnabled);if(window.JarvisNative)JarvisNative.setWakeEnabled(wakeEnabled)}
-function toggleListen(){if(!window.JarvisNative)return;listening=!listening;$('orb').classList.toggle('listening',listening);setSub(listening?'Live conversation is active...':'Tap the orb to start talking');JarvisNative.toggleLive()}
-function sendMsg(){const t=$('q').value.trim();if(!t)return;$('q').value='';setSub('Jarvis is thinking...');if(window.JarvisNative)JarvisNative.sendMessage(t)}
-function jarvisSetState(s){listening=(s==='Listening');$('orb').classList.toggle('listening',listening);setSub(s==='Listening'?'Listening...':s==='Speaking'?'Jarvis is speaking...':s==='Thinking'?'Jarvis is thinking...':'How can I help you today?')}
+const $=id=>document.getElementById(id),input=$('input'),send=$('send'),sidebar=$('sidebar'),scrim=$('scrim'),chat=$('chat');
+let listening=false,wakeEnabled=false,first=true;
+const mobile=()=>matchMedia('(max-width:760px)').matches;
+function closeSide(){if(mobile()){sidebar.classList.remove('open');scrim.classList.remove('show')}else sidebar.classList.add('closed')}
+function openSide(){if(mobile()){sidebar.classList.add('open');scrim.classList.add('show')}else sidebar.classList.toggle('closed')}
+$('openSide').onclick=openSide;$('closeSide').onclick=closeSide;scrim.onclick=closeSide;
+function openTab(i){closeSide();if(window.JarvisNative&&JarvisNative.openTab)JarvisNative.openTab(i)}
+function jarvisSetWake(enabled){wakeEnabled=!!enabled;const b=$('wakeToggle');b.textContent='Wake: '+(wakeEnabled?'ON':'OFF');b.classList.toggle('active',wakeEnabled)}
+function toggleWake(){jarvisSetWake(!wakeEnabled);if(window.JarvisNative&&JarvisNative.setWakeEnabled)JarvisNative.setWakeEnabled(wakeEnabled)}
+function toggleListen(){if(!window.JarvisNative||!JarvisNative.toggleLive)return;JarvisNative.toggleLive()}
+function jarvisSetState(s){listening=s==='Listening';$('orb').classList.toggle('listening',listening);$('mic').classList.toggle('on',listening);$('status').textContent=s==='Listening'?'Listening':s==='Speaking'?'Speaking':s==='Thinking'?'Thinking':'Online';$('sub').textContent=s==='Listening'?'मैं सुन रहा हूँ…':s==='Speaking'?'JARVIS जवाब दे रहा है…':s==='Thinking'?'सोच रहा हूँ…':'बात करने के लिए orb दबाएँ या नीचे लिखें'}
+function resize(){input.style.height='auto';input.style.height=Math.min(input.scrollHeight,170)+'px'}
+function submit(){const t=input.value.trim();if(!t)return;input.value='';resize();send.disabled=true;if(window.JarvisNative&&JarvisNative.sendMessage){closeSide();JarvisNative.sendMessage(t)}}
+input.addEventListener('input',()=>{resize();send.disabled=!input.value.trim()});
+input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submit()}});
+send.onclick=submit;$('mic').onclick=toggleListen;$('orb').onclick=toggleListen;
+$('newChat').onclick=()=>{closeSide();if(window.JarvisNative&&JarvisNative.openTab)JarvisNative.openTab(1)};
 window.addEventListener('load',()=>{if(window.JarvisNative&&JarvisNative.isWakeEnabled)jarvisSetWake(JarvisNative.isWakeEnabled())});
-$('q').addEventListener('keydown',e=>{if(e.key==='Enter')sendMsg()});
 </script>
 </body>
 </html>
