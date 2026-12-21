@@ -765,37 +765,19 @@ class MainActivity : Activity() {
             if (v && !Settings.canDrawOverlays(this)) open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
 
-        k = sec(c, "Permissions")
-        item(k, "Allow all basics", "Microphone, contacts, calls, SMS and notifications in one go.", pill("Allow all", true) {
-            val l = arrayListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS)
-            if (Build.VERSION.SDK_INT >= 33) l.add(Manifest.permission.POST_NOTIFICATIONS)
-            requestPermissions(l.toTypedArray(), 3)
+        k = sec(c, "Permissions & access")
+        val core = arrayListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS)
+        if (Build.VERSION.SDK_INT >= 33) core.add(Manifest.permission.POST_NOTIFICATIONS)
+        val missingCore = core.filter { !granted(it) }
+        item(k, "Main permissions", if (missingCore.isEmpty()) "Microphone, contacts, calls, messages and notifications are allowed." else "Allow the basic permissions together for voice, contacts, calls and messages.", pill(if (missingCore.isEmpty()) "Allowed" else "Allow", true) {
+            if (missingCore.isNotEmpty()) requestPermissions(missingCore.toTypedArray(), 3)
         })
-        perm(k, "Microphone", "To hear you.", granted(Manifest.permission.RECORD_AUDIO)) { ask(Manifest.permission.RECORD_AUDIO) }
-        perm(k, "Contacts", "To find names for calls and messages.", granted(Manifest.permission.READ_CONTACTS)) { ask(Manifest.permission.READ_CONTACTS) }
-        perm(k, "Phone calls", "To place calls right away.", granted(Manifest.permission.CALL_PHONE)) { ask(Manifest.permission.CALL_PHONE) }
-        perm(k, "Send SMS", "To send text messages.", granted(Manifest.permission.SEND_SMS)) { ask(Manifest.permission.SEND_SMS) }
-        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        perm(k, "Notifications", "Shows that JARVIS is on.", nm.areNotificationsEnabled()) {
-            if (Build.VERSION.SDK_INT >= 33) ask(Manifest.permission.POST_NOTIFICATIONS)
-            open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-        }
-        perm(k, "Display over other apps", "For the floating orb.", Settings.canDrawOverlays(this)) { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
-        perm(k, "Phone control", "Read your screen, tap, type and scroll inside apps when you ask. Private apps are blocked.", JarvisService.i != null) { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        item(k, "Live screen monitoring", if (ScreenShareService.active) "ON · JARVIS can inspect the shared display during an AI task." else "OFF · Start only when you want JARVIS to see the display.", pill(if (ScreenShareService.active) "Stop sharing" else "Start screen sharing", true) {
-            if (ScreenShareService.active) { ScreenShareService.stop(this); Tools.toast("Screen sharing stopped."); show(4) }
-            else {
-                val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                startActivityForResult(mgr.createScreenCaptureIntent(), screenShareRequest)
-            }
+        item(k, "Phone control", "Enable only if you want JARVIS to tap and type inside other apps.", pill(if (JarvisService.i != null) "Enabled" else "Enable") {
+            open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
-        perm(k, "Modify system settings", "For brightness and screen timeout.", Settings.System.canWrite(this)) { open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))) }
-        perm(k, "Do Not Disturb access", "Needed for silent mode and \"phone mute karo\".", nm.isNotificationPolicyAccessGranted) { open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
-        perm(k, "Install updates", "Lets JARVIS install its own new versions.", packageManager.canRequestPackageInstalls()) { open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
-        val pw = getSystemService(POWER_SERVICE) as PowerManager
-        perm(k, "Background running", "Set battery to Unrestricted so JARVIS keeps listening. On Xiaomi also allow Autostart.", pw.isIgnoringBatteryOptimizations(packageName)) { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-        item(k, "Switch greyed out?", "Open App info, tap the ⋮ menu at the top right, choose Allow restricted settings, then try again. Also use App info if an Allow button does nothing.", pill("App info") { appInfo() })
-
+        item(k, "Floating orb", "Show JARVIS over other apps.", pill(if (Settings.canDrawOverlays(this)) "Allowed" else "Allow") {
+            open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        })
         k = sec(c, "Updates")
         val cur = Updater.current(this)
         item(k, "Version", "Installed build $cur" + (if (Updater.newVersion > cur) ". New build ${Updater.newVersion} is ready." else ". You are up to date."), null)
