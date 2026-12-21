@@ -304,6 +304,14 @@ class SettingsPanel(
                 v.preferOfflineRecognition = enabled; v.save(act); JarvisListener.restart()
             }
             note(b, "Android 11 पर सिस्टम recognizer को ऑफलाइन पहचान की प्राथमिकता भेजी जाती है। Android 12+ पर उपलब्ध होने पर dedicated on-device recognizer चलता है; सपोर्ट न होने पर सिस्टम recognizer fallback होता है।")
+            switchRow(b, "रील / म्यूजिक आवाज़ से सुरक्षा", v.mediaPlaybackGuard) { enabled ->
+                v.mediaPlaybackGuard = enabled
+                v.save(act)
+                act.getSharedPreferences("j", Context.MODE_PRIVATE).edit().putBoolean("media_guard", enabled).apply()
+                JarvisListener.restart()
+                toast(if (enabled) "मीडिया चलते समय voice commands pause रहेंगी" else "Media audio protection बंद")
+            }
+            note(b, "सुरक्षा चालू होने पर फोन में रील, वीडियो या म्यूजिक चलने के दौरान JARVIS माइक्रोफोन कमांड पहचानना रोक देगा और playback बंद होने पर अपने आप फिर सुनना शुरू करेगा। मीडिया चलते समय आवाज़ से कमांड नहीं दे पाएँगे।")
             input(b, "जगाने वाला शब्द", v.wakeWord, false) { w ->
                 if (w.length < 3) toast("कम से कम 3 अक्षर") else {
                     v.wakeWord = w.lowercase(); v.save(act); toast("अब '$w' बोलकर जगाओ")
