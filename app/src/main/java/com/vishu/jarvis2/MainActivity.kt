@@ -167,6 +167,26 @@ class MainActivity : Activity() {
             }
         }.start()
     }
+    private fun refreshGoogleProfileForHome() {
+        Thread {
+            val profile = JSONObject()
+            try {
+                val url = URL("https://jarvis-auth-api.vishal1604422.workers.dev/google/status?device_id=" + Uri.encode(googleDeviceId()))
+                val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 10000; readTimeout = 10000 }
+                val body = (if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val data = JSONObject(body)
+                profile.put("connected", data.optBoolean("connected", false))
+                profile.put("email", data.optString("email", ""))
+                profile.put("name", data.optString("name", ""))
+                profile.put("picture", data.optString("picture", ""))
+            } catch (_: Exception) { profile.put("connected", false) }
+            runOnUiThread {
+                homeWeb?.evaluateJavascript("window.jarvisSetGoogleProfile && window.jarvisSetGoogleProfile(" + JSONObject.quote(profile.toString()) + ")", null)
+            }
+        }.start()
+    }
+
     private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     private fun hudText(): String {
         val bm = getSystemService(BATTERY_SERVICE) as BatteryManager
@@ -576,6 +596,19 @@ class MainActivity : Activity() {
             runOnUiThread { Tools.toast(if (enabled) "Wake word enabled" else "Wake word disabled") }
         }
         @JavascriptInterface fun isWakeEnabled(): Boolean = Brain.flag("wake", false)
+        @JavascriptInterface fun refreshGoogleProfile() { runOnUiThread { refreshGoogleProfileForHome() } }
+        @JavascriptInterface fun connectGoogle() { runOnUiThread { googleStart() } }
+        @JavascriptInterface fun disconnectGoogle() {
+            Thread {
+                try {
+                    val url = URL("https://jarvis-auth-api.vishal1604422.workers.dev/google/disconnect?device_id=" + Uri.encode(googleDeviceId()))
+                    val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "DELETE"; connectTimeout = 10000; readTimeout = 10000 }
+                    val response = (if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
+                    connection.disconnect()
+                    runOnUiThread { Tools.toast("Google disconnected"); refreshGoogleProfileForHome() }
+                } catch (_: Exception) { runOnUiThread { Tools.toast("Google disconnect failed") } }
+            }.start()
+        }
     }
 
     private fun pushChatToWeb() {
