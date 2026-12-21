@@ -300,6 +300,10 @@ class SettingsPanel(
             chips(b, listOf("हिंदी", "English"), if (v.recogLang.startsWith("hi")) 0 else 1) { i ->
                 v.recogLang = if (i == 0) "hi-IN" else "en-IN"; v.save(act); JarvisListener.restart(); rebuild()
             }
+            switchRow(b, "ऑफलाइन Wake Word पहचान (जहाँ उपलब्ध)", v.preferOfflineRecognition) { enabled ->
+                v.preferOfflineRecognition = enabled; v.save(act); JarvisListener.restart()
+            }
+            note(b, "ऑफलाइन पहचान उपलब्ध होने पर आवाज़ डिवाइस पर ही प्रोसेस होगी; अन्यथा Android का सिस्टम recognizer fallback होगा।")
             input(b, "जगाने वाला शब्द", v.wakeWord, false) { w ->
                 if (w.length < 3) toast("कम से कम 3 अक्षर") else {
                     v.wakeWord = w.lowercase(); v.save(act); toast("अब '$w' बोलकर जगाओ")
