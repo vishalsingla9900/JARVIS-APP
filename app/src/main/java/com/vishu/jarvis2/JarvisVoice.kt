@@ -258,11 +258,14 @@ object JarvisVoice {
         return text.replaceFirst(pattern, " ").replace(Regex("\\s+"), " ").trim()
     }
 
-    private fun containsWakeCommand(text: String, phrases: List<String>): Boolean =
-        phrases.any { phrase ->
-            val p = PhoneCommands.norm(phrase)
-            Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(p) + "(?![\\p{L}\\p{N}])").containsMatchIn(text)
-        }
+    private fun isSleepCommand(text: String): Boolean {
+        val p = PhoneCommands.norm(text)
+        // Match an intentional sleep phrase, not ordinary commands such as "turn off Wi-Fi".
+        return p in setOf(
+            "off", "ऑफ", "band", "बंद", "so jao", "सो जाओ", "sleep",
+            "चुप", "bye", "बाय", "good night", "शुभ रात्रि", "sleep now", "go to sleep"
+        ) || p.startsWith("so jao ") || p.startsWith("सो जाओ ")
+    }
 
     /** Feed every sentence the user says (from the listener or from your own mic code) into this. */
     fun hear(ctx: Context, text: String) {
@@ -286,9 +289,9 @@ object JarvisVoice {
                 speak(app, "हाँ, बोलिए")
                 return
             }
-            if (containsWakeCommand(rest, offWords)) return
+            if (isSleepCommand(rest)) return
             awake = true
-        } else if (variant != null && containsWakeCommand(rest, offWords)) {
+        } else if (variant != null && isSleepCommand(rest)) {
             awake = false
             onState?.invoke("sleeping")
             speak(app, "ठीक है, मैं सो रहा हूँ। जगाने के लिए बोलो $wakeWord on")
