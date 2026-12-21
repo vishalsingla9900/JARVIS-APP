@@ -115,7 +115,7 @@ object Brain {
         override fun run() {
             if (on && earMode() && !Ear.running()) {
                 val src = MediaRecorder.AudioSource.VOICE_COMMUNICATION
-                Ear.start(app, src, { on && !busy && !speaking }, { pcm -> onUtterance(pcm) }, { m -> earFailed(m) })
+                Ear.start(app, src, { on && !busy && !speaking && !(flag("media_guard", true) && MediaPlaybackGuard.isActive(app)) }, { pcm -> onUtterance(pcm) }, { m -> earFailed(m) })
             }
             if (on) main.postDelayed(this, 5000)
         }
@@ -157,7 +157,7 @@ object Brain {
         on = true; errs = 0; busy = false
         if (earMode()) {
             val src = if (flag("talkover", false)) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
-            Ear.start(app, src, { on && !busy && !(speaking && !flag("talkover", false)) }, { pcm -> onUtterance(pcm) },
+            Ear.start(app, src, { on && !busy && !(speaking && !flag("talkover", false)) && !(flag("media_guard", true) && MediaPlaybackGuard.isActive(app)) }, { pcm -> onUtterance(pcm) },
                 { m -> earFailed(m) })
         } else if (flag("quiet", true)) beeps(true)
         changeState("Listening")
@@ -183,7 +183,9 @@ object Brain {
         sr?.setRecognitionListener(object : RecognitionListener {
             override fun onResults(b: Bundle?) {
                 val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                if (t.isNullOrBlank()) main.postDelayed({ listen() }, 250) else { errs = 0; spoken(t) }
+                if (flag("media_guard", true) && MediaPlaybackGuard.isActive(app)) {
+                    main.postDelayed({ listen() }, 900)
+                } else if (t.isNullOrBlank()) main.postDelayed({ listen() }, 250) else { errs = 0; spoken(t) }
             }
             override fun onError(e: Int) {
                 when (e) {
@@ -211,7 +213,7 @@ object Brain {
             override fun onBufferReceived(b: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onPartialResults(b: Bundle?) {
-                if (!speaking || !flag("talkover", false)) return
+                if (!speaking || !flag("talkover", false) || (flag("media_guard", true) && MediaPlaybackGuard.isActive(app))) return
                 val partial = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 // Stop playback as soon as a real interruption is detected; final text is handled by onResults.
                 if (!partial.isNullOrBlank() && partial.trim().length >= 3) interrupt()
@@ -224,6 +226,10 @@ object Brain {
         main.post {
             if (earMode()) return@post
             if (!on || speaking) return@post
+            if (flag("media_guard", true) && MediaPlaybackGuard.isActive(app)) {
+                main.postDelayed({ listen() }, 900)
+                return@post
+            }
             if (!SpeechRecognizer.isRecognitionAvailable(app)) {
                 lastA = "Speech recognition is not available. Install or enable the Google app."; on = false; changeState("Standby"); return@post
             }
