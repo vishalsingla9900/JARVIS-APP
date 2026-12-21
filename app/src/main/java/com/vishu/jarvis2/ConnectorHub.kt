@@ -62,6 +62,12 @@ object ConnectorHub {
         Connector("picsum", "Lorem Picsum", "Placeholder photos for UI and app previews", "Free APIs", setupUrl = "https://picsum.photos/", freeInfo = "FREE API · NO KEY · image service"),
         Connector("nasa", "NASA APIs", "Astronomy pictures, space data and Earth imagery", "Free APIs", setupUrl = "https://api.nasa.gov/", freeInfo = "FREE API KEY · signup required · rate limits apply"),
 
+        // Local/offline AI runtimes. They run on the user's own device or LAN; no cloud API key.
+        Connector("ollama-local", "Ollama (Offline AI)", "Run local open-source language models without cloud APIs", "Offline AI", setupUrl = "https://ollama.com/download", freeInfo = "FREE · OFFLINE · NO API KEY · local model/storage required"),
+        Connector("lmstudio-local", "LM Studio (Offline AI)", "Run local models with a desktop model server", "Offline AI", setupUrl = "https://lmstudio.ai/", freeInfo = "FREE · OFFLINE · NO API KEY · desktop host required"),
+        Connector("localai", "LocalAI", "Self-hosted OpenAI-compatible local model server", "Offline AI", setupUrl = "https://localai.io/", freeInfo = "FREE · OFFLINE · OPEN SOURCE · setup required"),
+        Connector("gpt4all", "GPT4All", "Run supported language models locally on a computer", "Offline AI", setupUrl = "https://www.nomic.ai/gpt4all", freeInfo = "FREE · OFFLINE · NO API KEY · device resources required"),
+
         Connector("openai", "OpenAI / ChatGPT API", "AI models and tool calling", "AI", "openai", "https://platform.openai.com/api-keys"),
         Connector("gemini", "Google Gemini", "Gemini AI models", "AI", "gemini", "https://aistudio.google.com/app/apikey", "FREE TIER · usage limits apply"),
         Connector("anthropic", "Anthropic Claude", "Claude AI models", "AI", "anthropic", "https://console.anthropic.com/settings/keys"),
@@ -165,6 +171,7 @@ object ConnectorHub {
         isConnected(context, connector) -> "Connected · AI provider ready"
         connector.providerId.isNotBlank() -> "Not connected · API key needed"
         connector.category == "Free APIs" -> "Catalogue added · live adapter pending"
+        connector.category == "Offline AI" -> "Local runtime setup required · no cloud connection"
         else -> "Setup required · OAuth/API adapter pending"
     }
 }
