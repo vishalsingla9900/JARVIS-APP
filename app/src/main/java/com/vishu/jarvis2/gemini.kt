@@ -326,8 +326,35 @@ You may get SCREEN text of the current app; use it to answer questions about the
     }
 
     fun parse(raw: String): JSONObject? {
-        val a = raw.indexOf('{'); val z = raw.lastIndexOf('}')
-        if (a < 0 || z <= a) return null
-        return try { JSONObject(raw.substring(a, z + 1)) } catch (e: Exception) { null }
+        var start = -1
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in raw.indices) {
+            val ch = raw[i]
+            if (start < 0) {
+                if (ch == '{') { start = i; depth = 1 }
+                continue
+            }
+            if (inString) {
+                if (escaped) escaped = false
+                else if (ch == '\\\\') escaped = true
+                else if (ch == '"') inString = false
+                continue
+            }
+            when (ch) {
+                '"' -> inString = true
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        try { return JSONObject(raw.substring(start, i + 1)) } catch (_: Exception) {
+                            start = -1
+                        }
+                    }
+                }
+            }
+        }
+        return null
     }
 }
