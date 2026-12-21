@@ -291,9 +291,9 @@ class SettingsPanel(
                 ConnectorHub.setAutoSelect(ctx, enabled)
                 toast(if (enabled) "Auto selection preference सेव हो गई" else "Auto selection बंद")
             }
-            note(b, "Google अकाउंट बाईं तरफ नीचे प्रोफाइल से कनेक्ट करें।")
+            note(b, "Gmail, Drive और Calendar के लिए अपना Google अकाउंट कनेक्ट करें।")
 
-            val groups = ConnectorHub.connectors.filterNot { it.id in listOf("gmail", "drive") }.groupBy { it.category }
+            val groups = ConnectorHub.connectors.groupBy { it.category }
             for ((groupName, items) in groups) {
                 note(b, groupName.uppercase())
                 for (connector in items) {
@@ -314,7 +314,7 @@ class SettingsPanel(
                     connect.setPadding(dp(10), dp(8), dp(10), dp(8))
                     connect.background = UiTheme.box(act, 90, 120, 10f)
                     connect.setOnClickListener {
-                        if (connector.id in listOf("gmail", "drive")) {
+                        if (connector.id in listOf("gmail", "drive", "calendar")) {
                             try {
                                 GoogleOAuth.start(act)
                             } catch (_: Exception) {
