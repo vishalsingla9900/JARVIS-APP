@@ -55,7 +55,8 @@ object JarvisVoice {
     @Volatile var level = 0f                  // microphone loudness 0..1 (drives the avatar)
     @Volatile var lastHeard = ""
     @Volatile var last = ""
-    @Volatile private var lastTtsEndAt = 0L
+    @Volatile var lastTtsEndAt = 0L
+        private set
     @Volatile var oneShotRate: Float? = null
     private var lastActive = 0L
 
