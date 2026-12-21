@@ -67,7 +67,7 @@ object Brain {
     }
     fun flag(n: String, d: Boolean) = p().getBoolean(n, d)
     fun arr(n: String): JSONArray = try { JSONArray(p().getString(n, "[]")) } catch (e: Exception) { JSONArray() }
-    fun mem(): String { val m = arr("mem"); return (0 until m.length()).joinToString("; ") { m.getString(it) } }
+    fun mem(): String = if (::app.isInitialized) JarvisMemory.promptContext(app, AssistantProfiles.activeId(app)) else ""
 
     // Start a clean conversation without deleting the automatically saved Activity log.
     fun resetConversation() {
@@ -340,10 +340,12 @@ object Brain {
 
     private fun done(u: String, a: String) {
         pending = ""; lastU = u; lastA = a
-        val l = arr("act")
-        l.put(JSONObject().put("t", SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date())).put("u", u).put("a", a))
-        val n = JSONArray(); for (i in maxOf(0, l.length() - 50) until l.length()) n.put(l.get(i))
-        p().edit().putString("act", n.toString()).apply()
+        if (flag("privacy_activity_log", true)) {
+            val l = arr("act")
+            l.put(JSONObject().put("t", SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date())).put("u", u).put("a", a))
+            val n = JSONArray(); for (i in maxOf(0, l.length() - 50) until l.length()) n.put(l.get(i))
+            p().edit().putString("act", n.toString()).apply()
+        }
         changeState(if (on) "Listening" else "Standby")
     }
 
@@ -361,13 +363,17 @@ object Brain {
 
     private fun ask(shown: String, prompt: String) {
         busy = true; pending = shown; changeState("Thinking")
+        val assistantId = AssistantProfiles.activeId(app)
         Thread {
             try {
                 hist.add("user" to prompt)
-                val raw = Llm.ask(Llm.load(), hist.toList(), JarvisService.i?.screenText(), mem(), flag("friendly", true), flag("autosend", true))
+                val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
+                val memory = JarvisMemory.promptContext(app, assistantId)
+                val raw = Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true))
                 val j = Llm.parse(raw)
                 val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
                 hist.add("model" to say)
+                JarvisMemory.addTurn(app, assistantId, prompt, say)
                 main.post { done(shown, say) }
                 runActs(j?.optJSONArray("actions"))
             } catch (e: Exception) {
@@ -427,8 +433,9 @@ object Brain {
             val loc = if (Regex("[\\u0900-\\u097F]").containsMatchIn(t)) Locale("hi", "IN") else Locale("en", "IN")
             val r = e.setLanguage(loc)
             if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) e.setLanguage(Locale.getDefault())
-            e.setSpeechRate(p().getFloat("rate", 1.05f)); e.setPitch(p().getFloat("pitch", 1.0f))
-            val vn = p().getString("voice", "") ?: ""
+            val profileId = AssistantProfiles.activeId(app)
+            e.setSpeechRate(AssistantProfiles.rate(app, profileId)); e.setPitch(AssistantProfiles.pitch(app, profileId))
+            val vn = AssistantProfiles.voice(app, profileId)
             if (vn.isNotEmpty()) { val v = e.voices?.firstOrNull { it.name == vn && it.locale.language == loc.language }; if (v != null) e.voice = v }
             if (flag("wave", true)) reg()
             main.removeCallbacks(watch); main.postDelayed(watch, 15000L + t.length * 90L)
