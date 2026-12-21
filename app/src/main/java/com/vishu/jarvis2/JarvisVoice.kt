@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
@@ -41,9 +42,12 @@ object JarvisVoice {
     @Volatile var recogLang = "hi-IN"        // language JARVIS listens in
     @Volatile var shortReplies = true
     @Volatile var idleSleepMin = 0           // 0 = never go to sleep by itself
+    @Volatile var preferOfflineRecognition = true // use on-device speech recognition when Android provides it
 
     // ---- state
     @Volatile var awake = false
+    @Volatile var handling = false
+        private set
     @Volatile var speaking = false
         private set
     @Volatile var level = 0f                  // microphone loudness 0..1 (drives the avatar)
@@ -72,6 +76,7 @@ object JarvisVoice {
         recogLang = p.getString("rlang", "hi-IN") ?: "hi-IN"
         shortReplies = p.getBoolean("short", true)
         idleSleepMin = p.getInt("idle", 0)
+        preferOfflineRecognition = p.getBoolean("offline_recognition", true)
     }
 
     fun save(ctx: Context) {
@@ -80,13 +85,14 @@ object JarvisVoice {
             .putString("lang", langMode).putInt("voice", voiceIndex).putBoolean("reply", replyOn)
             .putString("wake", wakeWord).putBoolean("beep", beepMute).putBoolean("barge", bargeIn)
             .putString("rlang", recogLang).putBoolean("short", shortReplies).putInt("idle", idleSleepMin)
+            .putBoolean("offline_recognition", preferOfflineRecognition)
             .apply()
     }
 
     fun reset(ctx: Context) {
         rate = 1.0f; pitch = 1.0f; volume = 1.0f; langMode = "auto"; voiceIndex = 0
         replyOn = true; wakeWord = "jarvis"; beepMute = true; bargeIn = false
-        recogLang = "hi-IN"; shortReplies = true; idleSleepMin = 0
+        recogLang = "hi-IN"; shortReplies = true; idleSleepMin = 0; preferOfflineRecognition = true
         save(ctx)
     }
 
@@ -237,9 +243,26 @@ object JarvisVoice {
     private val offWords = listOf("off", "ऑफ", "band", "बंद", "so jao", "सो जाओ", "sleep", "चुप", "bye", "बाय")
 
     private fun wakeVariant(t: String): String? {
-        val list = if (wakeWord == "jarvis") jarvisVariants else listOf(wakeWord)
-        return list.firstOrNull { t.contains(it) }
+        val configured = PhoneCommands.norm(wakeWord)
+        val candidates = (if (configured == "jarvis") jarvisVariants else listOf(configured))
+            .filter { it.isNotBlank() }
+            .sortedByDescending { it.length }
+        return candidates.firstOrNull { candidate ->
+            val pattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(candidate) + "(?![\\p{L}\\p{N}])")
+            pattern.containsMatchIn(t)
+        }
     }
+
+    private fun removeWakeVariant(text: String, variant: String): String {
+        val pattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(variant) + "(?![\\p{L}\\p{N}])")
+        return text.replaceFirst(pattern, " ").replace(Regex("\\s+"), " ").trim()
+    }
+
+    private fun containsWakeCommand(text: String, phrases: List<String>): Boolean =
+        phrases.any { phrase ->
+            val p = PhoneCommands.norm(phrase)
+            Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(p) + "(?![\\p{L}\\p{N}])").containsMatchIn(text)
+        }
 
     /** Feed every sentence the user says (from the listener or from your own mic code) into this. */
     fun hear(ctx: Context, text: String) {
@@ -252,7 +275,7 @@ object JarvisVoice {
         if (awake && idleSleepMin > 0 && now - lastActive > idleSleepMin * 60000L) awake = false
 
         val variant = wakeVariant(t)
-        val rest = if (variant != null) t.replace(variant, " ").replace(Regex("\\s+"), " ").trim() else t
+        val rest = if (variant != null) removeWakeVariant(t, variant) else t
 
         if (!awake) {
             if (variant == null) return
@@ -263,9 +286,9 @@ object JarvisVoice {
                 speak(app, "हाँ, बोलिए")
                 return
             }
-            if (offWords.any { rest.contains(it) }) return
+            if (containsWakeCommand(rest, offWords)) return
             awake = true
-        } else if (variant != null && offWords.any { rest.contains(it) }) {
+        } else if (variant != null && containsWakeCommand(rest, offWords)) {
             awake = false
             onState?.invoke("sleeping")
             speak(app, "ठीक है, मैं सो रहा हूँ। जगाने के लिए बोलो $wakeWord on")
@@ -277,9 +300,12 @@ object JarvisVoice {
             speak(app, "हाँ, बोलिए")
             return
         }
+        if (handling) return
+        handling = true
         onHeard?.invoke(rest)
         onState?.invoke("thinking")
         Jarvis.handle(app, rest) { reply ->
+            handling = false
             speak(app, reply)
             if (reply.isBlank()) UiBus.changeBusy("")
             if (!speaking) onState?.invoke(if (awake) "listening" else "sleeping")
@@ -468,6 +494,7 @@ object JarvisListener {
 
     fun stop() {
         running = false
+        handling = false
         main.post { destroy() }
         setBeepMuted(false)
         JarvisVoice.onState?.invoke("stopped")
@@ -509,7 +536,16 @@ object JarvisListener {
             return
         }
         destroy()
-        val r = SpeechRecognizer.createSpeechRecognizer(c)
+        val r = try {
+            if (JarvisVoice.preferOfflineRecognition && Build.VERSION.SDK_INT >= 31 &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(c)) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(c)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(c)
+            }
+        } catch (_: Exception) {
+            SpeechRecognizer.createSpeechRecognizer(c)
+        }
         r.setRecognitionListener(listener)
         rec = r
     }
@@ -523,7 +559,7 @@ object JarvisListener {
     private fun loop(delay: Long) {
         main.postDelayed({
             if (!running) return@postDelayed
-            if (JarvisVoice.speaking && !JarvisVoice.bargeIn) {
+            if (JarvisVoice.handling || (JarvisVoice.speaking && !JarvisVoice.bargeIn)) {
                 loop(400)
                 return@postDelayed
             }
@@ -534,6 +570,9 @@ object JarvisListener {
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, JarvisVoice.recogLang)
                 i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, JarvisVoice.preferOfflineRecognition)
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
                 app?.let { i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, it.packageName) }
                 rec?.startListening(i)
                 JarvisVoice.onState?.invoke(if (JarvisVoice.awake) "listening" else "sleeping")
@@ -556,9 +595,8 @@ object JarvisListener {
         override fun onEvent(eventType: Int, params: Bundle?) {}
 
         override fun onPartialResults(partialResults: Bundle?) {
-            if (!JarvisVoice.bargeIn || !JarvisVoice.speaking) return
-            val p = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-            if (!p.isNullOrBlank() && p.length >= 3) JarvisVoice.stop()
+            // Do not interrupt TTS from a partial hypothesis: it often contains JARVIS's own
+            // speaker output. The final result is checked against the active TTS text below.
         }
 
         override fun onError(error: Int) {
@@ -583,8 +621,20 @@ object JarvisListener {
 
         override fun onResults(results: Bundle?) {
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            if (!text.isNullOrBlank()) {
+                val heard = PhoneCommands.norm(text)
+                val spoken = PhoneCommands.norm(JarvisVoice.last)
+                val likelyOwnTts = JarvisVoice.speaking && spoken.isNotBlank() &&
+                    (spoken.contains(heard) || heard.contains(spoken) ||
+                        heard.split(" ").filter { it.length > 2 }.toSet().intersect(
+                            spoken.split(" ").filter { it.length > 2 }.toSet()
+                        ).size >= 3)
+                if (!likelyOwnTts) {
+                    if (JarvisVoice.speaking && JarvisVoice.bargeIn) JarvisVoice.stop()
+                    onText?.invoke(text)
+                }
+            }
             loop(250)
-            if (!text.isNullOrBlank()) onText?.invoke(text)
         }
     }
 }
