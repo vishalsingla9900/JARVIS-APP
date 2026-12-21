@@ -314,6 +314,32 @@ class SettingsPanel(
                     connect.setPadding(dp(10), dp(8), dp(10), dp(8))
                     connect.background = UiTheme.box(act, 90, 120, 10f)
                     connect.setOnClickListener {
+                        if (connector.id == "github") {
+                            val field = EditText(act).apply {
+                                hint = "GitHub fine-grained personal access token"
+                                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                                setSingleLine(true); setTextColor(UiTheme.text); setHintTextColor(UiTheme.dim)
+                            }
+                            AlertDialog.Builder(act).setTitle("Connect GitHub")
+                                .setMessage("Fine-grained token में Metadata: Read और Issues: Read/Write दें। केवल चुने हुए repositories की access दें। Token फोन में Android Keystore encryption के साथ सेव होगा।")
+                                .setView(field)
+                                .setPositiveButton("Verify and connect") { _, _ ->
+                                    val token = field.text.toString().trim()
+                                    if (token.isBlank()) { toast("पहले GitHub token डालो"); return@setPositiveButton }
+                                    toast("GitHub token verify हो रहा है…")
+                                    GitHubConnectorApi.validate(act, token) { ok, login ->
+                                        if (ok && ConnectorHub.saveGitHubToken(ctx, token)) {
+                                            toast("GitHub connected: @$login")
+                                            rebuild()
+                                        } else toast("GitHub token सही नहीं है या access नहीं मिली।")
+                                    }
+                                }
+                                .setNeutralButton(if (ConnectorHub.isConnected(ctx, connector)) "Disconnect" else "Cancel") { _, _ ->
+                                    ConnectorHub.disconnectGitHub(ctx); rebuild()
+                                }
+                                .setNegativeButton("Close", null).show()
+                            return@setOnClickListener
+                        }
                         if (connector.id in listOf("gmail", "drive", "calendar")) {
                             try {
                                 GoogleOAuth.start(act)
