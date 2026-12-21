@@ -20,6 +20,7 @@ JARVIS and NOVA are two selectable assistant profiles inside the same Android ap
 - The Privacy & Security section in Settings can disable memory, clear the active assistant's memory, or clear both assistant memories.
 - Disabling memory stops new facts and conversation turns from being written and prevents saved memory from being added to normal AI prompts.
 - The Activity log is a separate feature. Its setting controls whether new requests and replies are added to the Activity tab.
+- The current JSON settings backup does not include the separate encrypted memory partitions.
 
 ## 3. Network and API-key security
 
