@@ -36,7 +36,7 @@ These controls protect local key storage and transport. They do not make a third
 ## 4. What can leave the device
 
 - Text prompts are sent to the configured AI provider when an AI answer or cloud-backed action is requested.
-- Screen text is added to normal AI requests only while **Share screen text with AI** is enabled.
+- Screen text is added to normal AI requests only while **Share screen text with AI** is enabled. Turning this setting off also pauses screen-based automation and screen summaries, so those flows do not send screen content.
 - Voice audio can be sent to the selected cloud transcription provider when Gemini or Whisper transcription is configured. Android's system recognizer may also use network services depending on the installed recognition service and its settings.
 - Screen images are only made available to visual automation while the user has explicitly started Android screen sharing and a visual automation task is running.
 - The app does not claim that cloud transcription, cloud LLM requests, or third-party provider retention remain on-device.
