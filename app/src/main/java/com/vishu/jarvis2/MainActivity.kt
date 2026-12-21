@@ -410,7 +410,7 @@ class MainActivity : Activity() {
         try {
             val data = JSONObject()
             for ((key, value) in Brain.p().all) {
-                if (key == "key" || key.contains("token", true) || key.contains("secret", true)) continue
+                if (key == "key" || key == "sttkey" || key.startsWith("key_") || key.contains("token", true) || key.contains("secret", true)) continue
                 when (value) {
                     is String -> data.put(key, value)
                     is Boolean -> data.put(key, value)
@@ -436,7 +436,7 @@ class MainActivity : Activity() {
             val keys = data.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
-                if (key.startsWith("_") || key == "key" || key.contains("token", true) || key.contains("secret", true)) continue
+                if (key.startsWith("_") || key == "key" || key == "sttkey" || key.startsWith("key_") || key.contains("token", true) || key.contains("secret", true)) continue
                 when (val value = data.get(key)) {
                     is String -> edit.putString(key, value)
                     is Boolean -> edit.putBoolean(key, value)
@@ -820,6 +820,7 @@ class MainActivity : Activity() {
         item(k, "Default assistant", "Choose the phone's assistant app in system settings.", pill("Open") { open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) })
 
         k = sec(c, "Privacy & security")
+        Brain.p().edit().putBoolean("privacy_memory", JarvisMemory.isEnabled(this, activeAssistant)).apply()
         sw(k, "Independent assistant memory", "Save facts and recent turns separately for JARVIS and NOVA on this device.", "privacy_memory", true) { enabled -> JarvisMemory.setEnabled(this, activeAssistant, enabled) }
         sw(k, "Share screen text with AI", "When off, screen text is not added to normal AI requests. Phone-control automation still needs its own screen access.", "privacy_screen_context", true)
         sw(k, "Save activity history", "When off, new voice/chat requests and replies are not added to the Activity tab.", "privacy_activity_log", true)
