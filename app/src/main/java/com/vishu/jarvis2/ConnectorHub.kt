@@ -91,11 +91,11 @@ object ConnectorHub {
         else connector.providerId.isNotBlank() && isAiConnected(context, connector.providerId)
 
     fun status(context: Context, connector: Connector): String = when {
-        isConnected(context, connector) -> "Connected · AI provider ready"
-        connector.providerId.isNotBlank() -> "Not connected · API key needed"
         connector.id in listOf("gmail", "drive", "calendar") && isConnected(context, connector) ->
             "Connected · ${GoogleOAuth.connectedEmail(context)}"
         connector.id in listOf("gmail", "drive", "calendar") -> "Not connected · Google account needed"
+        isConnected(context, connector) -> "Connected · AI provider ready"
+        connector.providerId.isNotBlank() -> "Not connected · API key needed"
         else -> "Setup required · OAuth/API adapter pending"
     }
 }
