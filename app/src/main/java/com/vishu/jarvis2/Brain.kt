@@ -263,7 +263,7 @@ object Brain {
                 if (plan.kind == "chat") {
                     val assistantId = AssistantProfiles.activeId(app)
                     val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
-                    val memory = JarvisMemory.promptContext(app, assistantId)
+                    val memory = JarvisMemory.promptContext(app, assistantId) + "\n" + connectorPromptContext()
                     val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId)
                     val j = Llm.parse(raw)
                     val h = j?.optString("heard", "") ?: ""; val say = j?.optString("say", "") ?: ""; val acts = j?.optJSONArray("actions")
@@ -412,6 +412,74 @@ object Brain {
         }.start()
     }
 
+    private fun connectorPromptContext(): String {
+        val google = GoogleOAuth.connectedEmail(app)
+        val status = if (google.isBlank() || !GoogleOAuth.hasSession(app)) "not connected" else "connected as \${google}"
+        return """
+Google connectors:
+- Gmail: \${status}. Actions: gmail_list (arg=Gmail search query, e.g. in:inbox newer_than:7d); gmail_send (arg=recipient email|subject|body).
+- Google Drive: \${status}. Action: drive_list (arg=Drive API query, e.g. name contains 'report'; empty means recent files).
+- Google Calendar: \${status}. Action: calendar_list (arg=empty; lists upcoming events).
+Use these actions only for explicit requests to access the user's Google account. If Google is not connected, tell the user to connect it in Settings > Connectors. Never claim success before the connector action returns.
+""".trimIndent()
+    }
+
+    private fun googleReady(): Boolean {
+        if (GoogleOAuth.connectedEmail(app).isBlank() || !GoogleOAuth.hasSession(app)) {
+            notice("पहले Settings > Connectors में अपना Google account connect करो।")
+            return false
+        }
+        return true
+    }
+
+    private fun googleGmailList(query: String) {
+        if (!googleReady()) return
+        GoogleConnectorApi.gmailMessages(app, query.ifBlank { "in:inbox" }) { ok, messages ->
+            val lines = (0 until minOf(messages.length(), 10)).map { i ->
+                val m = messages.optJSONObject(i) ?: JSONObject()
+                "\${i + 1}. \${m.optString("subject").ifBlank { "(No subject)" }} — \${m.optString("from")}\\n\${m.optString("snippet")}"
+            }
+            notice(if (ok) if (lines.isEmpty()) "Inbox में कोई matching email नहीं मिला।" else "Gmail messages:\\n" + lines.joinToString("\\n\\n")
+                else "Gmail नहीं खुला: Google connection जाँचो और फिर कोशिश करो।")
+        }
+    }
+
+    private fun googleDriveList(query: String) {
+        if (!googleReady()) return
+        GoogleConnectorApi.driveFiles(app, query) { ok, files ->
+            val lines = (0 until minOf(files.length(), 15)).map { i ->
+                val f = files.optJSONObject(i) ?: JSONObject()
+                "\${i + 1}. \${f.optString("name")} (\${f.optString("mimeType")})"
+            }
+            notice(if (ok) if (lines.isEmpty()) "Google Drive में कोई file नहीं मिली।" else "Google Drive files:\\n" + lines.joinToString("\\n")
+                else "Google Drive request असफल रही।")
+        }
+    }
+
+    private fun googleCalendarList() {
+        if (!googleReady()) return
+        GoogleConnectorApi.calendarEvents(app) { ok, events ->
+            val lines = (0 until minOf(events.length(), 15)).map { i ->
+                val e = events.optJSONObject(i) ?: JSONObject()
+                "\${i + 1}. \${e.optString("summary").ifBlank { "(No title)" }} — \${e.optString("start")}"
+            }
+            notice(if (ok) if (lines.isEmpty()) "आने वाले Calendar events नहीं मिले।" else "Google Calendar:\\n" + lines.joinToString("\\n")
+                else "Google Calendar request असफल रही।")
+        }
+    }
+
+    private fun googleGmailSend(arg: String) {
+        if (!googleReady()) return
+        val parts = arg.split('|', limit = 3)
+        if (parts.size != 3 || parts[0].isBlank() || parts[2].isBlank()) {
+            notice("Email भेजने के लिए recipient|subject|message body चाहिए।")
+            return
+        }
+        GoogleConnectorApi.sendGmail(app, parts[0].trim(), parts[1].trim(), parts[2].trim()) { ok, result ->
+            notice(if (ok) "Email भेज दिया गया। Message ID: \${result.optString("messageId")}" else "Email नहीं भेजा गया। Google account और recipient जाँचो।")
+        }
+    }
+
     private fun split2(arg: String): Pair<String, String> {
         val i = arg.indexOf('|')
         return if (i < 0) arg.trim() to "" else arg.substring(0, i).trim() to arg.substring(i + 1).trim()
@@ -420,6 +488,10 @@ object Brain {
     private fun act(type: String, arg: String) {
         when (type) {
             "agent" -> Agent.run(arg)
+            "gmail_list" -> googleGmailList(arg)
+            "gmail_send" -> googleGmailSend(arg)
+            "drive_list" -> googleDriveList(arg)
+            "calendar_list" -> googleCalendarList()
             "whatsapp_call" -> notice(Tools.whatsappCall(arg, false))
             "whatsapp_video" -> notice(Tools.whatsappCall(arg, true))
             "open_app" -> if (!Tools.openApp(arg)) notice("App '$arg' not found.")
