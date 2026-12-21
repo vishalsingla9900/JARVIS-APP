@@ -232,7 +232,7 @@ class MainActivity : Activity() {
         super.onCreate(b); Brain.init(this); applyRemoteUi(); Brain.unmuteBeeps()
         UpdateCheckWorker.schedule(this)
         window.statusBarColor = BG; window.navigationBarColor = BG
-        if (Brain.key().isEmpty()) onboarding() else {
+        if (!GoogleOAuth.hasSession(this)) googleLoginScreen() else if (Brain.key().isEmpty()) onboarding() else {
             shell()
             if (Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
@@ -242,8 +242,37 @@ class MainActivity : Activity() {
             }
         }
     }
+    private fun googleLoginScreen(message: String = "Sign in securely with your Google account.") {
+        content = null
+        val c = page().apply { setBackgroundColor(BG); setPadding(dp(28), dp(70), dp(28), dp(40)); gravity = Gravity.CENTER_HORIZONTAL }
+        c.addView(tv("J A R V I S", 17f, CY).apply { letterSpacing = 0.35f; gravity = Gravity.CENTER })
+        c.addView(tv("Welcome back", 30f).apply { gravity = Gravity.CENTER; setPadding(0, dp(30), 0, dp(8)) })
+        c.addView(tv(message, 14f, DIM).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(28)) })
+        c.addView(pill("Continue with Google", true) { try { GoogleOAuth.start(this) } catch (_: Exception) { Tools.toast("Google sign-in could not be opened.") } }.apply { gravity = Gravity.CENTER; layoutParams = lp(-1, -2, 0, 12, 0, 12) })
+        c.addView(tv("Your Google email will be linked to your JARVIS account automatically.", 12f, DIM).apply { gravity = Gravity.CENTER; setPadding(dp(8), dp(18), dp(8), 0) })
+        setContentView(scroll(c).apply { setBackgroundColor(BG) })
+    }
+
+    private fun handleGoogleLoginIntent(i: Intent?) {
+        val u = i?.data ?: return
+        if (u.scheme != "jarvis" || u.host != "auth" || u.path != "/google") return
+        val code = u.getQueryParameter("code") ?: return googleLoginScreen("Login link is missing. Please try again.")
+        googleLoginScreen("Finishing Google sign-in…")
+        GoogleOAuth.complete(this, code) { success, email ->
+            if (success) { Tools.toast("Signed in as " + (email ?: "your Google account")); if (Brain.key().isEmpty()) onboarding() else shell() }
+            else googleLoginScreen("Google sign-in could not be completed. Please try again.")
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleGoogleLoginIntent(intent)
+    }
+
     override fun onResume() {
         super.onResume()
+        handleGoogleLoginIntent(intent)
         val updatePrefs = getSharedPreferences("jarvis_update", Context.MODE_PRIVATE)
         if (updatePrefs.getBoolean("resume_after_install_permission", false)) {
             updatePrefs.edit().remove("resume_after_install_permission").apply()
