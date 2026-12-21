@@ -516,6 +516,14 @@ class MainActivity : Activity() {
         @JavascriptInterface fun openTab(index: Int) {
             runOnUiThread { if (index in 0..4) show(index) }
         }
+        @JavascriptInterface fun newChat() {
+            runOnUiThread {
+                Brain.p().edit().remove("act").apply()
+                Brain.lastA = ""
+                Brain.pending = ""
+                show(1)
+            }
+        }
         @JavascriptInterface fun setWakeEnabled(enabled: Boolean) {
             Brain.p().edit().putBoolean("wake", enabled).apply()
             runOnUiThread { Tools.toast(if (enabled) "Wake word enabled" else "Wake word disabled") }
