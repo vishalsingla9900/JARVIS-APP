@@ -460,29 +460,31 @@ class MainActivity : Activity() {
         hScroll?.post { hScroll?.fullScroll(View.FOCUS_DOWN) }
     }
 
-    // ---------- HOME: ChatGPT-style JARVIS landing screen ----------
+    // ---------- HOME: transparent JARVIS live-conversation landing screen ----------
     private fun home(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF090B10.toInt())
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF070A14.toInt(), 0xFF11102A.toInt(), 0xFF070B16.toInt())
+            )
             setPadding(dp(18), dp(8), dp(18), dp(12))
         }
 
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val menu = tv("☰", 23f, Color.WHITE).apply {
-            setPadding(dp(3), dp(8), dp(15), dp(8))
+        head.addView(tv("☰", 24f, Color.WHITE).apply {
+            setPadding(dp(3), dp(8), dp(16), dp(8))
             contentDescription = "Open navigation"
             setOnClickListener { showChatDrawer() }
-        }
-        head.addView(menu)
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(tv("JARVIS", 18f, Color.WHITE).apply {
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            letterSpacing = .04f
         })
-        brand.addView(tv("AI ASSISTANT", 9f, DIM).apply { letterSpacing = .10f })
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(tv("J.A.R.V.I.S", 19f, Color.WHITE).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            letterSpacing = .12f
+        })
+        brand.addView(tv("PERSONAL AI  ·  ONLINE", 9f, 0xFF9AA8C7.toInt()).apply { letterSpacing = .12f })
         head.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(tv("✎", 23f, Color.WHITE).apply {
+        head.addView(tv("✎", 22f, Color.WHITE).apply {
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(5), dp(4), dp(5))
             contentDescription = "New chat"
@@ -498,35 +500,84 @@ class MainActivity : Activity() {
             contentDescription = "More options"
             setOnClickListener { showChatOptions(this) }
         })
-        root.addView(head, lp(-1, dp(52)))
+        root.addView(head, lp(-1, dp(54)))
 
-        val bodyContent = LinearLayout(this).apply {
+        val center = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(2), dp(12), dp(2), dp(16))
+            setPadding(0, dp(8), 0, dp(8))
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
         }
-        val welcome = LinearLayout(this).apply {
+        center.addView(tv("YOUR AI COMPANION", 10f, 0xFF9CA9C9.toInt()).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = .24f
+        })
+
+        val orbFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(286))
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        val orb = OrbView(this).apply {
+            photo = avatar()
+            amp = if (Brain.on) 0.12f else 0.045f
+            setOnClickListener { toggleLive() }
+            contentDescription = "Animated JARVIS voice orb. Tap to start or stop live conversation."
+        }
+        orbV = orb
+        orbFrame.addView(orb, FrameLayout.LayoutParams(-1, -1))
+        center.addView(orbFrame)
+
+        val statePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0x553A4B78, 0x33252B55)
+            ).apply {
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), 0x557E9DFF)
+            }
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            layoutParams = lp(-1, -2, 4, 0, 4, 0)
         }
-        welcome.addView(tv("✦", 34f, CY).apply {
+        val state = tv(if (Brain.on) "LISTENING" else "STANDBY", 13f, 0xFFEAF4FF.toInt()).apply {
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(14))
-        })
-        welcome.addView(tv("What can I help you with?", 27f, Color.WHITE).apply {
+            letterSpacing = .18f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }
+        hState = state
+        statePanel.addView(state)
+        val sub = tv(if (Brain.on) "Live conversation is active · speak naturally" else "Tap the orb or LIVE to start talking", 12f, 0xFFB8C5E2.toInt()).apply {
             gravity = Gravity.CENTER
-            textAlignment = View.TEXT_ALIGNMENT_CENTER
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        })
-        welcome.addView(tv("Ask anything. JARVIS is ready.", 13f, DIM).apply {
+            setPadding(0, dp(6), 0, 0)
+        }
+        hSub = sub
+        statePanel.addView(sub)
+        center.addView(statePanel)
+
+        val live = tv(if (Brain.on) "■  END CONVERSATION" else "●  START LIVE CONVERSATION", 13f, Color.WHITE).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(9), 0, dp(28))
-        })
-        bodyContent.addView(welcome)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            letterSpacing = .07f
+            setPadding(dp(22), dp(16), dp(22), dp(16))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                if (Brain.on) intArrayOf(0xFFE45F83.toInt(), 0xFFB34B91.toInt())
+                else intArrayOf(0xFF4B7BFF.toInt(), 0xFF9B62F5.toInt())
+            ).apply { cornerRadius = dp(30).toFloat() }
+            layoutParams = lp(-1, -2, 18, 16, 18, 4)
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                tapBeep()
+                toggleLive()
+            }
+        }
+        liveB = live
+        center.addView(live)
 
         val prompt = EditText(this).apply {
-            hint = "Message JARVIS"
-            setHintTextColor(DIM)
+            hint = "Message JARVIS..."
+            setHintTextColor(0xFF9AA8C7.toInt())
             setTextColor(Color.WHITE)
             textSize = 15f
             isSingleLine = true
@@ -542,95 +593,41 @@ class MainActivity : Activity() {
                 } else false
             }
         }
-
-        val suggestions = listOf(
-            Triple("✦", "Write something", "Draft a message, story or idea"),
-            Triple("文", "Translate text", "Translate between languages"),
-            Triple("⌁", "Make a plan", "Organize a goal into steps")
-        )
-        for ((symbol, label, detail) in suggestions) {
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = shape(0xFF12161E.toInt(), 0xFF252D39.toInt(), 16)
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                layoutParams = lp(-1, -2, 0, 0, 0, 9)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    val starter = when (label) {
-                        "Write something" -> "Help me write something."
-                        "Translate text" -> "Translate this text: "
-                        else -> "Help me make a plan."
-                    }
-                    prompt.setText(starter)
-                    prompt.setSelection(prompt.text.length)
-                    prompt.requestFocus()
-                }
-            }
-            item.addView(tv(symbol, 19f, CY).apply {
-                gravity = Gravity.CENTER
-                layoutParams = lp(dp(30), dp(30), 0, 0, 12, 0)
-            })
-            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            labels.addView(tv(label, 13f, Color.WHITE).apply {
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            })
-            labels.addView(tv(detail, 11f, DIM).apply { setPadding(0, dp(3), 0, 0) })
-            item.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-            bodyContent.addView(item)
-        }
-
-        val body = ScrollView(this).apply {
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-            addView(bodyContent)
-        }
-        root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
-
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = shape(0xFF171B22.toInt(), 0xFF343C49.toInt(), 27)
-            setPadding(dp(8), dp(7), dp(7), dp(7))
+            background = GradientDrawable().apply {
+                setColor(0x66303B59)
+                cornerRadius = dp(28).toFloat()
+                setStroke(dp(1), 0x557B8DB8)
+            }
+            setPadding(dp(10), dp(7), dp(7), dp(7))
         }
-        composer.addView(tv("+", 23f, 0xFFD0D7E2.toInt()).apply {
+        composer.addView(tv("+", 23f, 0xFFE4EBFF.toInt()).apply {
             gravity = Gravity.CENTER
-            background = shape(0xFF252B35.toInt(), 0xFF252B35.toInt(), 22)
-            layoutParams = lp(dp(40), dp(40), 0, 0, 8, 0)
-            contentDescription = "More message options"
+            layoutParams = lp(dp(34), dp(40), 0, 0, 5, 0)
+            contentDescription = "More options"
             setOnClickListener { showChatOptions(this) }
         })
         composer.addView(prompt)
-        val mic = ImageButton(this).apply {
-            setImageResource(android.R.drawable.ic_btn_speak_now)
-            imageTintList = ColorStateList.valueOf(Color.BLACK)
-            background = shape(if (Brain.on) 0xFFFF7777.toInt() else CY, if (Brain.on) 0xFFFF7777.toInt() else CY, 24)
-            setPadding(dp(11), dp(11), dp(11), dp(11))
-            layoutParams = lp(dp(44), dp(44), 4, 0, 6, 0)
-            contentDescription = if (Brain.on) "Stop voice conversation" else "Start voice conversation"
-            setOnClickListener {
-                performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                tapBeep()
-                toggleLive()
-            }
-        }
-        homeMic = mic
-        composer.addView(mic)
-        composer.addView(tv("↑", 23f, BG).apply {
+        composer.addView(tv("↑", 23f, Color.WHITE).apply {
             gravity = Gravity.CENTER
-            background = shape(CY, CY, 24)
-            layoutParams = lp(dp(44), dp(44))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF5B86FF.toInt(), 0xFF9C63F5.toInt())
+            ).apply { cornerRadius = dp(22).toFloat() }
+            layoutParams = lp(dp(42), dp(42), 3, 0, 0, 0)
             contentDescription = "Send message"
             setOnClickListener {
                 val message = prompt.text.toString().trim()
                 if (message.isNotEmpty()) { prompt.text.clear(); show(1); Brain.submit(message) }
             }
         })
-        root.addView(composer, lp(-1, -2, 0, 8, 0, 3))
-        root.addView(tv("JARVIS can help you think, create and get things done.", 10f, DIM).apply {
+        root.addView(center, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(composer, lp(-1, -2, 0, 8, 0, 0))
+        root.addView(tv("A little intelligence. A lot of possibility.", 10f, 0xFF8592B0.toInt()).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(7), 0, 0)
+            setPadding(0, dp(8), 0, 0)
         })
         return root
     }
