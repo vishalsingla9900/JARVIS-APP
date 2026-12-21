@@ -21,7 +21,7 @@ object AiRouter {
         val p = provider.lowercase().trim()
         sp(ctx).edit()
             .putString("provider", p)
-            .putString("key_$p", key.trim())
+            .putString("key_$p", ApiKeyVault.protect(key.trim()))
             .putString("model", model.trim())
             .apply()
     }
@@ -31,10 +31,19 @@ object AiRouter {
     /** Saved key of one AI (also reads a key saved by the older version of this file). */
     fun keyFor(ctx: Context, p: String): String {
         val s = sp(ctx)
-        val k = s.getString("key_$p", "") ?: ""
-        if (k.isNotBlank()) return k
+        val stored = s.getString("key_$p", "") ?: ""
+        if (stored.isNotBlank()) {
+            val clear = ApiKeyVault.reveal(stored)
+            if (!stored.startsWith("enc:v1:")) s.edit().putString("key_$p", ApiKeyVault.protect(clear)).apply()
+            return clear
+        }
         val old = s.getString("key", "") ?: ""
-        return if (old.isNotBlank() && provider(ctx) == p) old else ""
+        if (old.isNotBlank() && provider(ctx) == p) {
+            val clear = ApiKeyVault.reveal(old)
+            s.edit().putString("key_$p", ApiKeyVault.protect(clear)).remove("key").apply()
+            return clear
+        }
+        return ""
     }
 
     fun hasKeyFor(ctx: Context, p: String): Boolean = keyFor(ctx, p).isNotBlank()
@@ -147,8 +156,8 @@ object AiRouter {
             )
         }
         val resp = post(
-            "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key",
-            emptyMap(),
+            "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+            mapOf("x-goog-api-key" to key),
             body.toString()
         )
         val parts = JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
@@ -159,19 +168,34 @@ object AiRouter {
     }
 
     private fun post(url: String, headers: Map<String, String>, body: String): String {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val endpoint = URL(url)
+        require(endpoint.protocol.equals("https", true)) { "Blocked insecure HTTP request. Use an HTTPS API endpoint." }
+        require(endpoint.userInfo == null) { "Credentials are not allowed inside API URLs." }
+        val c = endpoint.openConnection() as HttpURLConnection
         try {
+            c.instanceFollowRedirects = false
+            c.useCaches = false
             c.requestMethod = "POST"
-            c.connectTimeout = 15000
-            c.readTimeout = 40000
+            c.connectTimeout = 12000
+            c.readTimeout = 30000
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json")
             for ((k, v) in headers) c.setRequestProperty(k, v)
             c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = c.responseCode
             val stream = if (code in 200..299) c.inputStream else c.errorStream
-            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            if (code !in 200..299) throw RuntimeException("HTTP $code: " + text.take(300))
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                val out = StringBuilder()
+                val buffer = CharArray(4096)
+                while (out.length < 1_000_000) {
+                    val count = reader.read(buffer, 0, minOf(buffer.size, 1_000_000 - out.length))
+                    if (count < 0) break
+                    out.append(buffer, 0, count)
+                }
+                out.toString()
+            } ?: ""
+            if (code in 300..399) throw RuntimeException("API endpoint attempted an unexpected redirect; request blocked.")
+            if (code !in 200..299) throw RuntimeException("API request failed (HTTP $code). Check the provider, model, and API key.")
             return text
         } finally {
             c.disconnect()
