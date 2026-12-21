@@ -68,10 +68,10 @@ object ConnectorHub {
         Connector("localai", "LocalAI", "Self-hosted OpenAI-compatible local model server", "Offline AI", setupUrl = "https://localai.io/", freeInfo = "FREE · OFFLINE · OPEN SOURCE · setup required"),
         Connector("gpt4all", "GPT4All", "Run supported language models locally on a computer", "Offline AI", setupUrl = "https://www.nomic.ai/gpt4all", freeInfo = "FREE · OFFLINE · NO API KEY · device resources required"),
 
-        Connector("openai", "OpenAI / ChatGPT API", "AI models and tool calling", "AI", "openai", "https://platform.openai.com/api-keys"),
-        Connector("gemini", "Google Gemini", "Gemini AI models", "AI", "gemini", "https://aistudio.google.com/app/apikey", "FREE TIER · usage limits apply"),
-        Connector("anthropic", "Anthropic Claude", "Claude AI models", "AI", "anthropic", "https://console.anthropic.com/settings/keys"),
-        Connector("openrouter", "OpenRouter", "Multiple AI models through one API", "AI", "openrouter", "https://openrouter.ai/keys", "FREE MODELS · 50 requests/day on free plan; paid models cost extra"),
+        Connector("openai", "OpenAI / ChatGPT API", "AI models and tool calling", "Online AI", "openai", "https://platform.openai.com/api-keys"),
+        Connector("gemini", "Google Gemini", "Gemini AI models", "Online AI", "gemini", "https://aistudio.google.com/app/apikey", "FREE TIER · usage limits apply"),
+        Connector("anthropic", "Anthropic Claude", "Claude AI models", "Online AI", "anthropic", "https://console.anthropic.com/settings/keys"),
+        Connector("openrouter", "OpenRouter", "Multiple AI models through one API", "Online AI", "openrouter", "https://openrouter.ai/keys", "FREE MODELS · 50 requests/day on free plan; paid models cost extra"),
 
         Connector("github", "GitHub", "Repositories, issues and code", "Development", setupUrl = "https://github.com/settings/personal-access-tokens", freeInfo = "FREE PLAN + API · rate limits apply"),
         Connector("replit", "Replit", "Development workspaces and deployments", "Development", setupUrl = "https://replit.com/account"),
