@@ -251,13 +251,14 @@ class MainActivity : Activity() {
         val model = field("Model name"); val base = field("Base URL (only needed for Custom, Ollama, LM Studio)")
         val key = field("API key").apply { isSingleLine = true }
         val msg = tv("", 13f, DIM)
-        fun setProv(id: String, reset: Boolean) {
+        fun setProv(id: String, reset: Boolean, restoreSavedKey: Boolean = false) {
             pid = id; val p = Llm.byId(id); provB.text = p.name + "  ▾"
             if (reset) { model.setText(p.model); base.setText(p.base) }
+            if (restoreSavedKey) key.setText(Llm.savedKey(id))
         }
         model.setText(cur.model); base.setText(cur.base); key.setText(cur.key); setProv(pid, false)
         provB.setOnClickListener {
-            AlertDialog.Builder(this).setTitle("AI provider").setItems(Llm.provs.map { it.name }.toTypedArray()) { _, w -> setProv(Llm.provs[w].id, true) }.show()
+            AlertDialog.Builder(this).setTitle("AI provider").setItems(Llm.provs.map { it.name }.toTypedArray()) { _, w -> setProv(Llm.provs[w].id, true, true) }.show()
         }
         key.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) {}
@@ -271,7 +272,14 @@ class MainActivity : Activity() {
         }
 
         fun save(cf: Cfg) {
-            Brain.p().edit().putString("key", cf.key.ifEmpty { "none" }).putString("prov", cf.prov.id).putString("model", cf.model).putString("base", cf.base).apply()
+            val edit = Brain.p().edit()
+                .putString("key", cf.key.ifEmpty { "none" })
+                .putString("prov", cf.prov.id)
+                .putString("model", cf.model)
+                .putString("base", cf.base)
+            if (cf.key.isNotBlank()) edit.putString("key_${cf.prov.id}", cf.key.trim())
+            else edit.remove("key_${cf.prov.id}")
+            edit.apply()
             msg.text = "Saved"; after()
         }
         c.addView(provB); c.addView(model); c.addView(base); c.addView(key)
