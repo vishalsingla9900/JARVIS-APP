@@ -16,6 +16,10 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
     private val money = Regex("(pay|buy now|place order|purchase|transfer|send money|checkout|confirm payment|delete account|भुगतान|खरीदें)", RegexOption.IGNORE_CASE)
 
     fun run(goal: String) {
+        if (!Brain.flag("privacy_screen_context", true)) {
+            Brain.say("Screen context sharing is disabled. Turn it on in Settings → Privacy & Security before using phone automation.")
+            return
+        }
         if (running) { Brain.notice("Already working on a task."); return }
         if (JarvisService.i == null) { Brain.say("Please turn on Phone control in Settings so I can work inside apps."); return }
         running = true; cancelled = false; Brain.busy = true
