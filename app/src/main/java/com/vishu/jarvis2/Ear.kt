@@ -13,8 +13,13 @@ import java.io.ByteArrayOutputStream
 
 /** Playback detection used to keep media/reel audio from becoming microphone commands. */
 object MediaPlaybackGuard {
+    @Volatile private var cachedManager: AudioManager? = null
+
     fun isActive(context: Context): Boolean = try {
-        val manager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val manager = cachedManager ?: synchronized(this) {
+            cachedManager ?: (context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+                .also { cachedManager = it }
+        }
         manager.isMusicActive
     } catch (_: Exception) { false }
 }
