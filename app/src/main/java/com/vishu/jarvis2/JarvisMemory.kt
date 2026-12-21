@@ -32,6 +32,20 @@ object JarvisMemory {
         legacy.getString(TURNS, null)?.let { edit.putString(TURNS, ApiKeyVault.protect(it)) }
         if (legacy.contains(ENABLED)) edit.putBoolean(ENABLED, legacy.getBoolean(ENABLED, true))
         edit.putBoolean("legacy_migrated", true).apply()
+        // Older Brain builds kept a small JSON-array memory in the shared "j" preferences.
+        val appPrefs = ctx.applicationContext.getSharedPreferences("j", Context.MODE_PRIVATE)
+        if (!appPrefs.getBoolean("legacy_brain_memory_migrated", false)) {
+            val oldMem = try { JSONArray(appPrefs.getString("mem", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+            if (oldMem.length() > 0) {
+                val facts = readFacts(ctx, AssistantProfiles.PRIMARY)
+                for (i in 0 until oldMem.length()) {
+                    val value = oldMem.optString(i).trim()
+                    if (value.isNotEmpty()) facts.put("legacy_note_${i + 1}", value.take(200))
+                }
+                target.edit().putString(FACTS, ApiKeyVault.protect(facts.toString())).apply()
+            }
+            appPrefs.edit().remove("mem").putBoolean("legacy_brain_memory_migrated", true).apply()
+        }
     }
 
     fun isEnabled(ctx: Context): Boolean = isEnabled(ctx, AssistantProfiles.activeId(ctx))
