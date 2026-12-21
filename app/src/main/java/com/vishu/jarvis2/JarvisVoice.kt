@@ -164,12 +164,15 @@ object JarvisVoice {
         emptyList()
     }
 
-    private fun applyVoice(t: TextToSpeech, text: String) {
+    private fun applyVoice(ctx: Context, t: TextToSpeech, text: String) {
         val loc = currentLocale(text)
         val r = t.setLanguage(loc)
         if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) t.setLanguage(Locale.getDefault())
         val vs = voicesFor(t, loc)
-        if (vs.isNotEmpty()) t.setVoice(vs[Math.floorMod(voiceIndex, vs.size)])
+        val profileVoice = AssistantProfiles.voice(ctx)
+        val selected = vs.firstOrNull { it.name == profileVoice }
+        if (selected != null) t.setVoice(selected)
+        else if (vs.isNotEmpty()) t.setVoice(vs[Math.floorMod(voiceIndex, vs.size)])
     }
 
     fun speak(ctx: Context, text: String) {
@@ -183,11 +186,12 @@ object JarvisVoice {
             init(ctx) { speak(ctx, text) }
             return
         }
-        applyVoice(t, clean)
-        val r = oneShotRate ?: rate
+        applyVoice(ctx, t, clean)
+        val profileId = AssistantProfiles.activeId(ctx)
+        val r = oneShotRate ?: AssistantProfiles.rate(ctx, profileId)
         oneShotRate = null
         t.setSpeechRate(r)
-        t.setPitch(pitch)
+        t.setPitch(AssistantProfiles.pitch(ctx, profileId))
         val params = Bundle()
         params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
         t.speak(clean.take(3900), TextToSpeech.QUEUE_FLUSH, params, "jarvis-" + System.nanoTime())
