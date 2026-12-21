@@ -386,9 +386,24 @@ object Brain {
     private fun runActs(acts: JSONArray?) {
         if (acts == null || acts.length() == 0) return
         Thread {
-            for (i in 0 until acts.length()) {
-                Thread.sleep(1000)
-                try { act(acts.getJSONObject(i).optString("type"), acts.getJSONObject(i).optString("arg")) } catch (e: Exception) { notice("Action failed: " + e.message) }
+            val seen = HashSet<String>()
+            val limit = minOf(acts.length(), 8)
+            if (acts.length() > limit) notice("इस command chain को सुरक्षा के लिए 8 actions तक सीमित किया गया।")
+            for (i in 0 until limit) {
+                val item = acts.optJSONObject(i) ?: continue
+                val type = item.optString("type").trim().lowercase()
+                val arg = item.optString("arg").trim()
+                if (type.isEmpty()) continue
+                val signature = type + "|" + arg
+                if (!seen.add(signature)) continue
+                Thread.sleep(650)
+                try {
+                    act(type, arg)
+                } catch (e: Exception) {
+                    notice("Action failed: " + (e.message ?: "unknown error"))
+                }
+                // Agent owns its own verified multi-step loop; do not overlap it with later actions.
+                if (type == "agent") break
             }
         }.start()
     }
