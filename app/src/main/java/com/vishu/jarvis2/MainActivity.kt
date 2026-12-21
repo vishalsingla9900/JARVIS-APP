@@ -598,6 +598,12 @@ class MainActivity : Activity() {
         @JavascriptInterface fun isWakeEnabled(): Boolean = Brain.flag("wake", false)
         @JavascriptInterface fun refreshGoogleProfile() { runOnUiThread { refreshGoogleProfileForHome() } }
         @JavascriptInterface fun connectGoogle() { runOnUiThread { googleStart() } }
+        @JavascriptInterface fun openGoogleService(service: String) {
+            runOnUiThread {
+                val url = if (service == "drive") "https://drive.google.com/" else "https://mail.google.com/"
+                open(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            }
+        }
         @JavascriptInterface fun disconnectGoogle() {
             Thread {
                 try {
