@@ -68,6 +68,32 @@ object ConnectorHub {
         Connector("localai", "LocalAI", "Self-hosted OpenAI-compatible local model server", "Offline AI", setupUrl = "https://localai.io/", freeInfo = "FREE · OFFLINE · OPEN SOURCE · setup required"),
         Connector("gpt4all", "GPT4All", "Run supported language models locally on a computer", "Offline AI", setupUrl = "https://www.nomic.ai/gpt4all", freeInfo = "FREE · OFFLINE · NO API KEY · device resources required"),
 
+
+        // 10 additional public online APIs. Public endpoints are subject to provider policies/rate limits.
+        Connector("overpass", "Overpass API", "Query OpenStreetMap places and map features", "Free APIs", setupUrl = "https://wiki.openstreetmap.org/wiki/Overpass_API", freeInfo = "FREE API · NO KEY · fair-use limits · OSM attribution"),
+        Connector("photon", "Photon Geocoder", "Place search, autocomplete and reverse geocoding", "Free APIs", setupUrl = "https://photon.komoot.io/", freeInfo = "FREE API · NO KEY · fair-use limits · OSM attribution"),
+        Connector("osrm", "OSRM Routing", "Road routes, distance and travel-time estimates", "Free APIs", setupUrl = "https://project-osrm.org/docs/v5.24.0/api/", freeInfo = "FREE API · NO KEY · public demo fair-use"),
+        Connector("met-norway", "MET Norway Weather", "Global weather forecasts and location-based conditions", "Free APIs", setupUrl = "https://api.met.no/weatherapi/locationforecast/2.0/documentation", freeInfo = "FREE API · NO KEY · identify app with User-Agent"),
+        Connector("bright-sky", "Bright Sky Weather", "Weather data from Germany's DWD open data", "Free APIs", setupUrl = "https://brightsky.dev/docs/", freeInfo = "FREE API · NO KEY · DWD data terms apply"),
+        Connector("postcodes-io", "Postcodes.io", "UK postcode lookup, validation and geographic data", "Free APIs", setupUrl = "https://postcodes.io/docs", freeInfo = "FREE API · NO KEY · UK postcodes only"),
+        Connector("ipwhois", "ipwho.is", "IP address geolocation and network metadata", "Free APIs", setupUrl = "https://ipwho.is/", freeInfo = "FREE API · NO KEY · usage limits apply"),
+        Connector("wikimedia-pageviews", "Wikimedia Pageviews", "Wikipedia article traffic and pageview statistics", "Free APIs", setupUrl = "https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/", freeInfo = "FREE API · NO KEY · public analytics data"),
+        Connector("datamuse", "Datamuse Word API", "Related words, rhymes, spelling and word suggestions", "Free APIs", setupUrl = "https://www.datamuse.com/api/", freeInfo = "FREE API · NO KEY · request limits apply"),
+        Connector("nws-weather", "National Weather Service API", "Weather forecasts and alerts for the United States", "Free APIs", setupUrl = "https://www.weather.gov/documentation/services-web-api", freeInfo = "FREE API · NO KEY · US coverage · User-Agent required"),
+
+        // 10 additional offline/local tools. These need a compatible computer or local host;
+        // they are catalogue entries, not active Android runtime adapters yet.
+        Connector("jan-local", "Jan (Offline AI)", "Desktop app for running local language models and a local API server", "Offline AI", setupUrl = "https://jan.ai/", freeInfo = "FREE · OFFLINE · NO CLOUD KEY · desktop host and model storage required"),
+        Connector("llamacpp-local", "llama.cpp", "Run quantized language models locally with an OpenAI-compatible server", "Offline AI", setupUrl = "https://github.com/ggml-org/llama.cpp", freeInfo = "FREE · OPEN SOURCE · LOCAL HOST/model required"),
+        Connector("koboldcpp-local", "KoboldCpp", "Portable local LLM server with a built-in web interface", "Offline AI", setupUrl = "https://koboldcpp.net/", freeInfo = "FREE · OFFLINE · LOCAL COMPUTER and model required"),
+        Connector("textgen-webui-local", "Text Generation WebUI", "Local interface and API for text-generation models", "Offline AI", setupUrl = "https://github.com/oobabooga/text-generation-webui", freeInfo = "FREE · OPEN SOURCE · LOCAL HOST and model required"),
+        Connector("vllm-local", "vLLM", "High-throughput local model serving with OpenAI-compatible API", "Offline AI", setupUrl = "https://docs.vllm.ai/", freeInfo = "FREE · OPEN SOURCE · GPU/server hardware recommended"),
+        Connector("whispercpp-local", "whisper.cpp", "Offline speech-to-text transcription on local hardware", "Offline AI", setupUrl = "https://github.com/ggml-org/whisper.cpp", freeInfo = "FREE · OFFLINE · LOCAL MODEL download required"),
+        Connector("piper-tts-local", "Piper TTS", "Generate speech locally from text using neural voices", "Offline AI", setupUrl = "https://github.com/OHF-Voice/piper1-gpl", freeInfo = "FREE · OFFLINE · LOCAL VOICE MODELS required"),
+        Connector("openwebui-local", "Open WebUI", "Self-hosted local AI chat interface for compatible model servers", "Offline AI", setupUrl = "https://docs.openwebui.com/", freeInfo = "FREE · OPEN SOURCE · LOCAL SERVER required"),
+        Connector("anythingllm-local", "AnythingLLM", "Local document chat, knowledge base and RAG workspace", "Offline AI", setupUrl = "https://anythingllm.com/", freeInfo = "FREE · LOCAL MODE available · desktop/server setup required"),
+        Connector("comfyui-local", "ComfyUI", "Node-based local image generation workflow engine", "Offline AI", setupUrl = "https://docs.comfy.org/", freeInfo = "FREE · OPEN SOURCE · GPU and local models recommended"),
+
         Connector("openai", "OpenAI / ChatGPT API", "AI models and tool calling", "Online AI", "openai", "https://platform.openai.com/api-keys"),
         Connector("gemini", "Google Gemini", "Gemini AI models", "Online AI", "gemini", "https://aistudio.google.com/app/apikey", "FREE TIER · usage limits apply"),
         Connector("anthropic", "Anthropic Claude", "Claude AI models", "Online AI", "anthropic", "https://console.anthropic.com/settings/keys"),
