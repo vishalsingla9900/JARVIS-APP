@@ -96,7 +96,8 @@ object JarvisMemory {
 
     fun clearAll(ctx: Context) = clearAll(ctx, AssistantProfiles.activeId(ctx))
     fun clearAll(ctx: Context, assistantId: String) {
-        sp(ctx, assistantId).edit().clear().putBoolean("legacy_migrated", true).apply()
+        val enabled = isEnabled(ctx, assistantId)
+        sp(ctx, assistantId).edit().clear().putBoolean("legacy_migrated", true).putBoolean(ENABLED, enabled).apply()
     }
 
     fun facts(ctx: Context): Map<String, String> = facts(ctx, AssistantProfiles.activeId(ctx))
