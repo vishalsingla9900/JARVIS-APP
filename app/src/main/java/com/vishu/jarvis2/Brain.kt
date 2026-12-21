@@ -73,6 +73,7 @@ object Brain {
     fun init(c: Context) {
         if (::app.isInitialized) return
         app = c.applicationContext
+        Llm.migrateLegacyKeys(app)
         tts = TextToSpeech(app) { s ->
             ttsReady = s == TextToSpeech.SUCCESS
             if (ttsReady) {
