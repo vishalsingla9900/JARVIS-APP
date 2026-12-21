@@ -115,7 +115,7 @@ function submit(){const t=input.value.trim();if(!t)return;input.value='';resize(
 input.addEventListener('input',()=>{resize();send.disabled=!input.value.trim()});
 input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submit()}});
 send.onclick=submit;$('mic').onclick=toggleListen;$('orb').onclick=toggleListen;
-$('newChat').onclick=()=>{closeSide();if(window.JarvisNative&&JarvisNative.openTab)JarvisNative.openTab(1)};
+$('newChat').onclick=()=>{closeSide();if(window.JarvisNative&&JarvisNative.newChat)JarvisNative.newChat();else if(window.JarvisNative&&JarvisNative.openTab)JarvisNative.openTab(1)};
 window.addEventListener('load',()=>{if(window.JarvisNative&&JarvisNative.isWakeEnabled)jarvisSetWake(JarvisNative.isWakeEnabled())});
 </script>
 </body>
