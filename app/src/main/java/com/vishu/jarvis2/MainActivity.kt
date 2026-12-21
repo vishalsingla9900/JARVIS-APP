@@ -86,6 +86,7 @@ class MainActivity : Activity() {
         homeMic?.contentDescription = if (Brain.on) "Stop voice conversation" else "Start voice conversation"
         hud?.text = hudText()
         homeWeb?.evaluateJavascript("window.jarvisSetState && window.jarvisSetState(" + org.json.JSONObject.quote(s) + ")", null)
+        pushChatToWeb()
         fillChat()
     }
 
@@ -317,56 +318,40 @@ class MainActivity : Activity() {
         content = fl
         root.addView(fl, LinearLayout.LayoutParams(-1, 0, 1f))
         navs.clear()
-        val navBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(8), dp(5), dp(8), dp(7))
-            background = shape(0xFF090D18.toInt(), 0x332B3650, 22)
-        }
-        val destinations = listOf(0, 1, 3, 4)
-        val labels = listOf("⌂\nHome", "▤\nChats", "◷\nHistory", "⚙\nSettings")
-        labels.forEachIndexed { index, label ->
-            val item = tv(label, 11f, DIM).apply {
-                gravity = Gravity.CENTER
-                setLineSpacing(0f, 0.92f)
-                setPadding(dp(8), dp(4), dp(8), dp(4))
-                isAllCaps = false
-                setOnClickListener { show(destinations[index]) }
-            }
-            navs.add(item)
-            navBar.addView(item, LinearLayout.LayoutParams(0, dp(54), 1f))
-        }
-        root.addView(navBar, LinearLayout.LayoutParams(-1, dp(66)).apply {
-            setMargins(dp(10), dp(3), dp(10), dp(5))
-        })
         setContentView(root)
         if (!Brain.flag("setup", false)) Brain.p().edit().putBoolean("setup", true).apply()
         startNewChat()
+        requestCorePermissionsOnLaunch()
         checkUpdates()
+    }
+
+    private fun requestCorePermissionsOnLaunch() {
+        if (Brain.p().getBoolean("core_permissions_prompted", false)) return
+        val wanted = arrayListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS)
+        if (Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS)
+        val missing = wanted.filter { !granted(it) }
+        Brain.p().edit().putBoolean("core_permissions_prompted", true).apply()
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 3)
     }
 
     private fun startNewChat() {
         val count = Brain.arr("act").length()
         Brain.p().edit().putInt("chat_start_index", count).apply()
         Brain.resetConversation()
-        show(1)
+        show(0)
     }
 
     private fun show(i: Int) {
-        tab = i; hState = null; hSub = null; hud = null; hChat = null; hScroll = null; orbV = null; hudView = null; homeMic = null
-        val navDestinations = listOf(0, 1, 3, 4)
-        for (k in navs.indices) {
-            navs[k].setTextColor(if (navDestinations[k] == i) CY else DIM)
-            navs[k].background = if (navDestinations[k] == i) shape(0x332D3B62, 0x225EE7FF, 16) else null
-        }
+        val destination = if (i == 1) 0 else i
+        tab = destination; hState = null; hSub = null; hud = null; hChat = null; hScroll = null; orbV = null; hudView = null; homeMic = null
         content?.removeAllViews()
-        val v = when (i) { 0 -> home(); 1 -> chat(); 2 -> autos(); 3 -> activityTab(); else -> settings() }
+        val v = when (destination) { 0 -> home(); 2 -> autos(); 3 -> activityTab(); else -> settings() }
         v.alpha = 0f; content?.addView(v); v.animate().alpha(1f).setDuration(180).start()
         ui(Brain.state)
     }
 
     // ---------- live voice ----------
-    private fun toggleLive() { if (Brain.on) { stopVoice(); return }; show(0); startVoice() }
+    private fun toggleLive() { if (Brain.on) { stopVoice(); return }; startVoice() }
     private fun startVoice() {
         val need = ArrayList<String>()
         if (!granted(Manifest.permission.RECORD_AUDIO)) need.add(Manifest.permission.RECORD_AUDIO)
@@ -518,7 +503,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun sendMessage(message: String) {
             runOnUiThread {
                 val clean = message.trim()
-                if (clean.isNotEmpty()) { show(1); Brain.submit(clean) }
+                if (clean.isNotEmpty()) Brain.submit(clean)
             }
         }
         @JavascriptInterface fun openTab(index: Int) {
@@ -536,6 +521,21 @@ class MainActivity : Activity() {
         @JavascriptInterface fun isWakeEnabled(): Boolean = Brain.flag("wake", false)
     }
 
+    private fun pushChatToWeb() {
+        val web = homeWeb ?: return
+        val all = Brain.arr("act")
+        val start = Brain.p().getInt("chat_start_index", 0).coerceIn(0, all.length())
+        val items = JSONArray()
+        for (i in start until all.length()) {
+            val o = all.optJSONObject(i) ?: continue
+            items.put(JSONObject().put("u", o.optString("u")).put("a", o.optString("a")))
+        }
+        if (Brain.pending.isNotBlank()) items.put(JSONObject().put("u", Brain.pending).put("a", "…"))
+        else if (Brain.lastA.isNotBlank() && (items.length() == 0 || items.optJSONObject(items.length()-1)?.optString("a") != Brain.lastA))
+            items.put(JSONObject().put("u", "").put("a", Brain.lastA))
+        web.evaluateJavascript("window.jarvisSetMessages && window.jarvisSetMessages(" + JSONObject.quote(items.toString()) + ")", null)
+    }
+
     private fun home(): View {
         val web = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -550,6 +550,7 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 view?.evaluateJavascript("window.jarvisSetWake && window.jarvisSetWake(" + Brain.flag("wake", false) + ")", null)
+                pushChatToWeb()
             }
         }
         return web
