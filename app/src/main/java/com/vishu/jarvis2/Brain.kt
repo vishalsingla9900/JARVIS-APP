@@ -414,12 +414,12 @@ object Brain {
 
     private fun connectorPromptContext(): String {
         val google = GoogleOAuth.connectedEmail(app)
-        val status = if (google.isBlank() || !GoogleOAuth.hasSession(app)) "not connected" else "connected as \${google}"
+        val status = if (google.isBlank() || !GoogleOAuth.hasSession(app)) "not connected" else "connected as ${google}"
         return """
 Google connectors:
-- Gmail: \${status}. Actions: gmail_list (arg=Gmail search query, e.g. in:inbox newer_than:7d); gmail_send (arg=recipient email|subject|body).
-- Google Drive: \${status}. Action: drive_list (arg=Drive API query, e.g. name contains 'report'; empty means recent files).
-- Google Calendar: \${status}. Action: calendar_list (arg=empty; lists upcoming events).
+- Gmail: ${status}. Actions: gmail_list (arg=Gmail search query, e.g. in:inbox newer_than:7d); gmail_send (arg=recipient email|subject|body).
+- Google Drive: ${status}. Action: drive_list (arg=Drive API query, e.g. name contains 'report'; empty means recent files).
+- Google Calendar: ${status}. Action: calendar_list (arg=empty; lists upcoming events).
 Use these actions only for explicit requests to access the user's Google account. If Google is not connected, tell the user to connect it in Settings > Connectors. Never claim success before the connector action returns.
 """.trimIndent()
     }
@@ -437,9 +437,9 @@ Use these actions only for explicit requests to access the user's Google account
         GoogleConnectorApi.gmailMessages(app, query.ifBlank { "in:inbox" }) { ok, messages ->
             val lines = (0 until minOf(messages.length(), 10)).map { i ->
                 val m = messages.optJSONObject(i) ?: JSONObject()
-                "\${i + 1}. \${m.optString("subject").ifBlank { "(No subject)" }} — \${m.optString("from")}\\n\${m.optString("snippet")}"
+                "${i + 1}. ${m.optString("subject").ifBlank { "(No subject)" }} — ${m.optString("from")}\n${m.optString("snippet")}"
             }
-            notice(if (ok) if (lines.isEmpty()) "Inbox में कोई matching email नहीं मिला।" else "Gmail messages:\\n" + lines.joinToString("\\n\\n")
+            notice(if (ok) if (lines.isEmpty()) "Inbox में कोई matching email नहीं मिला।" else "Gmail messages:\n" + lines.joinToString("\n\n")
                 else "Gmail नहीं खुला: Google connection जाँचो और फिर कोशिश करो।")
         }
     }
@@ -449,9 +449,9 @@ Use these actions only for explicit requests to access the user's Google account
         GoogleConnectorApi.driveFiles(app, query) { ok, files ->
             val lines = (0 until minOf(files.length(), 15)).map { i ->
                 val f = files.optJSONObject(i) ?: JSONObject()
-                "\${i + 1}. \${f.optString("name")} (\${f.optString("mimeType")})"
+                "${i + 1}. ${f.optString("name")} (${f.optString("mimeType")})"
             }
-            notice(if (ok) if (lines.isEmpty()) "Google Drive में कोई file नहीं मिली।" else "Google Drive files:\\n" + lines.joinToString("\\n")
+            notice(if (ok) if (lines.isEmpty()) "Google Drive में कोई file नहीं मिली।" else "Google Drive files:\n" + lines.joinToString("\n")
                 else "Google Drive request असफल रही।")
         }
     }
@@ -461,9 +461,9 @@ Use these actions only for explicit requests to access the user's Google account
         GoogleConnectorApi.calendarEvents(app) { ok, events ->
             val lines = (0 until minOf(events.length(), 15)).map { i ->
                 val e = events.optJSONObject(i) ?: JSONObject()
-                "\${i + 1}. \${e.optString("summary").ifBlank { "(No title)" }} — \${e.optString("start")}"
+                "${i + 1}. ${e.optString("summary").ifBlank { "(No title)" }} — ${e.optString("start")}"
             }
-            notice(if (ok) if (lines.isEmpty()) "आने वाले Calendar events नहीं मिले।" else "Google Calendar:\\n" + lines.joinToString("\\n")
+            notice(if (ok) if (lines.isEmpty()) "आने वाले Calendar events नहीं मिले।" else "Google Calendar:\n" + lines.joinToString("\n")
                 else "Google Calendar request असफल रही।")
         }
     }
@@ -476,7 +476,7 @@ Use these actions only for explicit requests to access the user's Google account
             return
         }
         GoogleConnectorApi.sendGmail(app, parts[0].trim(), parts[1].trim(), parts[2].trim()) { ok, result ->
-            notice(if (ok) "Email भेज दिया गया। Message ID: \${result.optString("messageId")}" else "Email नहीं भेजा गया। Google account और recipient जाँचो।")
+            notice(if (ok) "Email भेज दिया गया। Message ID: ${result.optString("messageId")}" else "Email नहीं भेजा गया। Google account और recipient जाँचो।")
         }
     }
 
