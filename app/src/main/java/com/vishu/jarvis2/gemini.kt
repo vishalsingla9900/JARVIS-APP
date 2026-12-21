@@ -224,17 +224,59 @@ You may get SCREEN text of the current app; use it to answer questions about the
         throw last ?: Exception("The AI is busy")
     }
 
-    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app)): String =
-        retry(c) { m -> run(c, m, system(known, friendly, autosend, assistantId), hist, screen, wav) }
+    /**
+     * Builds an ordered provider list from keys the user has actually saved.
+     * The currently selected provider is always tried first. Auto-routing never
+     * invents credentials and never sends voice audio to providers that cannot accept it.
+     */
+    private fun routedConfigs(primary: Cfg, hasAudio: Boolean = false): List<Cfg> {
+        if (!ConnectorHub.autoSelect(Brain.app)) return listOf(primary)
+        val ids = (listOf(primary.prov.id) + listOf("gemini", "openai", "openrouter", "anthropic", "groq", "deepseek", "mistral", "xai", "perplexity"))
+            .distinct()
+        val out = ArrayList<Cfg>()
+        for (id in ids) {
+            val provider = byId(id)
+            if (hasAudio && provider.id != "gemini") continue
+            val key = if (provider.id == primary.prov.id) primary.key else savedKey(provider.id)
+            if (key.isBlank()) continue
+            val model = if (provider.id == primary.prov.id) primary.model else provider.model
+            val base = if (provider.id == primary.prov.id) primary.base else provider.base
+            out.add(Cfg(provider, key, model, base))
+        }
+        return out.ifEmpty { listOf(primary) }
+    }
+
+    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app)): String {
+        val sys = system(known, friendly, autosend, assistantId)
+        var last: Exception? = null
+        for (candidate in routedConfigs(c, wav != null)) {
+            try { return retry(candidate) { m -> run(candidate, m, sys, hist, screen, wav) } }
+            catch (e: Exception) { last = e }
+        }
+        throw last ?: Exception("No connected AI provider is available")
+    }
 
     /** One-off call with your own system prompt (used by the app-control agent). */
-    fun askWith(c: Cfg, sys: String, text: String): String = retry(c) { m -> run(c, m, sys, listOf("user" to text), null, null) }
+    fun askWith(c: Cfg, sys: String, text: String): String {
+        var last: Exception? = null
+        for (candidate in routedConfigs(c)) {
+            try { return retry(candidate) { m -> run(candidate, m, sys, listOf("user" to text), null, null) } }
+            catch (e: Exception) { last = e }
+        }
+        throw last ?: Exception("No connected AI provider is available")
+    }
 
     private fun audioPart(wav: ByteArray) = JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/wav").put("data", Base64.encodeToString(wav, Base64.NO_WRAP)))
     private fun imagePart(jpeg: ByteArray) = JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
 
-    fun askWithImage(c: Cfg, sys: String, text: String, jpeg: ByteArray): String =
-        retry(c) { m -> run(c, m, sys, listOf("user" to text), null, null, jpeg) }
+    fun askWithImage(c: Cfg, sys: String, text: String, jpeg: ByteArray): String {
+        var last: Exception? = null
+        for (candidate in routedConfigs(c)) {
+            try { return retry(candidate) { m -> run(candidate, m, sys, listOf("user" to text), null, null, jpeg) } }
+            catch (e: Exception) { last = e }
+        }
+        throw last ?: Exception("No connected AI provider is available")
+    }
 
     private fun run(c: Cfg, model: String, sys: String, hist: List<Pair<String, String>>, screen: String?, wav: ByteArray?, image: ByteArray? = null): String {
         when (c.prov.kind) {
