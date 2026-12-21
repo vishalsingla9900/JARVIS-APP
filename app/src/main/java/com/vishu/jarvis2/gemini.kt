@@ -208,11 +208,17 @@ You may get SCREEN text of the current app; use it to answer questions about the
             try { return f(model) }
             catch (e: HttpErr) {
                 last = e
-                if (model != c.model && e.code in listOf(400, 404)) { model = c.model; Thread.sleep(1200L * (attempt + 1)) }
-                else if (e.code in listOf(429, 500, 502, 503, 504)) {
-                    if (attempt == 1 && c.prov.fallback.isNotEmpty() && model != c.prov.fallback) model = c.prov.fallback
-                    Thread.sleep(700L * (attempt + 1))
-                } else throw e
+                when {
+                    e.code == 404 && c.prov.fallback.isNotEmpty() && model != c.prov.fallback -> {
+                        model = c.prov.fallback
+                        Thread.sleep(700L * (attempt + 1))
+                    }
+                    e.code in listOf(429, 500, 502, 503, 504) -> {
+                        if (attempt == 1 && c.prov.fallback.isNotEmpty() && model != c.prov.fallback) model = c.prov.fallback
+                        Thread.sleep(700L * (attempt + 1))
+                    }
+                    else -> throw e
+                }
             }
         }
         throw last ?: Exception("The AI is busy")
