@@ -301,7 +301,8 @@ class MainActivity : Activity() {
         root.addView(fl, FrameLayout.LayoutParams(-1, -1))
         navs.clear()
         setContentView(root)
-        if (!Brain.flag("setup", false)) { Brain.p().edit().putBoolean("setup", true).apply(); show(4) } else show(1)
+        if (!Brain.flag("setup", false)) Brain.p().edit().putBoolean("setup", true).apply()
+        show(0) // Always open the JARVIS Home screen; Settings is opened only from the menu.
         checkUpdates()
     }
 
