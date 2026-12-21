@@ -261,10 +261,13 @@ object Brain {
             try {
                 val plan = Llm.sttPlan(); val wav = Ear.wav(pcm)
                 if (plan.kind == "chat") {
-                    val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), JarvisService.i?.screenText(), mem(), flag("friendly", true), flag("autosend", true), wav)
+                    val assistantId = AssistantProfiles.activeId(app)
+                    val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
+                    val memory = JarvisMemory.promptContext(app, assistantId)
+                    val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav)
                     val j = Llm.parse(raw)
                     val h = j?.optString("heard", "") ?: ""; val say = j?.optString("say", "") ?: ""; val acts = j?.optJSONArray("actions")
-                    main.post { onHeard(h, say, acts) }
+                    main.post { onHeard(h, say, acts, assistantId) }
                 } else {
                     val text = if (plan.kind == "gemini-tx") Llm.geminiTranscribe(plan.key, wav) else Llm.transcribe(plan.prov ?: Llm.byId("openai"), plan.key, plan.base, wav)
                     main.post { if (text.isBlank()) idle() else spoken(text) }
@@ -273,7 +276,7 @@ object Brain {
         }.start()
     }
 
-    private fun onHeard(h: String, say: String, acts: JSONArray?) {
+    private fun onHeard(h: String, say: String, acts: JSONArray?, assistantId: String) {
         if (h.isBlank()) { idle(); return }
         val t = wake(h)
         if (t == null) { idle(); return }
@@ -286,6 +289,7 @@ object Brain {
         if (steps != null) { runRoutine(t, steps); return }
         val reply = say.ifBlank { "Okay" }
         hist.add("user" to t); hist.add("model" to reply)
+        JarvisMemory.addTurn(app, assistantId, t, reply)
         done(t, reply); runActs(acts)
     }
 
