@@ -40,6 +40,15 @@ object Brain {
     private var sm: SensorManager? = null
     private val hist = ArrayList<Pair<String, String>>()
     private val watch = Runnable { finishSpeak() }
+    // Keep the wake-word session open for short follow-up turns instead of
+    // requiring the user to repeat "Jarvis" before every sentence.
+    private val wakeTimeout = Runnable { awake = false }
+    private fun refreshWakeSession() {
+        if (!flag("wake", false)) return
+        awake = true
+        main.removeCallbacks(wakeTimeout)
+        main.postDelayed(wakeTimeout, 30000L)
+    }
     private val prox = object : SensorEventListener {
         override fun onSensorChanged(e: SensorEvent) {
             val far = e.values[0] >= e.sensor.maximumRange
@@ -247,7 +256,7 @@ object Brain {
         if (h.isBlank()) { idle(); return }
         val t = wake(h)
         if (t == null) { idle(); return }
-        if (t.isEmpty()) return
+        if (t.isEmpty()) { idle(); return }
         val q = Tools.quick(t)
         if (q != null) { if (q.isEmpty()) idle() else done(t, q); return }
         val phone = PhoneCommands.run(app, t)
@@ -266,10 +275,14 @@ object Brain {
         if (!awake) {
             if (!re.containsMatchIn(t0)) return null
             val t = re.replace(t0, "").trim { it == ' ' || it == ',' || it == '.' }
-            if (t.isEmpty()) { awake = true; speak("Yes?"); return "" }
-            awake = false; return t
+            refreshWakeSession()
+            if (t.isEmpty()) { speak("Yes?"); return "" }
+            return t
         }
-        awake = false; return t0
+        // The wake word stays active for a short conversation window. Each
+        // follow-up sentence renews the window, so multi-step requests work.
+        refreshWakeSession()
+        return t0
     }
 
     private fun spoken(t0: String) {
