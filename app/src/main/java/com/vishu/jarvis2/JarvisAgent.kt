@@ -193,6 +193,7 @@ class JarvisAgent(
 
     private fun buildPrompt(task: String, snap: JarvisService.Snap, history: List<String>): String =
         buildString {
+            append(AssistantProfiles.roleHint(AssistantProfiles.activeId(ctx))).append("\n")
             append("You control an Android phone through accessibility. ")
             append("Reply with EXACTLY ONE line: a single action and nothing else.\n")
             append("Actions:\n")
