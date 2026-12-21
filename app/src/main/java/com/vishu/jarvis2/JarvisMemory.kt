@@ -28,8 +28,8 @@ object JarvisMemory {
         val legacy = ctx.applicationContext.getSharedPreferences(LEGACY_PREF, Context.MODE_PRIVATE)
         if (target.getBoolean("legacy_migrated", false) || legacy.all.isEmpty()) return
         val edit = target.edit()
-        legacy.getString(FACTS, null)?.let { edit.putString(FACTS, it) }
-        legacy.getString(TURNS, null)?.let { edit.putString(TURNS, it) }
+        legacy.getString(FACTS, null)?.let { edit.putString(FACTS, ApiKeyVault.protect(it)) }
+        legacy.getString(TURNS, null)?.let { edit.putString(TURNS, ApiKeyVault.protect(it)) }
         if (legacy.contains(ENABLED)) edit.putBoolean(ENABLED, legacy.getBoolean(ENABLED, true))
         edit.putBoolean("legacy_migrated", true).apply()
     }
@@ -57,7 +57,7 @@ object JarvisMemory {
 
     private fun readFacts(ctx: Context, assistantId: String): JSONObject {
         migrateLegacy(ctx, assistantId)
-        return try { JSONObject(sp(ctx, assistantId).getString(FACTS, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        return try { JSONObject(ApiKeyVault.reveal(sp(ctx, assistantId).getString(FACTS, "") ?: "").ifBlank { "{}" }) } catch (_: Exception) { JSONObject() }
     }
 
     fun remember(ctx: Context, key: String, value: String) = remember(ctx, AssistantProfiles.activeId(ctx), key, value)
@@ -69,14 +69,14 @@ object JarvisMemory {
             val first = o.keys().asSequence().firstOrNull() ?: break
             o.remove(first)
         }
-        sp(ctx, assistantId).edit().putString(FACTS, o.toString()).apply()
+        sp(ctx, assistantId).edit().putString(FACTS, ApiKeyVault.protect(o.toString())).apply()
     }
 
     fun forget(ctx: Context, key: String) = forget(ctx, AssistantProfiles.activeId(ctx), key)
     fun forget(ctx: Context, assistantId: String, key: String) {
         val o = readFacts(ctx, assistantId)
         o.remove(key.trim())
-        sp(ctx, assistantId).edit().putString(FACTS, o.toString()).apply()
+        sp(ctx, assistantId).edit().putString(FACTS, ApiKeyVault.protect(o.toString())).apply()
     }
 
     fun clearAll(ctx: Context) = clearAll(ctx, AssistantProfiles.activeId(ctx))
@@ -96,13 +96,13 @@ object JarvisMemory {
     fun addTurn(ctx: Context, assistantId: String, user: String, ai: String) {
         if (!isEnabled(ctx, assistantId)) return
         val prefs = sp(ctx, assistantId)
-        val old = try { JSONArray(prefs.getString(TURNS, "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        val old = try { JSONArray(ApiKeyVault.reveal(prefs.getString(TURNS, "") ?: "").ifBlank { "[]" }) } catch (_: Exception) { JSONArray() }
         val all = ArrayList<JSONObject>()
         for (i in 0 until old.length()) old.optJSONObject(i)?.let { all.add(it) }
         all.add(JSONObject().put("u", user.take(300)).put("a", ai.take(300)))
         val arr = JSONArray()
         all.takeLast(MAX_TURNS).forEach { arr.put(it) }
-        prefs.edit().putString(TURNS, arr.toString()).apply()
+        prefs.edit().putString(TURNS, ApiKeyVault.protect(arr.toString())).apply()
     }
 
     fun promptContext(ctx: Context): String = promptContext(ctx, AssistantProfiles.activeId(ctx))
@@ -114,7 +114,7 @@ object JarvisMemory {
             sb.append("Private memory for ").append(AssistantProfiles.displayName(assistantId)).append(" only:\n")
             f.forEach { (k, v) -> sb.append("- ").append(k).append(": ").append(v).append('\n') }
         }
-        val arr = try { JSONArray(sp(ctx, assistantId).getString(TURNS, "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        val arr = try { JSONArray(ApiKeyVault.reveal(sp(ctx, assistantId).getString(TURNS, "") ?: "").ifBlank { "[]" }) } catch (_: Exception) { JSONArray() }
         if (arr.length() > 0) {
             sb.append("Recent turns for this assistant only:\n")
             for (i in maxOf(0, arr.length() - 6) until arr.length()) {
