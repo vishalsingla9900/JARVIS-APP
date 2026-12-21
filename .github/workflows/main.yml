@@ -45,6 +45,14 @@ jobs:
             exit 1
           fi
           echo "Persistent keystore and alias validated."
+      - name: Print signing certificate SHA-1 for Google OAuth
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_RELEASE_STORE_PASSWORD_2026 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.JARVIS_RELEASE_KEY_ALIAS_2026 }}
+        run: |
+          set -euo pipefail
+          echo "JARVIS signing certificate fingerprint:"
+          keytool -list -v -keystore app/jarvis-signing.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | grep -E 'SHA1:|SHA-1:'
       - name: Build
         env:
           ANDROID_KEYSTORE_PATH: jarvis-signing.jks
