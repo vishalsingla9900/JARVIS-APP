@@ -651,7 +651,7 @@ object JarvisListener {
                 }
                 val heard = PhoneCommands.norm(text)
                 val spoken = PhoneCommands.norm(JarvisVoice.last)
-                val recentTts = JarvisVoice.speaking || SystemClock.elapsedRealtime() - JarvisVoice.lastTtsEndAt < 1800L
+                val recentTts = JarvisVoice.speaking || (JarvisVoice.lastTtsEndAt > 0L && SystemClock.elapsedRealtime() - JarvisVoice.lastTtsEndAt < 1800L)
                 val likelyOwnTts = recentTts && spoken.isNotBlank() &&
                     (spoken.contains(heard) || heard.contains(spoken) ||
                         heard.split(" ").filter { it.length > 2 }.toSet().intersect(
