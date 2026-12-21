@@ -291,7 +291,7 @@ class SettingsPanel(
                 ConnectorHub.setAutoSelect(ctx, enabled)
                 toast(if (enabled) "Auto selection preference सेव हो गई" else "Auto selection बंद")
             }
-            note(b, "Auto selection preference सेव है। Google अकाउंट जोड़ने के लिए Gmail, Drive या Calendar के CONNECT बटन से Google अनुमति दें।")
+            note(b, "Auto selection preference सेव है। Google अकाउंट जोड़ने के लिए Gmail या Drive के CONNECT बटन से Google अनुमति दें।")
             action(b, "Refresh Google connection status") {
                 GoogleOAuth.refresh(act) { connected, email ->
                     toast(if (connected) "Google connected: ${email ?: ""}" else "Google account not connected")
@@ -320,7 +320,7 @@ class SettingsPanel(
                     connect.setPadding(dp(10), dp(8), dp(10), dp(8))
                     connect.background = UiTheme.box(act, 90, 120, 10f)
                     connect.setOnClickListener {
-                        if (connector.id in listOf("gmail", "drive", "calendar")) {
+                        if (connector.id in listOf("gmail", "drive")) {
                             try {
                                 GoogleOAuth.start(act)
                             } catch (_: Exception) {
