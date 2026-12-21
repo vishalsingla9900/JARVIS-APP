@@ -260,7 +260,9 @@ object Jarvis {
             return "ये फ़ोन का कमांड नहीं लगा। बाकी जवाबों के लिए Settings में API key डालो"
         }
         val prompt = JarvisMemory.promptContext(ctx) + "\nUser: " + text
-        val r = AiRouter.raw(ctx, prompt, JarvisPersona.system(ctx))
+        val assistantId = AssistantProfiles.activeId(ctx)
+        val system = AssistantProfiles.roleHint(assistantId) + "\n" + JarvisPersona.system(ctx)
+        val r = AiRouter.raw(ctx, prompt, system)
         JarvisMemory.addTurn(ctx, text, r)
         return r
     }
