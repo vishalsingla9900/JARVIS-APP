@@ -743,17 +743,31 @@ class MainActivity : Activity() {
         val sk = field("Voice key (only if different from the AI key)").apply { setText(Brain.p().getString("sttkey", "")); isSingleLine = true }
         k.addView(sk); k.addView(pill("Save voice key") { Brain.p().edit().putString("sttkey", sk.text.toString().trim()).apply(); show(4) })
 
-        k = sec(c, "Assistant voice")
-        choices(k, "Speed", "rate", 1.05f, listOf("Slow" to 0.85f, "Normal" to 1.05f, "Fast" to 1.3f, "Faster" to 1.55f))
-        choices(k, "Pitch", "pitch", 1.0f, listOf("Deep" to 0.8f, "Normal" to 1.0f, "Bright" to 1.25f))
+        k = sec(c, "Two independent assistants")
+        val activeAssistant = AssistantProfiles.activeId(this)
+        item(k, "Active assistant", AssistantProfiles.displayName(activeAssistant) + " · independent memory and voice profile", pill("Switch") {
+            val ids = AssistantProfiles.ids()
+            AlertDialog.Builder(this).setTitle("Choose assistant")
+                .setItems(ids.map { AssistantProfiles.displayName(it) }.toTypedArray()) { _, which ->
+                    AssistantProfiles.setActive(this, ids[which])
+                    Brain.resetConversation()
+                    Tools.toast(AssistantProfiles.displayName(ids[which]) + " is active")
+                    show(4)
+                }.show()
+        })
+        item(k, "Private memory", "${JarvisMemory.factCount(this, activeAssistant)} saved facts · isolated from the other assistant", null)
+
+        k = sec(c, "Assistant voice · " + AssistantProfiles.displayName(activeAssistant))
+        choices(k, "Speed", AssistantProfiles.rateKey(activeAssistant), AssistantProfiles.rate(this, activeAssistant), listOf("Slow" to 0.85f, "Normal" to 1.05f, "Fast" to 1.3f, "Faster" to 1.55f))
+        choices(k, "Pitch", AssistantProfiles.pitchKey(activeAssistant), AssistantProfiles.pitch(this, activeAssistant), listOf("Deep" to 0.8f, "Normal" to 1.0f, "Bright" to 1.25f))
         k.addView(pill("Choose voice  ▾") {
             val vs = Brain.voices()
             if (vs.isEmpty()) Tools.toast("No voices yet. Open JARVIS again in a moment.") else
             AlertDialog.Builder(this).setTitle("Voice").setItems(vs.map { it.locale.displayName + " · " + it.name.takeLast(14) }.toTypedArray()) { _, w ->
-                Brain.p().edit().putString("voice", vs[w].name).apply(); Brain.speak("Hello, this is my new voice.")
+                AssistantProfiles.setVoice(this, activeAssistant, vs[w].name); Brain.speak("Hello, this is my new voice.")
             }.show()
         })
-        k.addView(pill("Default voice") { Brain.p().edit().remove("voice").apply(); Brain.speak("Back to the default voice.") })
+        k.addView(pill("Default voice") { AssistantProfiles.setVoice(this, activeAssistant, null); Brain.speak("Back to the default voice.") })
         k.addView(pill("Test voice", true) { Brain.speak("Hello, I am JARVIS. How does this sound?") })
 
         k = sec(c, "Appearance")
@@ -805,11 +819,28 @@ class MainActivity : Activity() {
         k = sec(c, "Assistant")
         item(k, "Default assistant", "Choose the phone's assistant app in system settings.", pill("Open") { open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) })
 
-        k = sec(c, "Privacy")
-        val m = Brain.mem()
-        item(k, "What it knows", if (m.isEmpty()) "Nothing yet." else m, pill("Forget") { Brain.p().edit().remove("mem").apply(); show(4) })
-        item(k, "What leaves the phone", "Only what you ask goes to your AI. Screen text is included when Phone control is enabled; screen images are shared only while you explicitly enable Live screen monitoring and ask JARVIS to perform a task.", null)
-        item(k, "Standby", "While waiting, JARVIS only listens for the end of your sentence. The AI is called only after you speak.", null)
+        k = sec(c, "Privacy & security")
+        sw(k, "Independent assistant memory", "Save facts and recent turns separately for JARVIS and NOVA on this device.", "privacy_memory", true) { enabled -> JarvisMemory.setEnabled(this, activeAssistant, enabled) }
+        sw(k, "Share screen text with AI", "When off, screen text is not added to normal AI requests. Phone-control automation still needs its own screen access.", "privacy_screen_context", true)
+        sw(k, "Save activity history", "When off, new voice/chat requests and replies are not added to the Activity tab.", "privacy_activity_log", true)
+        item(k, "Current assistant memory", "${AssistantProfiles.displayName(activeAssistant)} · ${JarvisMemory.factCount(this, activeAssistant)} facts", pill("Clear") {
+            AlertDialog.Builder(this).setTitle("Clear " + AssistantProfiles.displayName(activeAssistant) + " memory?")
+                .setMessage("This deletes only this assistant’s saved facts and recent turns.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Clear") { _, _ -> JarvisMemory.clearAll(this, activeAssistant); show(4) }.show()
+        })
+        item(k, "All assistant memories", "Clear JARVIS and NOVA memory partitions together.", pill("Clear all") {
+            AlertDialog.Builder(this).setTitle("Delete both memories?")
+                .setMessage("This cannot be undone. API keys and app settings are not deleted.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ ->
+                    AssistantProfiles.ids().forEach { JarvisMemory.clearAll(this, it) }
+                    Brain.resetConversation(); show(4)
+                }.show()
+        })
+        item(k, "What is sent to your AI provider", "Your request is sent to the provider selected in AI engine. If enabled, screen text is included. Voice audio may be sent to the selected cloud transcription provider. JARVIS does not claim that cloud requests stay on-device.", null)
+        item(k, "Screen images", "Images are shared only when you explicitly start Android screen sharing and run a visual phone-control task.", null)
+        item(k, "Privacy & module guide", "Data handling, assistant separation, command safety and current limitations.", pill("Read") {
+            open(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/vishalsingla9900/JARVIS-APP/blob/main/docs/PRIVACY_AND_MODULE_GUIDE.md")))
+        })
         return scroll(c)
     }
 }
