@@ -86,6 +86,16 @@ object ConnectorHub {
         Connector("musicbrainz", "MusicBrainz", "Open music artist, release and recording database", "Free APIs", setupUrl = "https://musicbrainz.org/doc/MusicBrainz_API", freeInfo = "FREE API · NO KEY · max 1 request/sec + User-Agent"),
         Connector("itunes-search", "Apple iTunes Search", "Search music, podcasts, films and apps", "Free APIs", setupUrl = "https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/", freeInfo = "FREE API · NO KEY · request limits apply"),
         Connector("hackernews", "Hacker News API", "Live stories, comments and user profiles", "Free APIs", setupUrl = "https://github.com/HackerNews/API", freeInfo = "FREE API · NO KEY"),
+        Connector("openfoodfacts", "Open Food Facts", "Food products, ingredients and nutrition labels", "Free APIs", setupUrl = "https://openfoodfacts.github.io/openfoodfacts-server/api/", freeInfo = "FREE API · NO KEY · User-Agent required"),
+        Connector("openbrewerydb", "Open Brewery DB", "Brewery and venue directory data", "Free APIs", setupUrl = "https://www.openbrewerydb.org/documentation", freeInfo = "FREE API · NO KEY · public dataset"),
+        Connector("artic", "Art Institute of Chicago", "Artwork, artists and museum collection search", "Free APIs", setupUrl = "https://api.artic.edu/docs/", freeInfo = "FREE API · NO KEY · public collection"),
+        Connector("metmuseum", "The Met Collection API", "Metropolitan Museum artworks and images", "Free APIs", setupUrl = "https://metmuseum.github.io/", freeInfo = "FREE API · NO KEY · open-access items"),
+        Connector("gdelt", "GDELT Project", "Global news monitoring and event data", "Free APIs", setupUrl = "https://www.gdeltproject.org/", freeInfo = "FREE API · NO KEY · public research data"),
+        Connector("arxiv", "arXiv API", "Scientific papers, authors and research feeds", "Free APIs", setupUrl = "https://info.arxiv.org/help/api/index.html", freeInfo = "FREE API · NO KEY · request pacing applies"),
+        Connector("openalex", "OpenAlex", "Scholarly works, authors and institutions", "Free APIs", setupUrl = "https://docs.openalex.org/", freeInfo = "FREE API · NO KEY · polite pool recommended"),
+        Connector("wikimedia-commons", "Wikimedia Commons API", "Search openly licensed media and images", "Free APIs", setupUrl = "https://www.mediawiki.org/wiki/API:Main_page", freeInfo = "FREE API · NO KEY · attribution/licensing applies"),
+        Connector("openfda", "openFDA", "Public FDA drug, device and food datasets", "Free APIs", setupUrl = "https://open.fda.gov/apis/", freeInfo = "FREE API · NO KEY · rate limits apply"),
+        Connector("cdc-data", "CDC Public Data API", "Public health datasets and statistics", "Free APIs", setupUrl = "https://data.cdc.gov/", freeInfo = "FREE API · NO KEY · dataset-specific limits"),
         Connector("picsum", "Lorem Picsum", "Placeholder photos for UI and app previews", "Free APIs", setupUrl = "https://picsum.photos/", freeInfo = "FREE API · NO KEY · image service")
     )
 
