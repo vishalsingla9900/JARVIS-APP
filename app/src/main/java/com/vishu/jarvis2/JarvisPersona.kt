@@ -28,8 +28,8 @@ object JarvisPersona {
         prefs(ctx).edit().putString("nick", value.trim().take(30)).apply()
     }
     
-    fun system(ctx: Context): String {
-        val name = assistantName(ctx)
+    fun system(ctx: Context, assistantId: String = AssistantProfiles.PRIMARY): String {
+        val name = if (assistantId == AssistantProfiles.SECONDARY) AssistantProfiles.displayName(assistantId) else assistantName(ctx)
         val nick = nick(ctx)
         val tone = when (style(ctx).lowercase()) {
             "friendly" -> "Be warm, friendly and conversational."
