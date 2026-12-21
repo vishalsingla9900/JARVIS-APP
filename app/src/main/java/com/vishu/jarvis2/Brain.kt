@@ -36,6 +36,7 @@ object Brain {
     private var awake = false; private var wasFar = false; private var errs = 0
     private var tts: TextToSpeech? = null; private var ttsReady = false
     private var sr: SpeechRecognizer? = null
+    @Volatile private var forceAndroidStt = false
     private var sm: SensorManager? = null
     private val hist = ArrayList<Pair<String, String>>()
     private val watch = Runnable { finishSpeak() }
@@ -95,7 +96,7 @@ object Brain {
         override fun run() {
             if (on && earMode() && !Ear.running()) {
                 val src = if (flag("talkover", false)) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
-                Ear.start(app, src, { on && !busy && !(speaking && !flag("talkover", false)) }, { pcm -> onUtterance(pcm) }, { m -> main.post { lastA = m; notifyUi() } })
+                Ear.start(app, src, { on && !busy && !(speaking && !flag("talkover", false)) }, { pcm -> onUtterance(pcm) }, { m -> earFailed(m) })
             }
             if (on) main.postDelayed(this, 5000)
         }
@@ -112,15 +113,33 @@ object Brain {
     }
     fun unmuteBeeps() { if (::app.isInitialized && !on) beeps(false) }
 
-    private fun earMode() = Llm.sttPlan().kind != "android"
+    // Prefer the configured audio engine, but fall back if AudioRecord cannot start.
+    private fun earMode() = !forceAndroidStt && Llm.sttPlan().kind != "android"
+
+    private fun earFailed(message: String) {
+        main.post {
+            if (!on) return@post
+            forceAndroidStt = true
+            lastA = message + " Switching to the phone speech recognizer."
+            if (SpeechRecognizer.isRecognitionAvailable(app)) {
+                changeState("Listening")
+                listen()
+            } else {
+                on = false
+                lastA += " Speech recognition is unavailable; enable Google speech services and microphone permission."
+                changeState("Standby")
+            }
+        }
+    }
 
     fun start() {
         if (on) return
+        forceAndroidStt = false
         on = true; errs = 0; busy = false
         if (earMode()) {
             val src = if (flag("talkover", false)) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
             Ear.start(app, src, { on && !busy && !(speaking && !flag("talkover", false)) }, { pcm -> onUtterance(pcm) },
-                { m -> main.post { lastA = m; on = false; changeState("Standby") } })
+                { m -> earFailed(m) })
         } else if (flag("quiet", true)) beeps(true)
         changeState("Listening")
         if (!earMode()) listen()
@@ -129,6 +148,7 @@ object Brain {
     fun stop() {
         main.removeCallbacks(dog); Agent.stop(); on = false; speaking = false; busy = false; main.removeCallbacks(watch); unreg(); tts?.stop(); beeps(false); Ear.stop()
         main.post { sr?.destroy(); sr = null }
+        forceAndroidStt = false
         changeState("Standby")
     }
     fun pause(): String { on = false; beeps(false); Ear.stop(); main.post { sr?.cancel() }; return "Paused" }
@@ -153,8 +173,16 @@ object Brain {
                     SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> { sr?.cancel(); main.postDelayed({ listen() }, 700) }
                     else -> {
                         errs++
-                        if (errs > 6) { lastA = "Speech recognition keeps failing. Check internet and the Google app."; on = false; beeps(false); changeState("Standby") }
-                        else { newSr(); main.postDelayed({ listen() }, 900) }
+                        if (errs >= 6) {
+                            lastA = "Phone speech recognition is unstable. Reconnecting microphone…"
+                            notifyUi()
+                            errs = 0
+                            newSr()
+                            main.postDelayed({ listen() }, 1800)
+                        } else {
+                            newSr()
+                            main.postDelayed({ listen() }, 900)
+                        }
                     }
                 }
             }
