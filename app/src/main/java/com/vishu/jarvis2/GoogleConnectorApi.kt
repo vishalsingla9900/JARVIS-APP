@@ -32,6 +32,7 @@ object GoogleConnectorApi {
                     connectTimeout = 15000
                     readTimeout = 20000
                     setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer " + GoogleOAuth.sessionToken(app))
                     if (payload != null) {
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
