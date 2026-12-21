@@ -18,7 +18,11 @@ class JarvisAgent(
     private val status: (String) -> Unit = {}
 ) {
     @Volatile private var cancelled = false
+    @Volatile private var blockedReason = ""
     fun cancel() { cancelled = true }
+
+    private val sensitiveAction = Regex("(?i)(pay|payment|buy|purchase|checkout|place order|transfer|withdraw|delete account|remove account|subscribe|confirm payment|भुगतान|पेमेंट|खरीद|ऑर्डर|ट्रांसफर|पैसे भेज|खाता हटाओ|डिलीट)")
+    private val sensitiveField = Regex("(?i)(password|passcode|otp|one.time|verification code|upi pin|pin|cvv|card number|पासवर्ड|ओटीपी|पिन|सीवीवी)")
 
     private val noGo = listOf(
         "bank", "upi", "paytm", "phonepe", "gpay", "paisa", "wallet", "password", "authenticator"
@@ -34,7 +38,7 @@ class JarvisAgent(
             var repeat = 0
             var lastLine = ""
 
-            loop@ for (step in 1..maxSteps) {
+            loop@ for (step in 1..maxSteps.coerceIn(1, 20)) {
                 if (cancelled) { result = "रोक दिया"; break@loop }
                 val svc = JarvisService.i
                 if (svc == null) { result = "Accessibility सेवा चालू नहीं है"; break@loop }
@@ -71,7 +75,32 @@ class JarvisAgent(
                 lastLine = line
                 if (repeat >= 2) { result = "एक ही काम बार-बार हो रहा है, रोक दिया"; break@loop }
 
-                val ok = try { act(svc, snap, cmd, arg) } catch (e: Exception) { false }
+                // Re-read the UI after the model response. Never act on a stale node index.
+                val fresh = svc.snapshot()
+                if (fresh == null || fresh.pkg != snap.pkg) {
+                    history.add("screen changed while planning; refreshed before action")
+                    Thread.sleep(400)
+                    continue@loop
+                }
+                val targetIndex = when (cmd) {
+                    "click", "enter" -> arg.trim().toIntOrNull()
+                    "type" -> arg.substringBefore("|").trim().toIntOrNull()
+                    else -> null
+                }
+                if (targetIndex != null) {
+                    val before = snap.nodes.getOrNull(targetIndex)
+                    val now = fresh.nodes.getOrNull(targetIndex)
+                    val beforeLabel = (before?.text ?: before?.contentDescription ?: "").toString().trim()
+                    val nowLabel = (now?.text ?: now?.contentDescription ?: "").toString().trim()
+                    if (beforeLabel.isNotEmpty() && beforeLabel != nowLabel) {
+                        history.add("target changed; refused stale action and refreshed")
+                        Thread.sleep(400)
+                        continue@loop
+                    }
+                }
+                blockedReason = ""
+                val ok = try { act(svc, fresh, cmd, arg) } catch (e: Exception) { false }
+                if (blockedReason.isNotBlank()) { result = blockedReason; break@loop }
                 history.add(line + " -> " + if (ok) "ok" else "FAILED")
                 Thread.sleep(1000)
             }
@@ -98,11 +127,23 @@ class JarvisAgent(
 
     private fun act(svc: JarvisService, snap: JarvisService.Snap, cmd: String, arg: String): Boolean =
         when (cmd) {
-            "click" -> nodeAt(snap, arg)?.let { svc.clickNode(it) } ?: false
+            "click" -> {
+                val node = nodeAt(snap, arg) ?: return false
+                val label = (node.text ?: node.contentDescription ?: "").toString()
+                if (sensitiveAction.containsMatchIn(label)) {
+                    blockedReason = "सुरक्षा के लिए भुगतान, खरीद या खाता हटाने वाला बटन दबाने से पहले रोक दिया। यह अंतिम कदम आप खुद जाँचकर करें।"
+                    false
+                } else svc.clickNode(node)
+            }
             "type" -> {
                 val i = arg.substringBefore('|').trim()
                 val t = arg.substringAfter('|', "")
-                nodeAt(snap, i)?.let { svc.setNodeText(it, t) } ?: false
+                val node = nodeAt(snap, i) ?: return false
+                val label = (node.text ?: node.contentDescription ?: "").toString()
+                if (sensitiveField.containsMatchIn(label) || sensitiveField.containsMatchIn(t)) {
+                    blockedReason = "सुरक्षा के लिए password, OTP, PIN या card details भरने से रोक दिया।"
+                    false
+                } else svc.setNodeText(node, t)
             }
             "scroll" -> nodeAt(snap, arg)?.let { svc.scrollNode(it) } ?: svc.scroll()
             "swipe" -> svc.swipe(arg)
