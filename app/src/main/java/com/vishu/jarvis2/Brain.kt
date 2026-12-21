@@ -63,6 +63,15 @@ object Brain {
     fun arr(n: String): JSONArray = try { JSONArray(p().getString(n, "[]")) } catch (e: Exception) { JSONArray() }
     fun mem(): String { val m = arr("mem"); return (0 until m.length()).joinToString("; ") { m.getString(it) } }
 
+    // Start a clean conversation without deleting the automatically saved Activity log.
+    fun resetConversation() {
+        hist.clear()
+        lastU = ""
+        lastA = ""
+        pending = ""
+        busy = false
+    }
+
     fun routines(): JSONArray {
         if (!p().contains("routines")) saveRoutines(JSONArray().put(JSONObject().put("name", "good morning").put("steps", "time; date; battery")))
         return arr("routines")
