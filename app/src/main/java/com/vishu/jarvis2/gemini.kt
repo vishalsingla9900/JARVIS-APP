@@ -59,11 +59,21 @@ object Llm {
         k.startsWith("sk-") -> "openai"; else -> ""
     }
     /** Provider-specific key vault. The old single active key remains a fallback for upgrades. */
-    fun savedKey(id: String): String = Brain.p().getString("key_${id.lowercase()}", "") ?: ""
+    fun savedKey(id: String): String {
+        val prefs = Brain.p()
+        val name = "key_${id.lowercase()}"
+        val stored = prefs.getString(name, "") ?: ""
+        if (stored.isBlank()) return ""
+        val clear = ApiKeyVault.reveal(stored)
+        if (!stored.startsWith("enc:v1:")) prefs.edit().putString(name, ApiKeyVault.protect(clear)).apply()
+        return clear
+    }
 
     fun load(): Cfg {
         val p = Brain.p()
-        val legacyKey = p.getString("key", "") ?: ""
+        val legacyStored = p.getString("key", "") ?: ""
+        val legacyKey = ApiKeyVault.reveal(legacyStored)
+        if (legacyStored.isNotBlank() && !legacyStored.startsWith("enc:v1:")) p.edit().putString("key", ApiKeyVault.protect(legacyKey)).apply()
         val id = (p.getString("prov", "") ?: "").ifEmpty { guess(legacyKey).ifEmpty { "gemini" } }
         val pr = byId(id)
         val k = savedKey(pr.id).ifBlank { legacyKey }
@@ -79,14 +89,14 @@ object Llm {
         val edit = target.edit()
         for ((current, old) in mappings) {
             val value = legacy.getString("key_$old", "") ?: ""
-            if (value.isNotBlank() && !target.contains("key_$current")) edit.putString("key_$current", value)
+            if (value.isNotBlank() && !target.contains("key_$current")) edit.putString("key_$current", ApiKeyVault.protect(ApiKeyVault.reveal(value)))
         }
         val activeOld = legacy.getString("provider", "") ?: ""
         val active = when (activeOld) { "claude" -> "anthropic"; "gemini" -> "gemini"; "openai" -> "openai"; else -> "" }
         val activeKey = if (activeOld.isNotBlank()) legacy.getString("key_$activeOld", "") ?: "" else ""
         if (target.getString("key", "").isNullOrBlank() && active.isNotBlank() && activeKey.isNotBlank()) {
             val provider = byId(active)
-            edit.putString("key", activeKey)
+            edit.putString("key", ApiKeyVault.protect(ApiKeyVault.reveal(activeKey)))
                 .putString("prov", active)
                 .putString("model", legacy.getString("model", "")?.takeIf { it.isNotBlank() } ?: provider.model)
                 .putString("base", provider.base)
@@ -99,7 +109,10 @@ object Llm {
         val android = SttPlan("android", null, "", "")
         if (!Brain.flag("smooth", true) || Brain.flag("wake", false)) return android
         val p = Brain.p(); val c = load()
-        val pref = p.getString("sttprov", "auto") ?: "auto"; val sk = (p.getString("sttkey", "") ?: "").trim()
+        val pref = p.getString("sttprov", "auto") ?: "auto"
+        val storedSttKey = p.getString("sttkey", "") ?: ""
+        val sk = ApiKeyVault.reveal(storedSttKey).trim()
+        if (storedSttKey.isNotBlank() && !storedSttKey.startsWith("enc:v1:")) p.edit().putString("sttkey", ApiKeyVault.protect(sk)).apply()
         val g = byId("gemini")
         fun gem(key: String) = if (c.prov.kind == "gemini" && key == c.key && !Brain.flag("wake", false)) SttPlan("chat", c.prov, key, c.base) else SttPlan("gemini-tx", g, key, g.base)
         fun wh(id: String, key: String) = SttPlan("whisper", byId(id), key, if (c.prov.id == id) c.base else byId(id).base)
@@ -153,14 +166,29 @@ You may get SCREEN text of the current app; use it to answer questions about the
     }
 
     private fun post(url: String, headers: Map<String, String>, body: String): String {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15000; c.readTimeout = 60000
+        val endpoint = URL(url)
+        require(endpoint.protocol.equals("https", true)) { "Blocked insecure HTTP request. Use an HTTPS API endpoint." }
+        require(endpoint.userInfo == null) { "Credentials are not allowed inside API URLs." }
+        val c = endpoint.openConnection() as HttpURLConnection
+        c.instanceFollowRedirects = false
+        c.useCaches = false
+        c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 12000; c.readTimeout = 45000
         c.setRequestProperty("Content-Type", "application/json")
         for ((k, v) in headers) c.setRequestProperty(k, v)
         c.outputStream.use { it.write(body.toByteArray()) }
         val ok = c.responseCode in 200..299
-        val txt = (if (ok) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
-        if (!ok) throw HttpErr(c.responseCode, errMsg(txt, c.responseCode))
+        val txt = (if (ok) c.inputStream else c.errorStream)?.bufferedReader()?.use { reader ->
+            val out = StringBuilder()
+            val buffer = CharArray(4096)
+            while (out.length < 1_000_000) {
+                val count = reader.read(buffer, 0, minOf(buffer.size, 1_000_000 - out.length))
+                if (count < 0) break
+                out.append(buffer, 0, count)
+            }
+            out.toString()
+        } ?: ""
+        if (c.responseCode in 300..399) throw HttpErr(c.responseCode, "API redirect blocked for security.")
+        if (!ok) throw HttpErr(c.responseCode, errMsg(txt.take(1200), c.responseCode))
         return txt
     }
     private fun errMsg(txt: String, code: Int): String = try { JSONObject(txt).getJSONObject("error").getString("message") }
@@ -271,12 +299,17 @@ You may get SCREEN text of the current app; use it to answer questions about the
         var last: Exception? = null
         for (attempt in 0 until 3) {
             try {
-                val u = URL(base.trimEnd('/') + "/audio/transcriptions").openConnection() as HttpURLConnection
-                u.requestMethod = "POST"; u.doOutput = true; u.connectTimeout = 15000; u.readTimeout = 60000
+                val endpoint = URL(base.trimEnd('/') + "/audio/transcriptions")
+                require(endpoint.protocol.equals("https", true)) { "Blocked insecure HTTP speech endpoint." }
+                require(endpoint.userInfo == null) { "Credentials are not allowed inside API URLs." }
+                val u = endpoint.openConnection() as HttpURLConnection
+                u.instanceFollowRedirects = false
+                u.useCaches = false
+                u.requestMethod = "POST"; u.doOutput = true; u.connectTimeout = 12000; u.readTimeout = 45000
                 u.setRequestProperty("Authorization", "Bearer " + key.trim()); u.setRequestProperty("Content-Type", "multipart/form-data; boundary=$b")
                 u.outputStream.use { it.write(out.toByteArray()) }
                 val ok = u.responseCode in 200..299
-                val txt = (if (ok) u.inputStream else u.errorStream)?.bufferedReader()?.readText() ?: ""
+                val txt = (if (ok) u.inputStream else u.errorStream)?.bufferedReader()?.use { it.readText().take(1_000_000) } ?: ""
                 if (!ok) throw HttpErr(u.responseCode, errMsg(txt, u.responseCode))
                 return JSONObject(txt).optString("text", "")
             } catch (e: HttpErr) { last = e; if (e.code in listOf(429, 500, 502, 503, 504)) Thread.sleep(1200L * (attempt + 1)) else throw e }
