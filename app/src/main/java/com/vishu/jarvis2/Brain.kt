@@ -58,7 +58,13 @@ object Brain {
     }
 
     fun p() = app.getSharedPreferences("j", 0)
-    fun key() = p().getString("key", "") ?: ""
+    fun key(): String {
+        val prefs = p()
+        val stored = prefs.getString("key", "") ?: ""
+        val clear = ApiKeyVault.reveal(stored)
+        if (stored.isNotBlank() && !stored.startsWith("enc:v1:")) prefs.edit().putString("key", ApiKeyVault.protect(clear)).apply()
+        return clear
+    }
     fun flag(n: String, d: Boolean) = p().getBoolean(n, d)
     fun arr(n: String): JSONArray = try { JSONArray(p().getString(n, "[]")) } catch (e: Exception) { JSONArray() }
     fun mem(): String { val m = arr("mem"); return (0 until m.length()).joinToString("; ") { m.getString(it) } }
