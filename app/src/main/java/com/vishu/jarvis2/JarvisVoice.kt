@@ -43,6 +43,7 @@ object JarvisVoice {
     @Volatile var shortReplies = true
     @Volatile var idleSleepMin = 0           // 0 = never go to sleep by itself
     @Volatile var preferOfflineRecognition = true // use on-device speech recognition when Android provides it
+    @Volatile var mediaPlaybackGuard = true // pause command recognition while media audio is playing
 
     // ---- state
     @Volatile var awake = false
@@ -77,6 +78,7 @@ object JarvisVoice {
         shortReplies = p.getBoolean("short", true)
         idleSleepMin = p.getInt("idle", 0)
         preferOfflineRecognition = p.getBoolean("offline_recognition", true)
+        mediaPlaybackGuard = p.getBoolean("media_guard", true)
     }
 
     fun save(ctx: Context) {
@@ -86,13 +88,14 @@ object JarvisVoice {
             .putString("wake", wakeWord).putBoolean("beep", beepMute).putBoolean("barge", bargeIn)
             .putString("rlang", recogLang).putBoolean("short", shortReplies).putInt("idle", idleSleepMin)
             .putBoolean("offline_recognition", preferOfflineRecognition)
+            .putBoolean("media_guard", mediaPlaybackGuard)
             .apply()
     }
 
     fun reset(ctx: Context) {
         rate = 1.0f; pitch = 1.0f; volume = 1.0f; langMode = "auto"; voiceIndex = 0
         replyOn = true; wakeWord = "jarvis"; beepMute = true; bargeIn = false
-        recogLang = "hi-IN"; shortReplies = true; idleSleepMin = 0; preferOfflineRecognition = true
+        recogLang = "hi-IN"; shortReplies = true; idleSleepMin = 0; preferOfflineRecognition = true; mediaPlaybackGuard = true
         save(ctx)
     }
 
@@ -567,6 +570,10 @@ object JarvisListener {
                 loop(400)
                 return@postDelayed
             }
+            if (JarvisVoice.mediaPlaybackGuard && !JarvisVoice.speaking && app?.let { MediaPlaybackGuard.isActive(it) } == true) {
+                loop(800)
+                return@postDelayed
+            }
             if (rec == null) create()
             try {
                 val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -633,6 +640,10 @@ object JarvisListener {
         override fun onResults(results: Bundle?) {
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
             if (!text.isNullOrBlank()) {
+                if (JarvisVoice.mediaPlaybackGuard && app?.let { MediaPlaybackGuard.isActive(it) } == true) {
+                    loop(800)
+                    return
+                }
                 val heard = PhoneCommands.norm(text)
                 val spoken = PhoneCommands.norm(JarvisVoice.last)
                 val likelyOwnTts = JarvisVoice.speaking && spoken.isNotBlank() &&
