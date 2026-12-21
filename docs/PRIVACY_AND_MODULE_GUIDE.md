@@ -80,3 +80,12 @@ For the most private operation, disable screen-text sharing and memory, use an o
 - CI compilation does not prove microphone routing, TTS separation, offline recognition, screen automation or privacy behaviour on every Android device. Those require physical-device tests.
 - No dedicated NPU/AI-chipset model has been bundled. The app currently uses configured cloud LLM providers or the Android speech-recognition service; hardware-accelerated local LLM inference is a separate future module.
 - The two assistant profiles share the same configured LLM provider and API key. Independent provider credentials per profile are not implemented in this update.
+
+
+## 9. Platform references
+
+- Android SpeechRecognizer API: https://developer.android.com/reference/android/speech/SpeechRecognizer
+- Android Keystore system: https://developer.android.com/privacy-and-security/keystore
+- Android Network Security Configuration: https://developer.android.com/privacy-and-security/security-config
+
+The Android API reference marks the dedicated on-device recognizer APIs as available from API level 31. Android Keystore keeps key material non-exportable where supported by the device. Network Security Configuration provides the platform-level cleartext-traffic opt-out used by this app.
