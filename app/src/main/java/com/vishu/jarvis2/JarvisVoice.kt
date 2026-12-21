@@ -220,7 +220,9 @@ object JarvisVoice {
     fun nextVoice(ctx: Context, step: Int): String {
         val n = voiceCount()
         if (n <= 1) return "इस भाषा की कोई दूसरी आवाज़ नहीं मिली। फोन की सेटिंग में Text-to-speech से और आवाज़ें डाउनलोड कर सकते हो"
-        voiceIndex += step
+        val vs = voicesFor(tts ?: return "आवाज़ का इंजन अभी तैयार नहीं है", currentLocale(last.ifBlank { "नमस्ते" }))
+        voiceIndex = Math.floorMod(voiceIndex + step, n)
+        vs.getOrNull(voiceIndex)?.let { AssistantProfiles.setVoice(ctx, AssistantProfiles.activeId(ctx), it.name) }
         save(ctx)
         return "आवाज़ बदल दी, ये आवाज़ नंबर ${Math.floorMod(voiceIndex, n) + 1} है"
     }
@@ -236,10 +238,12 @@ object JarvisVoice {
         }
         if (idx >= 0) {
             voiceIndex = idx
+            AssistantProfiles.setVoice(ctx, AssistantProfiles.activeId(ctx), vs[idx].name)
             save(ctx)
             return "ठीक है, ये रही नई आवाज़"
         }
-        voiceIndex += 1
+        voiceIndex = Math.floorMod(voiceIndex + 1, vs.size)
+        AssistantProfiles.setVoice(ctx, AssistantProfiles.activeId(ctx), vs[voiceIndex].name)
         save(ctx)
         return "फोन का इंजन आवाज़ का लिंग नहीं बताता, इसलिए अगली आवाज़ लगा दी है। पसंद न आए तो 'आवाज़ बदलो' बोलो"
     }
