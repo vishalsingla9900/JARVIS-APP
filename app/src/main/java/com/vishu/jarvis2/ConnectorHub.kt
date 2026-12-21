@@ -24,7 +24,7 @@ object ConnectorHub {
         Connector("anthropic", "Anthropic Claude", "Claude AI models", "AI", "anthropic", "https://console.anthropic.com/settings/keys"),
         Connector("openrouter", "OpenRouter", "Multiple AI models through one API", "AI", "openrouter", "https://openrouter.ai/keys"),
 
-        Connector("github", "GitHub", "Repositories, commits, issues and code", "Development", setupUrl = "https://github.com/settings/developers"),
+        Connector("github", "GitHub", "Repositories, issues and code", "Development", setupUrl = "https://github.com/settings/personal-access-tokens"),
         Connector("replit", "Replit", "Development workspaces and deployments", "Development", setupUrl = "https://replit.com/account"),
         Connector("vercel", "Vercel", "Deployments and hosting", "Development", setupUrl = "https://vercel.com/account/tokens"),
         Connector("cloudflare", "Cloudflare", "Workers, APIs and cloud services", "Development", setupUrl = "https://dash.cloudflare.com/profile/api-tokens"),
@@ -86,14 +86,37 @@ object ConnectorHub {
         return true
     }
 
-    fun isConnected(context: Context, connector: Connector): Boolean =
-        if (connector.id in listOf("gmail", "drive", "calendar")) GoogleOAuth.connectedEmail(context).isNotBlank()
-        else connector.providerId.isNotBlank() && isAiConnected(context, connector.providerId)
+    fun saveGitHubToken(context: Context, token: String): Boolean {
+        val value = token.trim()
+        if (value.isBlank()) return false
+        return try {
+            context.applicationContext.getSharedPreferences("j", Context.MODE_PRIVATE)
+                .edit().putString("github_pat_enc", ApiKeyVault.protect(value)).apply()
+            true
+        } catch (_: Exception) { false }
+    }
+
+    fun githubToken(context: Context): String = try {
+        ApiKeyVault.reveal(context.applicationContext.getSharedPreferences("j", Context.MODE_PRIVATE)
+            .getString("github_pat_enc", "").orEmpty())
+    } catch (_: Exception) { "" }
+
+    fun disconnectGitHub(context: Context) {
+        context.applicationContext.getSharedPreferences("j", Context.MODE_PRIVATE).edit().remove("github_pat_enc").apply()
+    }
+
+    fun isConnected(context: Context, connector: Connector): Boolean = when {
+        connector.id in listOf("gmail", "drive", "calendar") -> GoogleOAuth.connectedEmail(context).isNotBlank()
+        connector.id == "github" -> githubToken(context).isNotBlank()
+        connector.providerId.isNotBlank() -> isAiConnected(context, connector.providerId)
+        else -> false
+    }
 
     fun status(context: Context, connector: Connector): String = when {
         connector.id in listOf("gmail", "drive", "calendar") && isConnected(context, connector) ->
             "Connected · ${GoogleOAuth.connectedEmail(context)}"
         connector.id in listOf("gmail", "drive", "calendar") -> "Not connected · Google account needed"
+        connector.id == "github" && isConnected(context, connector) -> "Connected · GitHub token saved"
         isConnected(context, connector) -> "Connected · AI provider ready"
         connector.providerId.isNotBlank() -> "Not connected · API key needed"
         else -> "Setup required · OAuth/API adapter pending"
