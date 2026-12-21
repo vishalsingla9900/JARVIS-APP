@@ -261,7 +261,7 @@ object Jarvis {
         }
         val prompt = JarvisMemory.promptContext(ctx) + "\nUser: " + text
         val assistantId = AssistantProfiles.activeId(ctx)
-        val system = AssistantProfiles.roleHint(assistantId) + "\n" + JarvisPersona.system(ctx)
+        val system = AssistantProfiles.roleHint(assistantId) + "\n" + JarvisPersona.system(ctx, assistantId)
         val r = AiRouter.raw(ctx, prompt, system)
         JarvisMemory.addTurn(ctx, text, r)
         return r
