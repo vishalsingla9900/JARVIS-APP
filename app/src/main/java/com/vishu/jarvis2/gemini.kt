@@ -150,7 +150,8 @@ You may get SCREEN text of the current app; use it to answer questions about the
             "\nThe user has allowed auto-send: when asked to send a message or place a call, do it right away with the action, without asking for confirmation. Still ask before payments or deleting things."
         else "\nBefore sending a message, calling, paying or deleting, ask the user to confirm first and act only after they say yes."
         val extra = try { Brain.p().getString("remote_prompt", "") ?: "" } catch (e: Exception) { "" }
-        return BASE + persona + policy + (if (known.isBlank()) "" else "\nKnown about the user: $known") + (if (extra.isBlank()) "" else "\n" + extra)
+        val profileHint = AssistantProfiles.roleHint(AssistantProfiles.activeId(Brain.app))
+        return BASE + persona + policy + "\n" + profileHint + (if (known.isBlank()) "" else "\n" + known) + (if (extra.isBlank()) "" else "\n" + extra)
     }
 
     private fun turns(hist: List<Pair<String, String>>, screen: String?, ai: String): List<Pair<String, String>> {
