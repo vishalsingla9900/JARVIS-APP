@@ -8,7 +8,7 @@ object Agent {
 
     private const val SYS = """You control an Android phone for the user, one step at a time. You get a GOAL, your PREVIOUS steps and the current SCREEN as lines "id|kind|label".
 Reply ONLY with JSON: {"say":"one short sentence","done":false,"action":{"type":"click","id":0,"text":""}}
-action.type is one of: click (needs id), tap_xy (needs x and y from 0 to 1000 plus text describing the visible target), type (needs id of an input and text), enter (needs id of the input: presses the keyboard send/enter key), scroll, back, home, open_app (text = app name), wait. Use tap_xy only when the screenshot is available and the target has no usable accessibility node.
+action.type is one of: click (needs id), tap_xy (needs x and y from 0 to 1000 plus text describing the visible target), type (needs id of an input and text), enter (needs id of the input), scroll, swipe (text = up/down/left/right), long_press (text = visible label), back, home, open_app (text = app name), wait. Use tap_xy only when the screenshot is available and the target has no usable accessibility node.
 Pick exactly one action per turn. When the goal is finished set done=true and say the result in a short sentence. If you cannot continue, set done=true and say why.
 To send a message: open the app, open the right chat, type the text in the input, then click the send button (or use enter if there is no visible send button). After sending, check the screen shows your message before setting done=true. If a contact is not found, search for the name in the app's search box.
 Never press buttons that pay, buy, transfer money, place an order or delete an account: set done=true and tell the user to do that step. Never type passwords or one-time codes."""
@@ -22,7 +22,7 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
         var result = "I stopped after a few steps. Please check the screen."
         try {
             val cfg = Llm.load(); val log = ArrayList<String>()
-            for (step in 0 until 14) {
+            for (step in 0 until 24) {
                 if (cancelled) { result = "Okay, stopped."; break }
                 val s = JarvisService.i ?: break
                 val snap = s.snapshot()
@@ -31,11 +31,30 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                 val frame = if (ScreenShareService.active && !s.isPrivateScreen()) ScreenShareService.latestJpeg?.copyOf() else null
                 val response = if (frame != null) Llm.askWithImage(cfg, SYS, prompt + "\nA live screenshot is attached. Use both the accessibility labels and the image to understand the current display.", frame)
                     else Llm.askWith(cfg, SYS, prompt)
-                val j = Llm.parse(response) ?: break
+                var j = Llm.parse(response)
+                if (j == null) {
+                    log.add("AI response was not valid JSON; requesting a structured retry")
+                    val repaired = Llm.askWith(cfg, SYS, "Return one valid JSON object only. No markdown or extra text. Required shape: {\"say\":\"\",\"done\":false,\"action\":{\"type\":\"wait\",\"text\":\"\"}}. Goal: $goal. Previous response: " + response.take(1200))
+                    j = Llm.parse(repaired)
+                }
+                if (j == null) { result = "The AI returned an unreadable action plan. Try another model or repeat the command."; break }
                 val act = j.optJSONObject("action")
                 if (j.optBoolean("done", false) || act == null) { result = j.optString("say", "Done."); break }
                 val type = act.optString("type"); val id = act.optInt("id", -1); val text = act.optString("text")
-                val node = if (id >= 0 && snap != null && id < snap.nodes.size) snap.nodes[id] else null
+                // Nodes from the pre-network snapshot can be stale. Re-read and validate before acting.
+                val fresh = s.snapshot()
+                if (fresh == null || fresh.pkg != snap?.pkg) {
+                    log.add("screen changed while planning; refreshing")
+                    Thread.sleep(500)
+                    continue
+                }
+                val oldLabel = if (id >= 0 && snap != null && id < snap.nodes.size) (snap.nodes[id].text ?: snap.nodes[id].contentDescription ?: "").toString().trim() else ""
+                val node = if (id >= 0 && id < fresh.nodes.size) fresh.nodes[id] else null
+                val freshLabel = (node?.text ?: node?.contentDescription ?: "").toString().trim()
+                if (id >= 0 && oldLabel.isNotEmpty() && freshLabel != oldLabel) {
+                    log.add("target changed while planning; refreshing instead of tapping a different control")
+                    continue
+                }
                 when (type) {
                     "click" -> {
                         val label = (node?.text ?: node?.contentDescription ?: "").toString()
@@ -51,7 +70,9 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                     }
                     "type" -> { if (node != null && s.setNodeText(node, text)) log.add("typed into $id") else log.add("type $id failed") }
                     "enter" -> { if (node != null && s.pressEnter(node)) log.add("pressed enter") else log.add("enter failed") }
-                    "scroll" -> { val sc = snap?.nodes?.firstOrNull { it.isScrollable }; if (sc != null) s.scrollNode(sc); log.add("scrolled") }
+                    "scroll" -> { val sc = fresh.nodes.firstOrNull { it.isScrollable }; if (sc != null && s.scrollNode(sc)) log.add("scrolled") else log.add("scroll failed") }
+                    "swipe" -> { if (s.swipe(text)) log.add("swiped $text") else log.add("swipe failed") }
+                    "long_press" -> { if (text.isNotBlank() && s.longPress(listOf(text))) log.add("long pressed $text") else log.add("long press failed") }
                     "back", "home" -> { s.global(type); log.add(type) }
                     "open_app" -> { log.add(if (Tools.openApp(text)) "opened $text" else "could not open $text") }
                     else -> log.add("waited")
