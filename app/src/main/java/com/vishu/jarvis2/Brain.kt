@@ -372,7 +372,7 @@ object Brain {
             try {
                 hist.add("user" to prompt)
                 val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
-                val memory = JarvisMemory.promptContext(app, assistantId)
+                val memory = JarvisMemory.promptContext(app, assistantId) + "\n" + connectorPromptContext()
                 val raw = Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
                 val j = Llm.parse(raw)
                 val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
