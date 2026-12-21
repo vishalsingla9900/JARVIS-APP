@@ -705,14 +705,61 @@ class MainActivity : Activity() {
     }
 
     // ---------- SETTINGS ----------
-    // Clean settings landing screen; previous controls are intentionally removed.
     private fun settings(): View {
-        val homeColor = Color.rgb(33, 33, 33) // Matches jarvis_home.html --bg (#212121).
+        val homeColor = Color.rgb(33, 33, 33)
         val c = page().apply {
             setBackgroundColor(homeColor)
             setPadding(dp(24), dp(20), dp(24), dp(24))
         }
-        c.addView(title("Settings", ""))
+        c.addView(title("Settings", "App version, updates and integrations"))
+
+        val updateCard = card()
+        updateCard.addView(tv("APP UPDATE", 12f, CY).apply { letterSpacing = 0.12f })
+        val versionLabel = tv("Installed build: ${Updater.current(this)}", 13f, DIM).apply {
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        updateCard.addView(versionLabel)
+        val updateStatus = tv("Check GitHub for the latest signed JARVIS release.", 13f, Color.LTGRAY).apply {
+            setPadding(0, 0, 0, dp(8))
+        }
+        updateCard.addView(updateStatus)
+        val installButton = pill("Install update", true) { doUpdate() }.apply { visibility = View.GONE }
+        updateCard.addView(pill("Check for updates") {
+            updateStatus.text = "Checking for the latest version…"
+            Thread {
+                try {
+                    val available = Updater.check(this)
+                    runOnUiThread {
+                        if (available) {
+                            updateStatus.text = "New build ${Updater.newVersion} is available."
+                            installButton.visibility = View.VISIBLE
+                        } else {
+                            updateStatus.text = "JARVIS is up to date."
+                            installButton.visibility = View.GONE
+                        }
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        updateStatus.text = "Update check failed: ${e.message ?: "Connection error"}. Try again."
+                        installButton.visibility = View.GONE
+                    }
+                }
+            }.start()
+        })
+        updateCard.addView(installButton)
+        c.addView(updateCard)
+
+        val integrations = card()
+        integrations.addView(tv("CONNECTORS & INTEGRATIONS", 12f, CY).apply { letterSpacing = 0.12f })
+        integrations.addView(tv(
+            "JARVIS uses each person's own account. Friends who install the app must connect their own Google, GitHub and other accounts; your personal logins are never shared with them.",
+            13f, Color.LTGRAY
+        ).apply { setPadding(0, dp(8), 0, dp(8)) })
+        integrations.addView(tv(
+            "Automatic OAuth connections need provider app credentials and a deployed secure backend. These account connections are not active yet, so JARVIS will not show them as connected.",
+            12f, DIM
+        ))
+        c.addView(integrations)
         return scroll(c).apply { setBackgroundColor(homeColor) }
     }
 }
