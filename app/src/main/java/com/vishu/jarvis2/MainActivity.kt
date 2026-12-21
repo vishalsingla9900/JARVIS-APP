@@ -822,7 +822,7 @@ class MainActivity : Activity() {
         k = sec(c, "Privacy & security")
         Brain.p().edit().putBoolean("privacy_memory", JarvisMemory.isEnabled(this, activeAssistant)).apply()
         sw(k, "Independent assistant memory", "Save facts and recent turns separately for JARVIS and NOVA on this device.", "privacy_memory", true) { enabled -> JarvisMemory.setEnabled(this, activeAssistant, enabled) }
-        sw(k, "Share screen text with AI", "When off, screen text is not added to normal AI requests. Phone-control automation still needs its own screen access.", "privacy_screen_context", true)
+        sw(k, "Share screen text with AI", "When off, screen text and screen-based automation are not shared with AI.", "privacy_screen_context", true)
         sw(k, "Save activity history", "When off, new voice/chat requests and replies are not added to the Activity tab.", "privacy_activity_log", true)
         item(k, "Current assistant memory", "${AssistantProfiles.displayName(activeAssistant)} · ${JarvisMemory.factCount(this, activeAssistant)} facts", pill("Clear") {
             AlertDialog.Builder(this).setTitle("Clear " + AssistantProfiles.displayName(activeAssistant) + " memory?")
