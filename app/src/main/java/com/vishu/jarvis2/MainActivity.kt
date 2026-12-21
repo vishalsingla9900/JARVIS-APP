@@ -995,7 +995,8 @@ class MainActivity : Activity() {
             }
             info.addView(tv(item.name, 16f, Color.WHITE))
             info.addView(tv(item.detail, 12f, 0xFFB5B5B5.toInt()).apply { setPadding(0, dp(4), 0, dp(3)) })
-            if (item.freeInfo.isNotBlank()) info.addView(tv(item.freeInfo, 10f, 0xFF69D7A5.toInt()).apply { setPadding(0, dp(1), 0, dp(3)) })
+            val accessInfo = item.freeInfo.ifBlank { "PLAN-BASED · free/paid tiers vary by provider" }
+            info.addView(tv(accessInfo, 10f, if (item.freeInfo.isNotBlank()) 0xFF69D7A5.toInt() else 0xFFFFC46B.toInt()).apply { setPadding(0, dp(1), 0, dp(3)) })
             info.addView(tv(ConnectorHub.status(this@MainActivity, item), 11f, if (connected) 0xFF69D7A5.toInt() else 0xFF8B8B96.toInt()))
             row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(tv(if (connected) "✓" else "+", 27f, if (connected) 0xFF69D7A5.toInt() else 0xFFBDBDBD.toInt()).apply {
@@ -1078,7 +1079,18 @@ class MainActivity : Activity() {
                     typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                     setPadding(dp(2), dp(20), 0, dp(8))
                 })
-                for (item in items) connectorRow(body, item)
+                // Keep Free APIs first; alternate free-tier and plan-based entries below.
+                val orderedItems = if (group == "Free APIs") items else {
+                    val freeTier = items.filter { it.freeInfo.isNotBlank() }.toMutableList()
+                    val planBased = items.filter { it.freeInfo.isBlank() }.toMutableList()
+                    buildList {
+                        while (freeTier.isNotEmpty() || planBased.isNotEmpty()) {
+                            if (freeTier.isNotEmpty()) add(freeTier.removeAt(0))
+                            if (planBased.isNotEmpty()) add(planBased.removeAt(0))
+                        }
+                    }
+                }
+                for (item in orderedItems) connectorRow(body, item)
             }
             if (all.isEmpty()) body.addView(tv("No plugins found.", 14f, DIM).apply { setPadding(dp(4), dp(24), 0, dp(24)) })
         }
