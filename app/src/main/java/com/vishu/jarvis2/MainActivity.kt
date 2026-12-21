@@ -807,20 +807,163 @@ class MainActivity : Activity() {
     }
 
     private fun connectors(): View {
-        val c = page()
-        c.addView(title("Connectors", "Connect your accounts and let JARVIS use them when you ask."))
-        val google = card()
-        google.addView(tv("GOOGLE WORKSPACE", 12f, CY))
-        google.addView(tv("Gmail · Google Drive · Calendar", 17f, Color.WHITE).apply { setPadding(0, dp(8), 0, dp(4)) })
-        google.addView(tv(if (GoogleOAuth.connectedEmail(this).isNotBlank()) "Connected · " + GoogleOAuth.connectedEmail(this) else "Not connected", 12f, DIM))
-        google.addView(pill("Connect Google", true) { try { GoogleOAuth.start(this) } catch (_: Exception) { Tools.toast("Google sign-in नहीं खुला") } })
-        c.addView(google)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+        }
+        val header = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22), dp(14), dp(22), dp(10))
+        }
+        header.addView(tv("‹", 34f, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            setOnClickListener { show(0) }
+        }, LinearLayout.LayoutParams(dp(42), dp(48)))
+        header.addView(tv("Plugins", 20f, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(tv("⌄", 24f, 0xFFBDBDBD.toInt()).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(32), dp(48)))
+        root.addView(header)
 
-        val github = card()
-        github.addView(tv("GITHUB", 12f, CY))
-        github.addView(tv("Repositories · Open issues · Create issues", 16f, Color.WHITE).apply { setPadding(0, dp(8), 0, dp(4)) })
-        github.addView(tv(if (ConnectorHub.githubToken(this).isNotBlank()) "Connected · token stored securely" else "Not connected", 12f, DIM))
-        github.addView(pill(if (ConnectorHub.githubToken(this).isNotBlank()) "Reconnect GitHub" else "Connect GitHub", true) {
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(4), dp(18), dp(12))
+        }
+        val scroller = ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = false
+            addView(body)
+        }
+        root.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        fun icon(name: String): String = when (name.lowercase()) {
+            "google workspace" -> "G"
+            "github" -> "⌘"
+            "openai / chatgpt api" -> "◎"
+            "google gemini" -> "✦"
+            "anthropic claude" -> "✳"
+            "openrouter" -> "◈"
+            "dropbox" -> "◇"
+            "hubspot" -> "☀"
+            "stripe" -> "▰"
+            "canva" -> "C"
+            "gmail" -> "✉"
+            "google drive" -> "△"
+            "google calendar" -> "▦"
+            "microsoft outlook" -> "O"
+            "notion" -> "N"
+            "monday.com" -> "M"
+            "figma" -> "F"
+            "magnific" -> "✧"
+            "runway" -> "R"
+            "higgsfield" -> "H"
+            "heygen" -> "H"
+            "spotify" -> "♫"
+            "suno" -> "♪"
+            "replit" -> "◉"
+            "vercel" -> "▲"
+            "cloudflare" -> "☁"
+            "railway" -> "▰"
+            "supabase" -> "◆"
+            "mongodb atlas" -> "◉"
+            "context7" -> "7"
+            "tinyfish" -> "≈"
+            "firecrawl" -> "⌁"
+            else -> name.take(1).uppercase()
+        }
+
+        fun logo(name: String): TextView = tv(icon(name), 22f, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = GradientDrawable().apply {
+                setColor(when (name.lowercase()) {
+                    "google workspace", "gmail", "google drive", "google calendar" -> 0xFF1A73E8.toInt()
+                    "github" -> 0xFF24292F.toInt()
+                    "openai / chatgpt api" -> 0xFF10A37F.toInt()
+                    "google gemini" -> 0xFF5946D2.toInt()
+                    "anthropic claude" -> 0xFFB87952.toInt()
+                    "openrouter" -> 0xFF34313B.toInt()
+                    "canva" -> 0xFF00A6D6.toInt()
+                    "figma" -> 0xFF8B5CF6.toInt()
+                    "spotify" -> 0xFF1DB954.toInt()
+                    "dropbox" -> 0xFF0866FF.toInt()
+                    "stripe" -> 0xFF635BFF.toInt()
+                    else -> 0xFF263247.toInt()
+                })
+                cornerRadius = dp(13).toFloat()
+            }
+        }
+
+        fun connectorRow(parent: LinearLayout, item: ConnectorHub.Connector) {
+            val connected = ConnectorHub.isConnected(this, item)
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(2), dp(12), dp(2), dp(12))
+                isClickable = true
+                setOnClickListener {
+                    if (item.providerId.isNotBlank()) {
+                        val input = EditText(this@MainActivity).apply {
+                            hint = "Paste " + item.name + " API key"
+                            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                            setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(DIM)
+                        }
+                        AlertDialog.Builder(this@MainActivity).setTitle("Connect " + item.name).setView(input)
+                            .setPositiveButton("Save") { _, _ ->
+                                if (ConnectorHub.saveAiKey(this@MainActivity, item.providerId, input.text.toString())) {
+                                    Tools.toast(item.name + " key saved"); show(5)
+                                } else Tools.toast("Valid API key डालो")
+                            }.setNegativeButton("Cancel", null).show()
+                    } else if (item.setupUrl.isNotBlank()) {
+                        open(Intent(Intent.ACTION_VIEW, Uri.parse(item.setupUrl)))
+                    }
+                }
+            }
+            row.addView(logo(item.name), LinearLayout.LayoutParams(dp(52), dp(52)))
+            val info = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), 0, dp(8), 0)
+            }
+            info.addView(tv(item.name, 16f, Color.WHITE))
+            info.addView(tv(item.detail, 12f, 0xFFB5B5B5.toInt()).apply { setPadding(0, dp(4), 0, dp(3)) })
+            info.addView(tv(ConnectorHub.status(this@MainActivity, item), 11f, if (connected) 0xFF69D7A5.toInt() else 0xFF8B8B96.toInt()))
+            row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(tv(if (connected) "✓" else "+", 27f, if (connected) 0xFF69D7A5.toInt() else 0xFFBDBDBD.toInt()).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(8), 0, dp(2), 0)
+            }, LinearLayout.LayoutParams(dp(36), dp(48)))
+            parent.addView(row)
+        }
+
+        fun featured(name: String, subtitle: String, status: String, connected: Boolean, action: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(14), dp(12), dp(14))
+                background = GradientDrawable().apply {
+                    setColor(0xFF080B13.toInt())
+                    cornerRadius = dp(22).toFloat()
+                    setStroke(dp(1), 0xFF172033.toInt())
+                }
+            }
+            row.addView(logo(name), LinearLayout.LayoutParams(dp(52), dp(52)))
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(6), 0) }
+            info.addView(tv(name, 16f, Color.WHITE))
+            info.addView(tv(subtitle, 12f, 0xFFB5B5B5.toInt()).apply { setPadding(0, dp(4), 0, dp(4)) })
+            info.addView(tv(status, 11f, if (connected) 0xFF69D7A5.toInt() else 0xFF8B8B96.toInt()))
+            row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(tv("›", 28f, CY).apply { gravity = Gravity.CENTER; setPadding(dp(8), 0, dp(4), 0) })
+            row.setOnClickListener { action() }
+            body.addView(row, lp(-1, -2, 0, 8, 0, 8))
+        }
+
+        featured("Google Workspace", "Gmail · Google Drive · Calendar",
+            if (GoogleOAuth.connectedEmail(this).isNotBlank()) "Connected · " + GoogleOAuth.connectedEmail(this) else "Not connected",
+            GoogleOAuth.connectedEmail(this).isNotBlank()) {
+            try { GoogleOAuth.start(this) } catch (_: Exception) { Tools.toast("Google sign-in नहीं खुला") }
+        }
+        featured("GitHub", "Repositories · Open issues · Create issues",
+            if (ConnectorHub.githubToken(this).isNotBlank()) "Connected · token stored securely" else "Not connected",
+            ConnectorHub.githubToken(this).isNotBlank()) {
             val input = EditText(this).apply {
                 hint = "GitHub fine-grained personal access token"
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -841,41 +984,42 @@ class MainActivity : Activity() {
                 }
                 .setNeutralButton("Disconnect") { _, _ -> ConnectorHub.disconnectGitHub(this); show(5) }
                 .setNegativeButton("Cancel", null).show()
-        })
-        c.addView(github)
-
-        val groups = ConnectorHub.connectors.filterNot { it.id in listOf("gmail", "drive", "calendar", "github") }.groupBy { it.category }
-        for ((group, items) in groups) {
-            val section = card()
-            section.addView(tv(group.uppercase(), 12f, CY))
-            for (item in items) {
-                val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
-                val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                info.addView(tv(item.name, 14f, Color.WHITE))
-                info.addView(tv(ConnectorHub.status(this, item), 11f, DIM))
-                row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(pill(if (ConnectorHub.isConnected(this, item)) "Connected" else "Setup") {
-                    if (item.providerId.isNotBlank()) {
-                        val input = EditText(this).apply {
-                            hint = "Paste " + item.name + " API key"
-                            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                        }
-                        AlertDialog.Builder(this).setTitle("Connect " + item.name).setView(input)
-                            .setPositiveButton("Save") { _, _ ->
-                                if (ConnectorHub.saveAiKey(this, item.providerId, input.text.toString())) {
-                                    Tools.toast(item.name + " key saved"); show(5)
-                                } else Tools.toast("Valid API key डालो")
-                            }.setNegativeButton("Cancel", null).show()
-                    } else if (item.setupUrl.isNotBlank()) {
-                        open(Intent(Intent.ACTION_VIEW, Uri.parse(item.setupUrl)))
-                    }
-                })
-                section.addView(row)
-            }
-            c.addView(section)
         }
-        c.addView(tv("Note: GitHub and Google are wired to live APIs. Other services show setup links until their provider-specific OAuth/API adapter is configured.", 12f, DIM).apply { setPadding(0, dp(12), 0, dp(20)) })
-        return scroll(c)
+
+        val search = field("⌕  Search plugins").apply {
+            textSize = 16f
+            background = GradientDrawable().apply {
+                setColor(0xFF242424.toInt())
+                cornerRadius = dp(32).toFloat()
+                setStroke(dp(1), 0xFF383838.toInt())
+            }
+            setPadding(dp(20), dp(13), dp(20), dp(13))
+            layoutParams = lp(-1, -2, 0, 8, 0, 12)
+        }
+
+        fun renderPlugins(query: String) {
+            while (body.childCount > 2) body.removeViewAt(2)
+            val q = query.trim().lowercase()
+            val all = ConnectorHub.connectors.filterNot { it.id in listOf("gmail", "drive", "calendar", "github") }
+                .filter { q.isEmpty() || it.name.lowercase().contains(q) || it.detail.lowercase().contains(q) || it.category.lowercase().contains(q) }
+            val groups = all.groupBy { it.category }
+            for ((group, items) in groups) {
+                body.addView(tv(group, 16f, 0xFFBDBDBD.toInt()).apply {
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setPadding(dp(2), dp(20), 0, dp(8))
+                })
+                for (item in items) connectorRow(body, item)
+            }
+            if (all.isEmpty()) body.addView(tv("No plugins found.", 14f, DIM).apply { setPadding(dp(4), dp(24), 0, dp(24)) })
+        }
+        renderPlugins("")
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { renderPlugins(s?.toString().orEmpty()) }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        root.addView(search, lp(-1, -2, 18, 8, 18, 10))
+        return root
     }
 
     // ---------- SETTINGS ----------
