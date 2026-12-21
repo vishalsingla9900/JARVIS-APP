@@ -441,7 +441,7 @@ class MainActivity : Activity() {
         window.statusBarColor = if (destination == 4) settingsColor else BG
         window.navigationBarColor = if (destination == 4) settingsColor else BG
         content?.removeAllViews()
-        val v = when (destination) { 0 -> home(); 2 -> autos(); 3 -> activityTab(); else -> settings() }
+        val v = when (destination) { 0 -> home(); 2 -> autos(); 3 -> activityTab(); 5 -> connectors(); else -> settings() }
         v.alpha = 0f; content?.addView(v); v.animate().alpha(1f).setDuration(180).start()
         ui(Brain.state)
     }
@@ -462,14 +462,15 @@ class MainActivity : Activity() {
     }
     
     private fun showChatDrawer() {
-        val items = arrayOf("New chat", "Home", "Automations", "Activity", "Settings")
+        val items = arrayOf("New chat", "Home", "Automations", "Activity", "Settings", "Connectors")
         AlertDialog.Builder(this).setTitle("JARVIS").setItems(items) { _, which ->
             when (which) {
                 0 -> startNewChat()
                 1 -> show(0)
                 2 -> show(2)
                 3 -> show(3)
-                else -> show(4)
+                4 -> show(4)
+                else -> show(5)
             }
         }.show()
     }
@@ -614,7 +615,7 @@ class MainActivity : Activity() {
             }
         }
         @JavascriptInterface fun openTab(index: Int) {
-            runOnUiThread { if (index in 0..4) show(index) }
+            runOnUiThread { if (index in 0..5) show(index) }
         }
         @JavascriptInterface fun newChat() {
             runOnUiThread {
@@ -802,6 +803,78 @@ class MainActivity : Activity() {
             k.addView(tv(o.optString("t"), 11f, DIM)); k.addView(tv("You: " + o.optString("u"), 14f, CY).apply { setPadding(0, dp(4), 0, dp(4)) }); k.addView(tv(o.optString("a"), 14f))
             c.addView(k)
         }
+        return scroll(c)
+    }
+
+    private fun connectors(): View {
+        val c = page()
+        c.addView(title("Connectors", "Connect your accounts and let JARVIS use them when you ask."))
+        val google = card()
+        google.addView(tv("GOOGLE WORKSPACE", 12f, CY))
+        google.addView(tv("Gmail · Google Drive · Calendar", 17f, Color.WHITE).apply { setPadding(0, dp(8), 0, dp(4)) })
+        google.addView(tv(if (GoogleOAuth.connectedEmail(this).isNotBlank()) "Connected · " + GoogleOAuth.connectedEmail(this) else "Not connected", 12f, DIM))
+        google.addView(pill("Connect Google", true) { try { GoogleOAuth.start(this) } catch (_: Exception) { Tools.toast("Google sign-in नहीं खुला") } })
+        c.addView(google)
+
+        val github = card()
+        github.addView(tv("GITHUB", 12f, CY))
+        github.addView(tv("Repositories · Open issues · Create issues", 16f, Color.WHITE).apply { setPadding(0, dp(8), 0, dp(4)) })
+        github.addView(tv(if (ConnectorHub.githubToken(this).isNotBlank()) "Connected · token stored securely" else "Not connected", 12f, DIM))
+        github.addView(pill(if (ConnectorHub.githubToken(this).isNotBlank()) "Reconnect GitHub" else "Connect GitHub", true) {
+            val input = EditText(this).apply {
+                hint = "GitHub fine-grained personal access token"
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(DIM)
+            }
+            AlertDialog.Builder(this).setTitle("Connect GitHub")
+                .setMessage("Token permissions: Metadata Read and Issues Read/Write. Select only the repositories JARVIS should access. Token stays encrypted on this phone.")
+                .setView(input)
+                .setPositiveButton("Verify and connect") { _, _ ->
+                    val token = input.text.toString().trim()
+                    if (token.isBlank()) { Tools.toast("GitHub token डालो"); return@setPositiveButton }
+                    GitHubConnectorApi.validate(this, token) { ok, login ->
+                        if (ok && ConnectorHub.saveGitHubToken(this, token)) {
+                            Tools.toast("GitHub connected: @$login")
+                            show(5)
+                        } else Tools.toast("GitHub token verify नहीं हुआ।")
+                    }
+                }
+                .setNeutralButton("Disconnect") { _, _ -> ConnectorHub.disconnectGitHub(this); show(5) }
+                .setNegativeButton("Cancel", null).show()
+        })
+        c.addView(github)
+
+        val groups = ConnectorHub.connectors.filterNot { it.id in listOf("gmail", "drive", "calendar", "github") }.groupBy { it.category }
+        for ((group, items) in groups) {
+            val section = card()
+            section.addView(tv(group.uppercase(), 12f, CY))
+            for (item in items) {
+                val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
+                val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                info.addView(tv(item.name, 14f, Color.WHITE))
+                info.addView(tv(ConnectorHub.status(this, item), 11f, DIM))
+                row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(pill(if (ConnectorHub.isConnected(this, item)) "Connected" else "Setup") {
+                    if (item.providerId.isNotBlank()) {
+                        val input = EditText(this).apply {
+                            hint = "Paste " + item.name + " API key"
+                            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                        }
+                        AlertDialog.Builder(this).setTitle("Connect " + item.name).setView(input)
+                            .setPositiveButton("Save") { _, _ ->
+                                if (ConnectorHub.saveAiKey(this, item.providerId, input.text.toString())) {
+                                    Tools.toast(item.name + " key saved"); show(5)
+                                } else Tools.toast("Valid API key डालो")
+                            }.setNegativeButton("Cancel", null).show()
+                    } else if (item.setupUrl.isNotBlank()) {
+                        open(Intent(Intent.ACTION_VIEW, Uri.parse(item.setupUrl)))
+                    }
+                })
+                section.addView(row)
+            }
+            c.addView(section)
+        }
+        c.addView(tv("Note: GitHub and Google are wired to live APIs. Other services show setup links until their provider-specific OAuth/API adapter is configured.", 12f, DIM).apply { setPadding(0, dp(12), 0, dp(20)) })
         return scroll(c)
     }
 
