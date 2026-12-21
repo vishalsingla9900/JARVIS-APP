@@ -82,11 +82,9 @@ header{height:58px;flex:none;display:flex;align-items:center;justify-content:spa
 <aside class="sidebar" id="sidebar">
  <div class="side-top"><div class="brand"><span class="brand-mark">J</span>JARVIS</div><button class="icon-btn" id="closeSide" aria-label="साइडबार बंद करें"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button></div>
  <button class="nav-item" id="newChat"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>नई चैट</button>
- <button class="nav-item" onclick="openTab(1)"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 01-9 8.5 9 9 0 01-4-.9L3 21l1.9-4.3A8.4 8.4 0 013 11.5 8.5 8.5 0 0112 3a8.5 8.5 0 019 8.5z"/></svg>चैट</button>
  <div class="side-label">WORKSPACE</div>
  <button class="nav-item" onclick="openTab(2)"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="1"/><circle cx="16" cy="12" r="1"/></svg>Automations</button>
  <button class="nav-item" onclick="openTab(3)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Activity & History</button>
- <button class="nav-item" onclick="openTab(4)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1-1.7 2.9-.2-.1a1.7 1.7 0 00-1.8.1 1.7 1.7 0 00-.8 1.5v.2h-3.4v-.2a1.7 1.7 0 00-1.1-1.6 1.7 1.7 0 00-1.8.3l-.1.1-2.9-1.7.1-.2a1.7 1.7 0 00-.1-1.8 1.7 1.7 0 00-1.5-.8h-.2v-3.4h.2a1.7 1.7 0 001.6-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1 1.7-2.9.2.1a1.7 1.7 0 001.8-.1 1.7 1.7 0 00.8-1.5v-.2h3.4v.2a1.7 1.7 0 001.1 1.6 1.7 1.7 0 001.8-.3l.1-.1 2.9 1.7-.1.2a1.7 1.7 0 00.1 1.8 1.7 1.7 0 001.5.8h.2v3.4h-.2a1.7 1.7 0 00-1.6 1.1z"/></svg>Settings</button>
  <div class="side-spacer"></div>
  <div class="wake-card"><div>Wake word<small>Hands-free activation</small></div><button class="wakebtn" id="wakeToggle" onclick="toggleWake()">Wake: OFF</button></div>
  <div class="profile"><div class="avatar">J</div><div>JARVIS Assistant<small>Personal AI</small></div></div>
@@ -110,12 +108,13 @@ function jarvisSetWake(enabled){wakeEnabled=!!enabled;const b=$('wakeToggle');b.
 function toggleWake(){jarvisSetWake(!wakeEnabled);if(window.JarvisNative&&JarvisNative.setWakeEnabled)JarvisNative.setWakeEnabled(wakeEnabled)}
 function toggleListen(){if(!window.JarvisNative||!JarvisNative.toggleLive)return;JarvisNative.toggleLive()}
 function jarvisSetState(s){listening=s==='Listening';$('orb').classList.toggle('listening',listening);$('mic').classList.toggle('on',listening);$('status').textContent=s==='Listening'?'Listening':s==='Speaking'?'Speaking':s==='Thinking'?'Thinking':'Online';$('sub').textContent=s==='Listening'?'मैं सुन रहा हूँ…':s==='Speaking'?'JARVIS जवाब दे रहा है…':s==='Thinking'?'सोच रहा हूँ…':'बात करने के लिए orb दबाएँ या नीचे लिखें'}
+function jarvisSetMessages(raw){let items=[];try{items=JSON.parse(raw)||[]}catch(e){}const box=$('messages');box.innerHTML='';for(const item of items){if(item.u){const u=document.createElement('div');u.className='message user';const b=document.createElement('div');b.className='bubble';b.textContent=item.u;u.appendChild(b);box.appendChild(u)}if(item.a){const a=document.createElement('div');a.className='message';const mark=document.createElement('div');mark.className='bot-mark';mark.textContent='J';const b=document.createElement('div');b.style.flex='1';b.textContent=item.a;a.append(mark,b);box.appendChild(a)}}const has=items.length>0;$('welcome').style.display=has?'none':'block';box.style.display=has?'flex':'none';chat.scrollTop=chat.scrollHeight}
 function resize(){input.style.height='auto';input.style.height=Math.min(input.scrollHeight,170)+'px'}
-function submit(){const t=input.value.trim();if(!t)return;input.value='';resize();send.disabled=true;if(window.JarvisNative&&JarvisNative.sendMessage){closeSide();JarvisNative.sendMessage(t)}}
+function submit(){const t=input.value.trim();if(!t)return;input.value='';resize();send.disabled=true;if(window.JarvisNative&&JarvisNative.sendMessage){JarvisNative.sendMessage(t)}}
 input.addEventListener('input',()=>{resize();send.disabled=!input.value.trim()});
 input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submit()}});
 send.onclick=submit;$('mic').onclick=toggleListen;$('orb').onclick=toggleListen;
-$('newChat').onclick=()=>{closeSide();if(window.JarvisNative&&JarvisNative.newChat)JarvisNative.newChat();else if(window.JarvisNative&&JarvisNative.openTab)JarvisNative.openTab(1)};
+$('newChat').onclick=()=>{closeSide();if(window.JarvisNative&&JarvisNative.newChat)JarvisNative.newChat();jarvisSetMessages('[]')};
 window.addEventListener('load',()=>{if(window.JarvisNative&&JarvisNative.isWakeEnabled)jarvisSetWake(JarvisNative.isWakeEnabled())});
 </script>
 </body>
