@@ -839,7 +839,17 @@ class MainActivity : Activity() {
         })
         item(k, "What is sent to your AI provider", "Your request is sent to the provider selected in AI engine. If enabled, screen text is included. Voice audio may be sent to the selected cloud transcription provider. JARVIS does not claim that cloud requests stay on-device.", null)
         item(k, "Screen images", "Images are shared only when you explicitly start Android screen sharing and run a visual phone-control task.", null)
-        item(k, "Privacy & module guide", "Data handling, assistant separation, command safety and current limitations.", pill("Read") {
+        k.addView(tv("PRIVACY DOCUMENTS", 11f, DIM).apply { setPadding(0, dp(14), 0, dp(5)); typeface = Typeface.DEFAULT_BOLD })
+        item(k, "Privacy Policy", "What JARVIS stores, what may leave the phone, and your privacy controls.", pill("Open") {
+            open(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/vishalsingla9900/JARVIS-APP/blob/main/docs/PRIVACY_POLICY.md")))
+        })
+        item(k, "Security Architecture", "API-key encryption, network protections and automation safety boundaries.", pill("Open") {
+            open(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/vishalsingla9900/JARVIS-APP/blob/main/docs/SECURITY_ARCHITECTURE.md")))
+        })
+        item(k, "AI Data Processing", "How text, voice, assistant memory and screen context are handled.", pill("Open") {
+            open(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/vishalsingla9900/JARVIS-APP/blob/main/docs/AI_DATA_PROCESSING.md")))
+        })
+        item(k, "Privacy & module guide", "Technical modules, assistant separation, command safety and known limitations.", pill("Open") {
             open(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/vishalsingla9900/JARVIS-APP/blob/main/docs/PRIVACY_AND_MODULE_GUIDE.md")))
         })
         return scroll(c)
