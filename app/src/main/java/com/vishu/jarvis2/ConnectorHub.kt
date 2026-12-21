@@ -131,6 +131,7 @@ object ConnectorHub {
         connector.id == "github" && isConnected(context, connector) -> "Connected · GitHub token saved"
         isConnected(context, connector) -> "Connected · AI provider ready"
         connector.providerId.isNotBlank() -> "Not connected · API key needed"
+        connector.category == "Free APIs" -> "Catalogue added · live adapter pending"
         else -> "Setup required · OAuth/API adapter pending"
     }
 }
