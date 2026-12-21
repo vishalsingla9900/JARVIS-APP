@@ -35,6 +35,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -878,44 +879,14 @@ class MainActivity : Activity() {
         }
 
         fun logo(name: String): View {
-            if (name.equals("openai / chatgpt api", ignoreCase = true)) {
-                return object : View(this@MainActivity) {
-                    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = Color.WHITE
-                        style = Paint.Style.STROKE
-                        strokeWidth = dp(2.5f)
-                        strokeCap = Paint.Cap.ROUND
-                    }
-                    init {
-                        background = GradientDrawable().apply {
-                            setColor(0xFF10A37F.toInt())
-                            cornerRadius = dp(13).toFloat()
-                        }
-                        contentDescription = "OpenAI logo"
-                    }
-                    override fun onDraw(canvas: Canvas) {
-                        super.onDraw(canvas)
-                        val cx = width / 2f
-                        val cy = height / 2f
-                        val orbit = dp(5.2f)
-                        val radius = dp(7.1f)
-                        for (i in 0 until 6) {
-                            val a = Math.toRadians((i * 60.0) - 90.0)
-                            val x = cx + kotlin.math.cos(a).toFloat() * orbit
-                            val y = cy + kotlin.math.sin(a).toFloat() * orbit
-                            canvas.drawCircle(x, y, radius, mark)
-                        }
-                        canvas.drawCircle(cx, cy, dp(3.4f), mark)
-                    }
-                }
-            }
-            return tv(icon(name), 22f, Color.WHITE).apply {
+            val fallback = tv(icon(name), 22f, Color.WHITE).apply {
                 gravity = Gravity.CENTER
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                 background = GradientDrawable().apply {
                     setColor(when (name.lowercase()) {
                         "google workspace", "gmail", "google drive", "google calendar" -> 0xFF1A73E8.toInt()
                         "github" -> 0xFF171515.toInt()
+                        "openai / chatgpt api" -> 0xFF10A37F.toInt()
                         "google gemini" -> 0xFF5946D2.toInt()
                         "anthropic claude" -> 0xFFD97757.toInt()
                         "openrouter" -> 0xFF34313B.toInt()
@@ -948,8 +919,51 @@ class MainActivity : Activity() {
                     cornerRadius = dp(13).toFloat()
                 }
             }
+            val domains = mapOf(
+                "google workspace" to "workspace.google.com", "github" to "github.com",
+                "openai / chatgpt api" to "openai.com", "google gemini" to "gemini.google.com",
+                "anthropic claude" to "claude.ai", "openrouter" to "openrouter.ai",
+                "dropbox" to "dropbox.com", "hubspot" to "hubspot.com", "stripe" to "stripe.com",
+                "canva" to "canva.com", "gmail" to "mail.google.com", "google drive" to "drive.google.com",
+                "google calendar" to "calendar.google.com", "microsoft outlook" to "outlook.com",
+                "notion" to "notion.so", "monday.com" to "monday.com", "figma" to "figma.com",
+                "magnific" to "magnific.ai", "runway" to "runwayml.com", "higgsfield" to "higgsfield.ai",
+                "heygen" to "heygen.com", "fal" to "fal.ai", "spotify" to "spotify.com", "suno" to "suno.com",
+                "replit" to "replit.com", "vercel" to "vercel.com", "cloudflare" to "cloudflare.com",
+                "railway" to "railway.app", "supabase" to "supabase.com", "mongodb atlas" to "mongodb.com",
+                "context7" to "context7.com", "tinyfish" to "tinyfish.ai", "firecrawl" to "firecrawl.dev",
+                "wizprompt studio" to "wizprompt.ai"
+            )
+            val domain = domains[name.lowercase()] ?: return fallback
+            val image = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(dp(9), dp(9), dp(9), dp(9))
+                background = GradientDrawable().apply {
+                    setColor(0xFF171B24.toInt())
+                    cornerRadius = dp(13).toFloat()
+                }
+                contentDescription = name + " logo"
+                setImageDrawable(fallback.background)
+            }
+            Thread {
+                try {
+                    val cache = File(File(cacheDir, "plugin_logos").apply { mkdirs() }, domain.replace('.', '_') + ".png")
+                    if (!cache.exists() || cache.length() == 0L) {
+                        val url = URL("https://www.google.com/s2/favicons?domain=" + domain + "&sz=128")
+                        val conn = (url.openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 8000; readTimeout = 8000
+                            setRequestProperty("User-Agent", "JARVIS Android")
+                        }
+                        val bitmap = conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                        conn.disconnect()
+                        if (bitmap != null) cache.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    }
+                    val bitmap = if (cache.exists()) BitmapFactory.decodeFile(cache.path) else null
+                    if (bitmap != null) runOnUiThread { image.setImageBitmap(bitmap) }
+                } catch (_: Exception) { /* Keep the branded fallback when offline. */ }
+            }.start()
+            return image
         }
-
         fun connectorRow(parent: LinearLayout, item: ConnectorHub.Connector) {
             val connected = ConnectorHub.isConnected(this, item)
             val row = LinearLayout(this).apply {
