@@ -878,7 +878,7 @@ class MainActivity : Activity() {
             else -> name.take(1).uppercase()
         }
 
-        fun logo(name: String): View {
+        fun logo(name: String, website: String = ""): View {
             val fallback = tv(icon(name), 22f, Color.WHITE).apply {
                 gravity = Gravity.CENTER
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -934,7 +934,12 @@ class MainActivity : Activity() {
                 "context7" to "context7.com", "tinyfish" to "tinyfish.ai", "firecrawl" to "firecrawl.dev",
                 "wizprompt studio" to "wizprompt.ai"
             )
-            val domain = domains[name.lowercase()] ?: return fallback
+            val domain = domains[name.lowercase()] ?: run {
+                try {
+                    val host = Uri.parse(website).host.orEmpty().lowercase().removePrefix("www.")
+                    host.takeIf { it.contains(".") && !it.contains(" ") }
+                } catch (_: Exception) { null }
+            } ?: return fallback
             val image = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setPadding(dp(9), dp(9), dp(9), dp(9))
@@ -988,7 +993,7 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            row.addView(logo(item.name), LinearLayout.LayoutParams(dp(52), dp(52)))
+            row.addView(logo(item.name, item.setupUrl), LinearLayout.LayoutParams(dp(52), dp(52)))
             val info = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), 0, dp(8), 0)
