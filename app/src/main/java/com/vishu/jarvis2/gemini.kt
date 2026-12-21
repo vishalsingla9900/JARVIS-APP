@@ -150,6 +150,7 @@ Write contact names in Latin letters as saved in a phone (Rahul, Mom). Use actio
 Google connector actions:
 gmail_list (arg=Gmail search query, e.g. in:inbox newer_than:7d); gmail_send (arg=recipient email|subject|body);
 drive_list (arg=Google Drive query, e.g. name contains 'report', or empty for recent files); calendar_list (arg=empty).
+GitHub actions: github_repos (arg=empty), github_issues (arg=owner/repo), github_create_issue (arg=owner/repo|title|description). Only create an issue when explicitly asked; do not claim success until the action returns.
 Use these only for explicit requests involving the user's Gmail, Drive or Calendar. Check Google connector status in the supplied context. If disconnected, explain that the user must connect Google in Settings > Connectors. Never invent connector results. Only use gmail_send when the user explicitly asks to send an email; follow the configured auto-send confirmation policy.
 You may get SCREEN text of the current app; use it to answer questions about the screen."""
 
