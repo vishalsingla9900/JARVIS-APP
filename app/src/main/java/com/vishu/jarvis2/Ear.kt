@@ -64,7 +64,9 @@ object Ear {
                 try { if (NoiseSuppressor.isAvailable()) noiseSuppressor = NoiseSuppressor.create(rec.audioSessionId)?.apply { enabled = true } } catch (_: Exception) {}
                 try { if (AutomaticGainControl.isAvailable()) gainControl = AutomaticGainControl.create(rec.audioSessionId)?.apply { enabled = true } } catch (_: Exception) {}
                 try {
-                    if (source == android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION && AcousticEchoCanceler.isAvailable())
+                    // Echo cancellation is required even when the user has not enabled talk-over.
+                    // This helps reject audio from videos/music playing through the phone speaker.
+                    if (AcousticEchoCanceler.isAvailable())
                         echoCanceler = AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true }
                 } catch (_: Exception) {}
 
