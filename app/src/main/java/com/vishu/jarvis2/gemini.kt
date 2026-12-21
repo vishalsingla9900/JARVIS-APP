@@ -104,15 +104,22 @@ object Llm {
         edit.apply()
     }
 
+    /** Returns the clear voice key to the settings editor while keeping storage encrypted. */
+    fun savedSttKey(): String {
+        val p = Brain.p()
+        val stored = p.getString("sttkey", "") ?: ""
+        val clear = ApiKeyVault.reveal(stored)
+        if (stored.isNotBlank() && !stored.startsWith("enc:v1:")) p.edit().putString("sttkey", ApiKeyVault.protect(clear)).apply()
+        return clear
+    }
+
     /** Decides how the always-on mic turns speech into text. */
     fun sttPlan(): SttPlan {
         val android = SttPlan("android", null, "", "")
         if (!Brain.flag("smooth", true) || Brain.flag("wake", false)) return android
         val p = Brain.p(); val c = load()
         val pref = p.getString("sttprov", "auto") ?: "auto"
-        val storedSttKey = p.getString("sttkey", "") ?: ""
-        val sk = ApiKeyVault.reveal(storedSttKey).trim()
-        if (storedSttKey.isNotBlank() && !storedSttKey.startsWith("enc:v1:")) p.edit().putString("sttkey", ApiKeyVault.protect(sk)).apply()
+        val sk = savedSttKey().trim()
         val g = byId("gemini")
         fun gem(key: String) = if (c.prov.kind == "gemini" && key == c.key && !Brain.flag("wake", false)) SttPlan("chat", c.prov, key, c.base) else SttPlan("gemini-tx", g, key, g.base)
         fun wh(id: String, key: String) = SttPlan("whisper", byId(id), key, if (c.prov.id == id) c.base else byId(id).base)
