@@ -22,7 +22,7 @@ class JarvisAgent(
     fun cancel() { cancelled = true }
 
     private val sensitiveAction = Regex("(?i)(pay|payment|buy|purchase|checkout|place order|transfer|withdraw|delete account|remove account|subscribe|confirm payment|भुगतान|पेमेंट|खरीद|ऑर्डर|ट्रांसफर|पैसे भेज|खाता हटाओ|डिलीट)")
-    private val sensitiveField = Regex("(?i)(password|passcode|otp|one.time|verification code|upi pin|pin|cvv|card number|पासवर्ड|ओटीपी|पिन|सीवीवी)")
+    private val sensitiveField = Regex("(?i)(password|passcode|\\\\botp\\\\b|one.time|verification code|upi pin|\\\\bpin\\\\b|cvv|card number|पासवर्ड|ओटीपी|पिन|सीवीवी)")
 
     private val noGo = listOf(
         "bank", "upi", "paytm", "phonepe", "gpay", "paisa", "wallet", "password", "authenticator"
@@ -54,6 +54,10 @@ class JarvisAgent(
                     continue@loop
                 }
                 emptyCount = 0
+                if (noGo.any { snap.pkg.lowercase().contains(it) }) {
+                    result = "सुरक्षा के लिए बैंकिंग, UPI, wallet या authenticator ऐप में automation रोक दिया।"
+                    break@loop
+                }
 
                 status("स्टेप $step...")
                 val reply = try {
@@ -147,7 +151,13 @@ class JarvisAgent(
             }
             "scroll" -> nodeAt(snap, arg)?.let { svc.scrollNode(it) } ?: svc.scroll()
             "swipe" -> svc.swipe(arg)
-            "enter" -> svc.pressEnter(nodeAt(snap, arg))
+            "enter" -> nodeAt(snap, arg)?.let { node ->
+                val label = (node.text ?: node.contentDescription ?: "").toString()
+                if (sensitiveField.containsMatchIn(label)) {
+                    blockedReason = "सुरक्षा के लिए password, OTP, PIN या card details वाले field को submit करने से रोक दिया।"
+                    false
+                } else svc.pressEnter(node)
+            } ?: false
             "global" -> svc.global(arg.lowercase())
             "open" -> openApp(arg)
             "call" -> callContact(arg)
@@ -202,6 +212,7 @@ class JarvisAgent(
             append("remember key|value | wait | done message\n")
             append("N is the number from the screen list. For done, write the message in the user's language.\n")
             append("Never enter passwords, OTPs, card or banking details, and never make payments. ")
+            append("Only say done after the visible screen confirms the result. Never claim success from an attempted action alone.\n")
             append("If the task is finished or cannot be done, reply: done <short message>.\n")
 
             val mem = JarvisMemory.promptContext(ctx)
