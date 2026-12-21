@@ -820,17 +820,6 @@ class MainActivity : Activity() {
         updateCard.addView(installButton)
         c.addView(updateCard)
 
-        val integrations = card()
-        integrations.addView(tv("CONNECTORS & INTEGRATIONS", 12f, CY).apply { letterSpacing = 0.12f })
-        integrations.addView(tv(
-            "Connect your own Google account securely. JARVIS stores OAuth tokens encrypted in Cloudflare; your Google password is never shared with the app.",
-            13f, Color.LTGRAY
-        ).apply { setPadding(0, dp(8), 0, dp(8)) })
-        val googleStatusLabel = tv("Google connection status has not been checked.", 12f, DIM)
-        integrations.addView(googleStatusLabel)
-        integrations.addView(pill("Connect Google", true) { googleStart() })
-        integrations.addView(pill("Check Google connection") { googleStatus(googleStatusLabel) })
-        c.addView(integrations)
         return scroll(c).apply { setBackgroundColor(homeColor) }
     }
 }
