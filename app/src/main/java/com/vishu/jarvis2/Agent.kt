@@ -26,7 +26,11 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                 if (cancelled) { result = "Okay, stopped."; break }
                 val s = JarvisService.i ?: break
                 val snap = s.snapshot()
-                val screen = if (snap == null) "(screen not available)" else if (snap.text.isEmpty()) "(this app is private and cannot be read)" else snap.text
+                if (snap != null && s.isPrivateScreen()) {
+                    result = "For privacy, I cannot inspect or operate this protected screen. Open a non-sensitive screen and try again."
+                    break
+                }
+                val screen = if (snap == null) "(screen not available)" else snap.text.ifEmpty { "(no readable controls on this screen)" }
                 val prompt = "GOAL: $goal\nPREVIOUS: " + log.takeLast(6).joinToString(" | ") + "\nAPP: " + (snap?.pkg ?: "") + "\nSCREEN:\n" + screen
                 val frame = if (ScreenShareService.active && !s.isPrivateScreen()) ScreenShareService.latestJpeg?.copyOf() else null
                 val response = if (frame != null) Llm.askWithImage(cfg, SYS, prompt + "\nA live screenshot is attached. Use both the accessibility labels and the image to understand the current display.", frame)
