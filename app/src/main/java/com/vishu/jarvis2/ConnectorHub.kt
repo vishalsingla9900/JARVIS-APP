@@ -20,43 +20,6 @@ object ConnectorHub {
     )
 
     val connectors = listOf(
-        Connector("openai", "OpenAI / ChatGPT API", "AI models and tool calling", "AI", "openai", "https://platform.openai.com/api-keys"),
-        Connector("gemini", "Google Gemini", "Gemini AI models", "AI", "gemini", "https://aistudio.google.com/app/apikey", "FREE TIER · usage limits apply"),
-        Connector("anthropic", "Anthropic Claude", "Claude AI models", "AI", "anthropic", "https://console.anthropic.com/settings/keys"),
-        Connector("openrouter", "OpenRouter", "Multiple AI models through one API", "AI", "openrouter", "https://openrouter.ai/keys", "FREE MODELS · 50 requests/day on free plan; paid models cost extra"),
-
-        Connector("github", "GitHub", "Repositories, issues and code", "Development", setupUrl = "https://github.com/settings/personal-access-tokens", freeInfo = "FREE PLAN + API · rate limits apply"),
-        Connector("replit", "Replit", "Development workspaces and deployments", "Development", setupUrl = "https://replit.com/account"),
-        Connector("vercel", "Vercel", "Deployments and hosting", "Development", setupUrl = "https://vercel.com/account/tokens", freeInfo = "FREE HOBBY PLAN · personal/non-commercial use limits"),
-        Connector("cloudflare", "Cloudflare", "Workers, APIs and cloud services", "Development", setupUrl = "https://dash.cloudflare.com/profile/api-tokens", freeInfo = "FREE PLAN · quotas apply"),
-        Connector("railway", "Railway", "Backend projects and deployments", "Development", setupUrl = "https://railway.com/account/tokens"),
-        Connector("supabase", "Supabase", "Database, authentication and storage", "Development", setupUrl = "https://supabase.com/dashboard/account/tokens", freeInfo = "FREE TIER · project limits apply"),
-        Connector("mongodb", "MongoDB Atlas", "Database and data operations", "Development", setupUrl = "https://cloud.mongodb.com/", freeInfo = "FREE FOREVER M0 · 512 MB storage limit"),
-        Connector("context7", "Context7", "Current developer documentation", "Development", setupUrl = "https://context7.com/", freeInfo = "FREE TIER · fair-use limits"),
-
-        Connector("gmail", "Gmail", "Search, draft and send email", "Productivity", setupUrl = "https://console.cloud.google.com/", freeInfo = "FREE STANDARD API TIER · quotas apply"),
-        Connector("drive", "Google Drive", "Find and manage cloud files", "Productivity", setupUrl = "https://console.cloud.google.com/", freeInfo = "FREE STANDARD API TIER · quotas apply"),
-        Connector("calendar", "Google Calendar", "Events and calendar management", "Productivity", setupUrl = "https://console.cloud.google.com/", freeInfo = "FREE STANDARD API TIER · quotas apply"),
-        Connector("outlook", "Microsoft Outlook", "Email and calendar", "Productivity", setupUrl = "https://entra.microsoft.com/"),
-        Connector("dropbox", "Dropbox", "Cloud file management", "Productivity", setupUrl = "https://www.dropbox.com/developers"),
-        Connector("notion", "Notion", "Notes and workspace", "Productivity", setupUrl = "https://www.notion.so/profile/integrations", freeInfo = "FREE API ACCESS · workspace plan limits apply"),
-        Connector("monday", "monday.com", "Tasks and project boards", "Productivity", setupUrl = "https://developer.monday.com/"),
-
-        Connector("canva", "Canva", "Designs and presentations", "Creative", setupUrl = "https://www.canva.com/developers/"),
-        Connector("figma", "Figma", "UI/UX files and prototypes", "Creative", setupUrl = "https://www.figma.com/developers/"),
-        Connector("magnific", "Magnific", "AI image and creative generation", "Creative", setupUrl = "https://magnific.ai/"),
-        Connector("runway", "Runway", "AI video generation", "Creative", setupUrl = "https://runwayml.com/"),
-        Connector("higgsfield", "Higgsfield", "AI video and branded content", "Creative", setupUrl = "https://higgsfield.ai/"),
-        Connector("heygen", "HeyGen", "AI avatar and video", "Creative", setupUrl = "https://www.heygen.com/"),
-        Connector("fal", "fal", "AI image, video and audio generation", "Creative", setupUrl = "https://fal.ai/"),
-
-        Connector("tinyfish", "TinyFish", "Browser automation and website workflows", "Web & Automation", setupUrl = "https://tinyfish.ai/"),
-        Connector("firecrawl", "Firecrawl", "Website search and content extraction", "Web & Automation", setupUrl = "https://www.firecrawl.dev/"),
-
-        Connector("spotify", "Spotify", "Music and playlists", "Music", setupUrl = "https://developer.spotify.com/dashboard"),
-        Connector("suno", "Suno", "AI music generation", "Music", setupUrl = "https://suno.com/"),
-        Connector("wizprompt", "WizPrompt Studio", "Songwriting and music prompts", "Music", setupUrl = "https://wizprompt.studio/"),
-
         // Public APIs with free access and no API key. Usage policies still apply.
         Connector("openmeteo", "Open-Meteo", "Weather forecasts, air quality and historical weather", "Free APIs", setupUrl = "https://open-meteo.com/en/docs", freeInfo = "FREE API · NO KEY · non-commercial limits"),
         Connector("nominatim", "OpenStreetMap Nominatim", "Address search and reverse geocoding", "Free APIs", setupUrl = "https://operations.osmfoundation.org/policies/nominatim/", freeInfo = "FREE API · NO KEY · max 1 request/sec"),
@@ -98,6 +61,45 @@ object ConnectorHub {
         Connector("cdc-data", "CDC Public Data API", "Public health datasets and statistics", "Free APIs", setupUrl = "https://data.cdc.gov/", freeInfo = "FREE API · NO KEY · dataset-specific limits"),
         Connector("picsum", "Lorem Picsum", "Placeholder photos for UI and app previews", "Free APIs", setupUrl = "https://picsum.photos/", freeInfo = "FREE API · NO KEY · image service"),
         Connector("nasa", "NASA APIs", "Astronomy pictures, space data and Earth imagery", "Free APIs", setupUrl = "https://api.nasa.gov/", freeInfo = "FREE API KEY · signup required · rate limits apply")
+
+        Connector("openai", "OpenAI / ChatGPT API", "AI models and tool calling", "AI", "openai", "https://platform.openai.com/api-keys"),
+        Connector("gemini", "Google Gemini", "Gemini AI models", "AI", "gemini", "https://aistudio.google.com/app/apikey", "FREE TIER · usage limits apply"),
+        Connector("anthropic", "Anthropic Claude", "Claude AI models", "AI", "anthropic", "https://console.anthropic.com/settings/keys"),
+        Connector("openrouter", "OpenRouter", "Multiple AI models through one API", "AI", "openrouter", "https://openrouter.ai/keys", "FREE MODELS · 50 requests/day on free plan; paid models cost extra"),
+
+        Connector("github", "GitHub", "Repositories, issues and code", "Development", setupUrl = "https://github.com/settings/personal-access-tokens", freeInfo = "FREE PLAN + API · rate limits apply"),
+        Connector("replit", "Replit", "Development workspaces and deployments", "Development", setupUrl = "https://replit.com/account"),
+        Connector("vercel", "Vercel", "Deployments and hosting", "Development", setupUrl = "https://vercel.com/account/tokens", freeInfo = "FREE HOBBY PLAN · personal/non-commercial use limits"),
+        Connector("cloudflare", "Cloudflare", "Workers, APIs and cloud services", "Development", setupUrl = "https://dash.cloudflare.com/profile/api-tokens", freeInfo = "FREE PLAN · quotas apply"),
+        Connector("railway", "Railway", "Backend projects and deployments", "Development", setupUrl = "https://railway.com/account/tokens"),
+        Connector("supabase", "Supabase", "Database, authentication and storage", "Development", setupUrl = "https://supabase.com/dashboard/account/tokens", freeInfo = "FREE TIER · project limits apply"),
+        Connector("mongodb", "MongoDB Atlas", "Database and data operations", "Development", setupUrl = "https://cloud.mongodb.com/", freeInfo = "FREE FOREVER M0 · 512 MB storage limit"),
+        Connector("context7", "Context7", "Current developer documentation", "Development", setupUrl = "https://context7.com/", freeInfo = "FREE TIER · fair-use limits"),
+
+        Connector("gmail", "Gmail", "Search, draft and send email", "Productivity", setupUrl = "https://console.cloud.google.com/", freeInfo = "FREE STANDARD API TIER · quotas apply"),
+        Connector("drive", "Google Drive", "Find and manage cloud files", "Productivity", setupUrl = "https://console.cloud.google.com/", freeInfo = "FREE STANDARD API TIER · quotas apply"),
+        Connector("calendar", "Google Calendar", "Events and calendar management", "Productivity", setupUrl = "https://console.cloud.google.com/", freeInfo = "FREE STANDARD API TIER · quotas apply"),
+        Connector("outlook", "Microsoft Outlook", "Email and calendar", "Productivity", setupUrl = "https://entra.microsoft.com/"),
+        Connector("dropbox", "Dropbox", "Cloud file management", "Productivity", setupUrl = "https://www.dropbox.com/developers"),
+        Connector("notion", "Notion", "Notes and workspace", "Productivity", setupUrl = "https://www.notion.so/profile/integrations", freeInfo = "FREE API ACCESS · workspace plan limits apply"),
+        Connector("monday", "monday.com", "Tasks and project boards", "Productivity", setupUrl = "https://developer.monday.com/"),
+
+        Connector("canva", "Canva", "Designs and presentations", "Creative", setupUrl = "https://www.canva.com/developers/"),
+        Connector("figma", "Figma", "UI/UX files and prototypes", "Creative", setupUrl = "https://www.figma.com/developers/"),
+        Connector("magnific", "Magnific", "AI image and creative generation", "Creative", setupUrl = "https://magnific.ai/"),
+        Connector("runway", "Runway", "AI video generation", "Creative", setupUrl = "https://runwayml.com/"),
+        Connector("higgsfield", "Higgsfield", "AI video and branded content", "Creative", setupUrl = "https://higgsfield.ai/"),
+        Connector("heygen", "HeyGen", "AI avatar and video", "Creative", setupUrl = "https://www.heygen.com/"),
+        Connector("fal", "fal", "AI image, video and audio generation", "Creative", setupUrl = "https://fal.ai/"),
+
+        Connector("tinyfish", "TinyFish", "Browser automation and website workflows", "Web & Automation", setupUrl = "https://tinyfish.ai/"),
+        Connector("firecrawl", "Firecrawl", "Website search and content extraction", "Web & Automation", setupUrl = "https://www.firecrawl.dev/"),
+
+        Connector("spotify", "Spotify", "Music and playlists", "Music", setupUrl = "https://developer.spotify.com/dashboard"),
+        Connector("suno", "Suno", "AI music generation", "Music", setupUrl = "https://suno.com/"),
+        Connector("wizprompt", "WizPrompt Studio", "Songwriting and music prompts", "Music", setupUrl = "https://wizprompt.studio/"),
+
+
     )
 
     fun autoSelect(context: Context): Boolean =
