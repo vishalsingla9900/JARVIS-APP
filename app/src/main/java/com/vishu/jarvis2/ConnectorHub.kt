@@ -15,23 +15,24 @@ object ConnectorHub {
         val detail: String,
         val category: String,
         val providerId: String = "",
-        val setupUrl: String = ""
+        val setupUrl: String = "",
+        val freeInfo: String = ""
     )
 
     val connectors = listOf(
         Connector("openai", "OpenAI / ChatGPT API", "AI models and tool calling", "AI", "openai", "https://platform.openai.com/api-keys"),
-        Connector("gemini", "Google Gemini", "Gemini AI models", "AI", "gemini", "https://aistudio.google.com/app/apikey"),
+        Connector("gemini", "Google Gemini", "Gemini AI models", "AI", "gemini", "https://aistudio.google.com/app/apikey", "FREE TIER · usage limits apply"),
         Connector("anthropic", "Anthropic Claude", "Claude AI models", "AI", "anthropic", "https://console.anthropic.com/settings/keys"),
         Connector("openrouter", "OpenRouter", "Multiple AI models through one API", "AI", "openrouter", "https://openrouter.ai/keys"),
 
-        Connector("github", "GitHub", "Repositories, issues and code", "Development", setupUrl = "https://github.com/settings/personal-access-tokens"),
+        Connector("github", "GitHub", "Repositories, issues and code", "Development", setupUrl = "https://github.com/settings/personal-access-tokens", freeInfo = "FREE API · rate limits apply"),
         Connector("replit", "Replit", "Development workspaces and deployments", "Development", setupUrl = "https://replit.com/account"),
         Connector("vercel", "Vercel", "Deployments and hosting", "Development", setupUrl = "https://vercel.com/account/tokens"),
-        Connector("cloudflare", "Cloudflare", "Workers, APIs and cloud services", "Development", setupUrl = "https://dash.cloudflare.com/profile/api-tokens"),
+        Connector("cloudflare", "Cloudflare", "Workers, APIs and cloud services", "Development", setupUrl = "https://dash.cloudflare.com/profile/api-tokens", freeInfo = "FREE PLAN · quotas apply"),
         Connector("railway", "Railway", "Backend projects and deployments", "Development", setupUrl = "https://railway.com/account/tokens"),
-        Connector("supabase", "Supabase", "Database, authentication and storage", "Development", setupUrl = "https://supabase.com/dashboard/account/tokens"),
+        Connector("supabase", "Supabase", "Database, authentication and storage", "Development", setupUrl = "https://supabase.com/dashboard/account/tokens", freeInfo = "FREE TIER · project limits apply"),
         Connector("mongodb", "MongoDB Atlas", "Database and data operations", "Development", setupUrl = "https://cloud.mongodb.com/"),
-        Connector("context7", "Context7", "Current developer documentation", "Development", setupUrl = "https://context7.com/"),
+        Connector("context7", "Context7", "Current developer documentation", "Development", setupUrl = "https://context7.com/", freeInfo = "FREE TIER · fair-use limits"),
 
         Connector("gmail", "Gmail", "Search, draft and send email", "Productivity", setupUrl = "https://console.cloud.google.com/"),
         Connector("drive", "Google Drive", "Find and manage cloud files", "Productivity", setupUrl = "https://console.cloud.google.com/"),
@@ -54,7 +55,18 @@ object ConnectorHub {
 
         Connector("spotify", "Spotify", "Music and playlists", "Music", setupUrl = "https://developer.spotify.com/dashboard"),
         Connector("suno", "Suno", "AI music generation", "Music", setupUrl = "https://suno.com/"),
-        Connector("wizprompt", "WizPrompt Studio", "Songwriting and music prompts", "Music", setupUrl = "https://wizprompt.studio/")
+        Connector("wizprompt", "WizPrompt Studio", "Songwriting and music prompts", "Music", setupUrl = "https://wizprompt.studio/"),
+
+        // Public APIs with free access and no API key. Usage policies still apply.
+        Connector("openmeteo", "Open-Meteo", "Weather forecasts, air quality and historical weather", "Free APIs", setupUrl = "https://open-meteo.com/en/docs", freeInfo = "FREE API · NO KEY · non-commercial limits"),
+        Connector("nominatim", "OpenStreetMap Nominatim", "Address search and reverse geocoding", "Free APIs", setupUrl = "https://operations.osmfoundation.org/policies/nominatim/", freeInfo = "FREE API · NO KEY · max 1 request/sec"),
+        Connector("frankfurter", "Frankfurter", "Foreign exchange reference rates", "Free APIs", setupUrl = "https://frankfurter.dev/", freeInfo = "FREE API · NO KEY · public rate data"),
+        Connector("nagerdate", "Nager.Date", "Public holidays by country and year", "Free APIs", setupUrl = "https://date.nager.at/Api", freeInfo = "FREE API · NO KEY"),
+        Connector("zippopotam", "Zippopotam.us", "Postal-code lookup and place details", "Free APIs", setupUrl = "https://api.zippopotam.us/", freeInfo = "FREE API · NO KEY"),
+        Connector("wikipedia", "Wikipedia REST API", "Article summaries and encyclopedia content", "Free APIs", setupUrl = "https://en.wikipedia.org/api/rest_v1/", freeInfo = "FREE API · NO KEY · usage policy applies"),
+        Connector("openlibrary", "Open Library", "Book search, editions and author data", "Free APIs", setupUrl = "https://openlibrary.org/developers/api", freeInfo = "FREE API · NO KEY · fair-use limits"),
+        Connector("jsonplaceholder", "JSONPlaceholder", "Demo REST API for testing and prototypes", "Free APIs", setupUrl = "https://jsonplaceholder.typicode.com/guide/", freeInfo = "FREE API · NO KEY · test data only"),
+        Connector("dummyjson", "DummyJSON", "Mock products, users and test data", "Free APIs", setupUrl = "https://dummyjson.com/docs", freeInfo = "FREE API · NO KEY · mock data only")
     )
 
     fun autoSelect(context: Context): Boolean =
