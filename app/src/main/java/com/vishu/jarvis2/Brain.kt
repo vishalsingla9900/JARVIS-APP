@@ -332,7 +332,7 @@ object Brain {
         l.put(JSONObject().put("t", SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date())).put("u", u).put("a", a))
         val n = JSONArray(); for (i in maxOf(0, l.length() - 50) until l.length()) n.put(l.get(i))
         p().edit().putString("act", n.toString()).apply()
-        speak(a)
+        changeState(if (on) "Listening" else "Standby")
     }
 
     private fun fail(e: Exception, shown: String) {
