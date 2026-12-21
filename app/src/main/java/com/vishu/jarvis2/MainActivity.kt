@@ -841,37 +841,39 @@ class MainActivity : Activity() {
 
         fun icon(name: String): String = when (name.lowercase()) {
             "google workspace" -> "G"
-            "github" -> "⌘"
-            "openai / chatgpt api" -> "◎"
+            "github" -> "●"
+            "openai / chatgpt api" -> ""
             "google gemini" -> "✦"
             "anthropic claude" -> "✳"
             "openrouter" -> "◈"
-            "dropbox" -> "◇"
-            "hubspot" -> "☀"
+            "dropbox" -> "◆"
+            "hubspot" -> "☼"
             "stripe" -> "▰"
             "canva" -> "C"
-            "gmail" -> "✉"
-            "google drive" -> "△"
-            "google calendar" -> "▦"
+            "gmail" -> "M"
+            "google drive" -> "▲"
+            "google calendar" -> "31"
             "microsoft outlook" -> "O"
             "notion" -> "N"
-            "monday.com" -> "M"
+            "monday.com" -> "m"
             "figma" -> "F"
             "magnific" -> "✧"
             "runway" -> "R"
             "higgsfield" -> "H"
             "heygen" -> "H"
-            "spotify" -> "♫"
-            "suno" -> "♪"
+            "fal" -> "fal"
+            "spotify" -> "≋"
+            "suno" -> "S"
             "replit" -> "◉"
             "vercel" -> "▲"
             "cloudflare" -> "☁"
-            "railway" -> "▰"
+            "railway" -> "R"
             "supabase" -> "◆"
-            "mongodb atlas" -> "◉"
+            "mongodb atlas" -> "M"
             "context7" -> "7"
             "tinyfish" -> "≈"
-            "firecrawl" -> "⌁"
+            "firecrawl" -> "F"
+            "wizprompt studio" -> "W"
             else -> name.take(1).uppercase()
         }
 
@@ -913,15 +915,34 @@ class MainActivity : Activity() {
                 background = GradientDrawable().apply {
                     setColor(when (name.lowercase()) {
                         "google workspace", "gmail", "google drive", "google calendar" -> 0xFF1A73E8.toInt()
-                        "github" -> 0xFF24292F.toInt()
+                        "github" -> 0xFF171515.toInt()
                         "google gemini" -> 0xFF5946D2.toInt()
-                        "anthropic claude" -> 0xFFB87952.toInt()
+                        "anthropic claude" -> 0xFFD97757.toInt()
                         "openrouter" -> 0xFF34313B.toInt()
                         "canva" -> 0xFF00A6D6.toInt()
                         "figma" -> 0xFF8B5CF6.toInt()
                         "spotify" -> 0xFF1DB954.toInt()
                         "dropbox" -> 0xFF0866FF.toInt()
                         "stripe" -> 0xFF635BFF.toInt()
+                        "microsoft outlook" -> 0xFF0078D4.toInt()
+                        "notion" -> 0xFF202020.toInt()
+                        "monday.com" -> 0xFFFFCB00.toInt()
+                        "magnific" -> 0xFF6D4AFF.toInt()
+                        "runway" -> 0xFF202020.toInt()
+                        "higgsfield" -> 0xFF151515.toInt()
+                        "heygen" -> 0xFF1677FF.toInt()
+                        "fal" -> 0xFF171717.toInt()
+                        "suno" -> 0xFF5B4BFF.toInt()
+                        "replit" -> 0xFFF26207.toInt()
+                        "vercel" -> 0xFF111111.toInt()
+                        "cloudflare" -> 0xFFF38020.toInt()
+                        "railway" -> 0xFF6B5BFF.toInt()
+                        "supabase" -> 0xFF3ECF8E.toInt()
+                        "mongodb atlas" -> 0xFF00684A.toInt()
+                        "context7" -> 0xFF111827.toInt()
+                        "tinyfish" -> 0xFF13B8A6.toInt()
+                        "firecrawl" -> 0xFFFF6B35.toInt()
+                        "wizprompt studio" -> 0xFF7C3AED.toInt()
                         else -> 0xFF263247.toInt()
                     })
                     cornerRadius = dp(13).toFloat()
