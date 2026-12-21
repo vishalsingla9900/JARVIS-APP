@@ -291,7 +291,13 @@ class SettingsPanel(
                 ConnectorHub.setAutoSelect(ctx, enabled)
                 toast(if (enabled) "Auto selection preference सेव हो गई" else "Auto selection बंद")
             }
-            note(b, "Auto selection preference सेव है। बाहरी सेवाओं का automatic execution उनके OAuth/API adapter और backend जुड़ने के बाद सक्रिय होगा।")
+            note(b, "Auto selection preference सेव है। Google अकाउंट जोड़ने के लिए Gmail, Drive या Calendar के CONNECT बटन से Google अनुमति दें।")
+            action(b, "Refresh Google connection status") {
+                GoogleOAuth.refresh(act) { connected, email ->
+                    toast(if (connected) "Google connected: ${email ?: ""}" else "Google account not connected")
+                    rebuild()
+                }
+            }
 
             val groups = ConnectorHub.connectors.groupBy { it.category }
             for ((groupName, items) in groups) {
@@ -314,6 +320,14 @@ class SettingsPanel(
                     connect.setPadding(dp(10), dp(8), dp(10), dp(8))
                     connect.background = UiTheme.box(act, 90, 120, 10f)
                     connect.setOnClickListener {
+                        if (connector.id in listOf("gmail", "drive", "calendar")) {
+                            try {
+                                GoogleOAuth.start(act)
+                            } catch (_: Exception) {
+                                toast("Google sign-in नहीं खुला")
+                            }
+                            return@setOnClickListener
+                        }
                         if (connector.providerId.isNotBlank()) {
                             val field = EditText(act).apply {
                                 hint = "Paste " + connector.name + " API key"
