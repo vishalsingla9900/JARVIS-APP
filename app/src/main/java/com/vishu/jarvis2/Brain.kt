@@ -215,8 +215,10 @@ object Brain {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (flag("hindi", true)) "hi-IN" else "en-IN")
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, app.packageName)
-                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
-                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
+                // Wake-word mode must respond quickly; the previous 2–2.5s silence window
+                // made every short command feel unresponsive.
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, if (flag("wake", false)) 900L else 2500L)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, if (flag("wake", false)) 650L else 2000L)
             try { sr?.startListening(i) } catch (e: Exception) { newSr(); main.postDelayed({ listen() }, 900) }
         }
     }
