@@ -47,6 +47,9 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : Activity() {
     private val screenShareRequest = 9201
@@ -135,6 +138,35 @@ class MainActivity : Activity() {
 
     private fun open(i: Intent) { try { startActivity(i) } catch (e: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
     private fun appInfo() = open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+    private fun googleDeviceId(): String {
+        val prefs = Brain.p()
+        val existing = prefs.getString("google_device_id", null)
+        if (!existing.isNullOrBlank()) return existing
+        val created = UUID.randomUUID().toString()
+        prefs.edit().putString("google_device_id", created).apply()
+        return created
+    }
+    private fun googleStart() {
+        val id = googleDeviceId()
+        val url = "https://jarvis-auth-api.vishal1604422.workers.dev/oauth/google/start?device_id=" + Uri.encode(id)
+        open(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
+    private fun googleStatus(target: TextView) {
+        target.text = "Checking Google connection…"
+        Thread {
+            try {
+                val url = URL("https://jarvis-auth-api.vishal1604422.workers.dev/google/status?device_id=" + Uri.encode(googleDeviceId()))
+                val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 10000; readTimeout = 10000 }
+                val response = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val data = JSONObject(response)
+                val message = if (data.optBoolean("connected")) "Connected: " + data.optString("email") else "Google is not connected yet."
+                runOnUiThread { target.text = message }
+            } catch (e: Exception) {
+                runOnUiThread { target.text = "Could not check Google connection. Try again." }
+            }
+        }.start()
+    }
     private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     private fun hudText(): String {
         val bm = getSystemService(BATTERY_SERVICE) as BatteryManager
@@ -752,13 +784,13 @@ class MainActivity : Activity() {
         val integrations = card()
         integrations.addView(tv("CONNECTORS & INTEGRATIONS", 12f, CY).apply { letterSpacing = 0.12f })
         integrations.addView(tv(
-            "JARVIS uses each person's own account. Friends who install the app must connect their own Google, GitHub and other accounts; your personal logins are never shared with them.",
+            "Connect your own Google account securely. JARVIS stores OAuth tokens encrypted in Cloudflare; your Google password is never shared with the app.",
             13f, Color.LTGRAY
         ).apply { setPadding(0, dp(8), 0, dp(8)) })
-        integrations.addView(tv(
-            "Automatic OAuth connections need provider app credentials and a deployed secure backend. These account connections are not active yet, so JARVIS will not show them as connected.",
-            12f, DIM
-        ))
+        val googleStatusLabel = tv("Google connection status has not been checked.", 12f, DIM)
+        integrations.addView(googleStatusLabel)
+        integrations.addView(pill("Connect Google", true) { googleStart() })
+        integrations.addView(pill("Check Google connection") { googleStatus(googleStatusLabel) })
         c.addView(integrations)
         return scroll(c).apply { setBackgroundColor(homeColor) }
     }
