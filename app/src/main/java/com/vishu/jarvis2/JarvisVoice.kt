@@ -240,8 +240,6 @@ object JarvisVoice {
     private val onWords = setOf(
         "", "on", "ऑन", "चालू", "उठो", "जागो", "हेलो", "hello", "hi", "सुनो", "suno", "uth", "jaago", "jago"
     )
-    private val offWords = listOf("off", "ऑफ", "band", "बंद", "so jao", "सो जाओ", "sleep", "चुप", "bye", "बाय")
-
     private fun wakeVariant(t: String): String? {
         val configured = PhoneCommands.norm(wakeWord)
         val candidates = (if (configured == "jarvis") jarvisVariants else listOf(configured))
@@ -482,12 +480,15 @@ object JarvisListener {
     private var app: Context? = null
     private var onText: ((String) -> Unit)? = null
     private var beepMuted = false
+    private var usingOnDevice = false
+    private var forceSystemRecognizer = false
     @Volatile var running = false
 
     fun start(ctx: Context, onText: (String) -> Unit) {
         app = ctx.applicationContext
         this.onText = onText
         running = true
+        forceSystemRecognizer = false
         applyBeep()
         main.post {
             create()
@@ -504,6 +505,7 @@ object JarvisListener {
 
     fun restart() {
         if (!running) return
+        forceSystemRecognizer = false
         main.post {
             destroy()
             create()
@@ -538,16 +540,16 @@ object JarvisListener {
             return
         }
         destroy()
+        val canUseOnDevice = JarvisVoice.preferOfflineRecognition && !forceSystemRecognizer &&
+            Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(c)
         val r = try {
-            if (JarvisVoice.preferOfflineRecognition && Build.VERSION.SDK_INT >= 31 &&
-                SpeechRecognizer.isOnDeviceRecognitionAvailable(c)) {
-                SpeechRecognizer.createOnDeviceSpeechRecognizer(c)
-            } else {
-                SpeechRecognizer.createSpeechRecognizer(c)
-            }
+            if (canUseOnDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(c)
+            else SpeechRecognizer.createSpeechRecognizer(c)
         } catch (_: Exception) {
+            forceSystemRecognizer = true
             SpeechRecognizer.createSpeechRecognizer(c)
         }
+        usingOnDevice = canUseOnDevice && !forceSystemRecognizer
         r.setRecognitionListener(listener)
         rec = r
     }
@@ -612,10 +614,17 @@ object JarvisListener {
                     running = false
                     JarvisVoice.onState?.invoke("stopped")
                 }
-                12, 13 -> {   // language not supported / not available (Android 12+)
-                    JarvisVoice.recogLang = "en-IN"
-                    destroy()
-                    loop(500)
+                12, 13 -> {   // selected language is not available in this recognition engine
+                    if (usingOnDevice && !forceSystemRecognizer) {
+                        // Keep the user's selected language and retry with Android's system recognizer.
+                        forceSystemRecognizer = true
+                        destroy()
+                        loop(500)
+                    } else {
+                        running = false
+                        destroy()
+                        JarvisVoice.onState?.invoke("stopped")
+                    }
                 }
                 else -> loop(1500)
             }
