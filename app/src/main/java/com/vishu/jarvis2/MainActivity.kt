@@ -995,6 +995,7 @@ class MainActivity : Activity() {
             }
             info.addView(tv(item.name, 16f, Color.WHITE))
             info.addView(tv(item.detail, 12f, 0xFFB5B5B5.toInt()).apply { setPadding(0, dp(4), 0, dp(3)) })
+            if (item.freeInfo.isNotBlank()) info.addView(tv(item.freeInfo, 10f, 0xFF69D7A5.toInt()).apply { setPadding(0, dp(1), 0, dp(3)) })
             info.addView(tv(ConnectorHub.status(this@MainActivity, item), 11f, if (connected) 0xFF69D7A5.toInt() else 0xFF8B8B96.toInt()))
             row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(tv(if (connected) "✓" else "+", 27f, if (connected) 0xFF69D7A5.toInt() else 0xFFBDBDBD.toInt()).apply {
