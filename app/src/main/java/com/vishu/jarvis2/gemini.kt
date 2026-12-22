@@ -315,6 +315,114 @@ You may get SCREEN text of the current app; use it to answer questions about the
     private fun audioPart(wav: ByteArray) = JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/wav").put("data", Base64.encodeToString(wav, Base64.NO_WRAP)))
     private fun imagePart(jpeg: ByteArray) = JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
 
+    /** Adaptive reasoning is selected at runtime; explicit settings always take priority. */
+    private fun reasoningEffort(hist: List<Pair<String, String>>): String {
+        val configured = Brain.p().getString("gpt_reasoning", "auto") ?: "auto"
+        if (configured != "auto") return configured
+        val query = hist.lastOrNull { it.first == "user" }?.second.orEmpty().lowercase()
+        val deep = listOf("research", "compare", "analyze", "analysis", "debug", "architecture",
+            "step by step", "investigate", "troubleshoot", "कोड", "अपग्रेड", "रिसर्च", "तुलना", "विश्लेषण", "गहराई")
+            .any { query.contains(it) }
+        val complex = query.length > 500 || Regex("\\b(multiple|entire|complete|end.to.end|multi.step|advanced)\\b").containsMatchIn(query)
+        return when { complex -> "xhigh"; deep -> "high"; else -> "medium" }
+    }
+
+    /** Native web search plus two narrowly scoped, app-owned functions. */
+    private fun responseTools(): JSONArray = JSONArray()
+        .put(JSONObject().put("type", "web_search").put("search_context_size", "medium"))
+        .put(JSONObject().put("type", "function").put("name", "execute_phone_task")
+            .put("description", "Perform an explicitly requested multi-step Android app task using the phone accessibility agent. Use only when the user asks you to operate the phone or an app. The agent verifies visible outcomes and blocks payments, purchases, account deletion, banking credentials and OTP entry.")
+            .put("strict", true)
+            .put("parameters", JSONObject().put("type", "object")
+                .put("properties", JSONObject().put("goal", JSONObject().put("type", "string")))
+                .put("required", JSONArray().put("goal")).put("additionalProperties", false)))
+        .put(JSONObject().put("type", "function").put("name", "remember_user_fact")
+            .put("description", "Save a lasting user preference or fact only when the user explicitly asks you to remember it. Never save secrets or sensitive personal data.")
+            .put("strict", true)
+            .put("parameters", JSONObject().put("type", "object")
+                .put("properties", JSONObject().put("key", JSONObject().put("type", "string"))
+                    .put("value", JSONObject().put("type", "string")))
+                .put("required", JSONArray().put("key").put("value")).put("additionalProperties", false)))
+
+    private fun responseText(response: JSONObject): String {
+        val output = response.optJSONArray("output") ?: JSONArray()
+        val textOut = StringBuilder()
+        for (i in 0 until output.length()) {
+            val item = output.optJSONObject(i) ?: continue
+            if (item.optString("type") != "message") continue
+            val parts = item.optJSONArray("content") ?: continue
+            for (j in 0 until parts.length()) {
+                val part = parts.optJSONObject(j) ?: continue
+                if (part.optString("type") == "output_text") textOut.append(part.optString("text"))
+            }
+        }
+        return textOut.toString()
+    }
+
+    private fun executeResponseFunction(name: String, arguments: String): String {
+        val args = JSONObject(arguments)
+        return when (name) {
+            "execute_phone_task" -> {
+                val goal = args.optString("goal").trim()
+                if (goal.isBlank()) "No phone task was supplied." else Agent.run(goal)
+            }
+            "remember_user_fact" -> {
+                val key = args.optString("key").trim()
+                val value = args.optString("value").trim()
+                if (key.isBlank() || value.isBlank()) "Memory was not saved: key and value are required."
+                else {
+                    JarvisMemory.remember(Brain.app, AssistantProfiles.activeId(Brain.app), key, value)
+                    "The explicitly requested fact was saved to this assistant profile's private memory."
+                }
+            }
+            else -> "Unsupported tool."
+        }
+    }
+
+    /**
+     * Bounded Responses API agent loop. Hosted web search executes in the API;
+     * app-owned function calls execute locally and return their results to the model.
+     */
+    private fun runResponsesAgent(c: Cfg, model: String, sys: String, input: JSONArray, hist: List<Pair<String, String>>): String {
+        val effort = reasoningEffort(hist)
+        fun request(payload: JSONObject) = JSONObject(post(c.base.trimEnd('/') + "/responses",
+            mapOf("Authorization" to "Bearer " + c.key.trim()), payload.toString()))
+        var response = request(JSONObject().put("model", model).put("instructions", sys).put("input", input)
+            .put("reasoning", JSONObject().put("effort", effort))
+            .put("text", JSONObject().put("verbosity", "medium")).put("max_output_tokens", 3000)
+            .put("tools", responseTools()).put("tool_choice", "auto").put("max_tool_calls", 6))
+        for (round in 0 until 4) {
+            val output = response.optJSONArray("output") ?: JSONArray()
+            val calls = ArrayList<JSONObject>()
+            for (i in 0 until output.length()) {
+                val item = output.optJSONObject(i) ?: continue
+                if (item.optString("type") == "function_call") calls.add(item)
+            }
+            if (calls.isEmpty()) return responseText(response).ifBlank {
+                throw Exception("Responses API returned no final text.")
+            }
+            val toolOutputs = JSONArray()
+            for (call in calls.take(4)) {
+                val result = try {
+                    executeResponseFunction(call.optString("name"), call.optString("arguments", "{}"))
+                } catch (e: Exception) {
+                    "Tool failed safely: " + (e.message ?: "unknown error")
+                }
+                toolOutputs.put(JSONObject().put("type", "function_call_output")
+                    .put("call_id", call.optString("call_id")).put("output", result.take(12000)))
+            }
+            val responseId = response.optString("id")
+            if (responseId.isBlank()) throw Exception("Tool call response did not include a continuation ID.")
+            response = request(JSONObject().put("model", model).put("previous_response_id", responseId)
+                .put("input", toolOutputs).put("reasoning", JSONObject().put("effort", effort))
+                .put("text", JSONObject().put("verbosity", "medium")).put("max_output_tokens", 3000)
+                .put("tools", responseTools()).put("tool_choice", "auto").put("max_tool_calls", 6))
+        }
+        return responseText(response).ifBlank {
+            throw Exception("The AI reached its safe tool-call limit before producing a final answer.")
+        }
+    }
+
     fun askWithImage(c: Cfg, sys: String, text: String, jpeg: ByteArray): String {
         var last: Exception? = null
         for (candidate in routedConfigs(c)) {
@@ -388,23 +496,17 @@ You may get SCREEN text of the current app; use it to answer questions about the
                         } else text
                         input.put(JSONObject().put("role", role).put("content", content))
                     }
-                    val body = JSONObject().put("model", model).put("instructions", sys).put("input", input).put("reasoning", JSONObject().put("effort", Brain.p().getString("gpt_reasoning", "medium") ?: "medium"))
+                    // Text turns use hosted web search and the bounded app-side tool loop.
+                    // Keep audio/image turns on their existing multimodal request path.
+                    if (wav == null && image == null) return runResponsesAgent(c, model, sys, input, hist)
+                    val body = JSONObject().put("model", model).put("instructions", sys).put("input", input)
+                        .put("reasoning", JSONObject().put("effort", reasoningEffort(hist)))
                         .put("text", JSONObject().put("verbosity", "medium")).put("max_output_tokens", 2400)
                     val response = JSONObject(post(c.base.trimEnd('/') + "/responses",
                         mapOf("Authorization" to "Bearer " + c.key.trim()), body.toString()))
-                    val output = response.optJSONArray("output") ?: JSONArray()
-                    val textOut = StringBuilder()
-                    for (i in 0 until output.length()) {
-                        val item = output.optJSONObject(i) ?: continue
-                        if (item.optString("type") != "message") continue
-                        val parts = item.optJSONArray("content") ?: continue
-                        for (j in 0 until parts.length()) {
-                            val part = parts.optJSONObject(j) ?: continue
-                            if (part.optString("type") == "output_text") textOut.append(part.optString("text"))
-                        }
-                    }
+                    val textOut = responseText(response)
                     if (textOut.isBlank()) throw Exception("OpenAI Responses API returned no text output.")
-                    return textOut.toString()
+                    return textOut
                 }
                 val body = JSONObject().put("model", model).put("messages", msgs).put("max_tokens", 600)
                 val r = post(c.base.trimEnd('/') + "/chat/completions", mapOf("Authorization" to "Bearer " + c.key.trim().ifEmpty { "none" }), body.toString())
