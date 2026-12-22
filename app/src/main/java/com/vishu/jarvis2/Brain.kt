@@ -506,6 +506,7 @@ object Brain {
     }
 
     private fun done(u: String, a: String, speech: String = a) {
+        busy = false
         pending = ""; lastU = u; lastA = a
         if (flag("privacy_activity_log", true)) {
             val l = arr("act")
