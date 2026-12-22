@@ -300,7 +300,7 @@ object Brain {
         val reply = say.ifBlank { "Okay" }
         hist.add("user" to t); hist.add("model" to reply)
         JarvisMemory.addTurn(app, assistantId, t, reply)
-        done(t, reply); runActs(acts)
+        runActs(acts) { results -> main.post { done(t, reply + if (results.isBlank()) "" else "\n\n" + results) } }
     }
 
     /** null = ignore this sentence, "" = already handled, otherwise the text to act on. */
@@ -416,7 +416,10 @@ object Brain {
                 val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
                 hist.add("model" to say)
                 JarvisMemory.addTurn(app, assistantId, prompt, say)
-                runActs(j?.optJSONArray("actions")) { main.post { done(shown, say) } }
+                runActs(j?.optJSONArray("actions")) { results ->
+                    val finalSay = say + if (results.isBlank()) "" else "\n\n" + results
+                    main.post { done(shown, finalSay) }
+                }
             } catch (e: Exception) {
                 if (hist.lastOrNull()?.first == "user") hist.removeAt(hist.lastIndex)
                 main.post { fail(e, shown) }
@@ -424,10 +427,11 @@ object Brain {
         }.start()
     }
 
-    private fun runActs(acts: JSONArray?, onFinished: () -> Unit = {}) {
-        if (acts == null || acts.length() == 0) { onFinished(); return }
+    private fun runActs(acts: JSONArray?, onFinished: (String) -> Unit = {}) {
+        if (acts == null || acts.length() == 0) { onFinished(""); return }
         Thread {
             val seen = HashSet<String>()
+            val webResults = ArrayList<String>()
             val limit = minOf(acts.length(), 8)
             if (acts.length() > limit) notice("इस command chain को सुरक्षा के लिए 8 actions तक सीमित किया गया।")
             for (i in 0 until limit) {
@@ -437,16 +441,18 @@ object Brain {
                 if (type.isEmpty()) continue
                 val signature = type + "|" + arg
                 if (!seen.add(signature)) continue
-                Thread.sleep(650)
+                Thread.sleep(250)
                 try {
-                    act(type, arg)
+                    if (type == "web_search") {
+                        val found = WebsiteSearch.search(arg)
+                        if (found.isNotBlank()) webResults.add(found)
+                    } else act(type, arg)
                 } catch (e: Exception) {
                     notice("Action failed: " + (e.message ?: "unknown error"))
                 }
-                // Agent owns its own verified multi-step loop; do not overlap it with later actions.
                 if (type == "agent") break
             }
-            onFinished()
+            onFinished(webResults.joinToString("\n\n"))
         }.start()
     }
 
