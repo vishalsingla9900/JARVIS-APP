@@ -187,7 +187,7 @@ object JarvisVoice {
         speaking = true
         onState?.invoke("speaking")
         ElevenLabsSpeaker.speak(
-            ctx.applicationContext, clean, (r * 0.85f).coerceIn(0.65f, 0.9f), volume,
+            ctx.applicationContext, clean, r.coerceIn(0.85f, 1.05f), volume,
             onStarted = {},
             onUnavailable = { speakLocal(ctx, clean, profileId, r) },
             onCompleted = {
