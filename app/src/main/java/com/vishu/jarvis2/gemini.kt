@@ -356,6 +356,29 @@ You may get SCREEN text of the current app; use it to answer questions about the
                 if (part.optString("type") == "output_text") textOut.append(part.optString("text"))
             }
         }
+        val citations = LinkedHashMap<String, String>()
+        for (i in 0 until output.length()) {
+            val item = output.optJSONObject(i) ?: continue
+            val parts = item.optJSONArray("content") ?: continue
+            for (j in 0 until parts.length()) {
+                val part = parts.optJSONObject(j) ?: continue
+                val annotations = part.optJSONArray("annotations") ?: continue
+                for (k in 0 until annotations.length()) {
+                    val annotation = annotations.optJSONObject(k) ?: continue
+                    if (annotation.optString("type") != "url_citation") continue
+                    val citation = annotation.optJSONObject("url_citation") ?: annotation
+                    val url = citation.optString("url").trim()
+                    val title = citation.optString("title").trim().ifBlank { url }
+                    if (url.startsWith("https://")) citations[url] = title
+                }
+            }
+        }
+        if (citations.isNotEmpty()) {
+            textOut.append("\\n\\nSources:\\n")
+            citations.entries.take(8).forEach { (url, title) ->
+                textOut.append("• ").append(title).append(" — ").append(url).append('\\n')
+            }
+        }
         return textOut.toString()
     }
 
