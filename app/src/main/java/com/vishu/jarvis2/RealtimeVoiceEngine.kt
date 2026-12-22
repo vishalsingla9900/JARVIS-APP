@@ -497,6 +497,9 @@ object RealtimeVoiceEngine {
                     "Saved the requested memory fact."
                 }
             }
+            "search_gmail", "search_drive_files", "list_calendar_events",
+            "list_github_repositories", "list_github_issues" ->
+                Brain.executeConnectorReadTool(name, rawArguments)
             else -> "Unsupported live function: $name"
         }
     }
