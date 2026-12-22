@@ -187,7 +187,7 @@ object Brain {
         main.removeCallbacks(dog); main.postDelayed(dog, 5000)
     }
     fun stop() {
-        main.removeCallbacks(dog); Agent.stop(); on = false; speaking = false; busy = false; main.removeCallbacks(watch); unreg(); tts?.stop(); beeps(false); Ear.stop()
+        main.removeCallbacks(dog); Agent.stop(); on = false; speaking = false; busy = false; main.removeCallbacks(watch); unreg(); ElevenLabsSpeaker.stop(); tts?.stop(); beeps(false); Ear.stop()
         main.post { sr?.destroy(); sr = null }
         forceAndroidStt = false
         changeState("Standby")
