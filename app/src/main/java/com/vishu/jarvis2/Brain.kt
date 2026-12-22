@@ -686,6 +686,76 @@ Use these actions only for explicit requests to access the user's Google account
 """.trimIndent()
     }
 
+    /** Read-only connector tools return real account data to the reasoning model for multi-step follow-up. */
+    fun executeConnectorReadTool(name: String, rawArguments: String = "{}"): String {
+        val args = try { JSONObject(rawArguments) } catch (_: Exception) { JSONObject() }
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val result = java.util.concurrent.atomic.AtomicReference("Connector request did not return a result.")
+        fun finish(value: String) { result.set(value.take(12000)); latch.countDown() }
+        fun rows(title: String, items: JSONArray, render: (JSONObject, Int) -> String): String {
+            if (items.length() == 0) return "$title: no matching items found."
+            return "$title:\n" + (0 until minOf(items.length(), 15)).joinToString("\n\n") { i ->
+                render(items.optJSONObject(i) ?: JSONObject(), i + 1)
+            }
+        }
+        val googleConnected = GoogleOAuth.hasSession(app) && GoogleOAuth.connectedEmail(app).isNotBlank()
+        val githubConnected = ConnectorHub.githubToken(app).isNotBlank()
+        when (name) {
+            "search_gmail" -> {
+                if (!googleConnected) return "Google account is not connected. Connect it in Settings > Connectors."
+                val query = args.optString("query").ifBlank { "in:inbox" }
+                GoogleConnectorApi.gmailMessages(app, query) { ok, items ->
+                    finish(if (!ok) "Gmail search failed. Check the Google connection and permissions."
+                    else rows("Gmail results for '$query'", items) { m, i ->
+                        "$i. ${m.optString("subject").ifBlank { "(No subject)" }}\nFrom: ${m.optString("from")}\n${m.optString("snippet")}"
+                    })
+                }
+            }
+            "search_drive_files" -> {
+                if (!googleConnected) return "Google account is not connected. Connect it in Settings > Connectors."
+                val query = args.optString("query")
+                GoogleConnectorApi.driveFiles(app, query) { ok, items ->
+                    finish(if (!ok) "Google Drive search failed. Check the Google connection and permissions."
+                    else rows("Google Drive files", items) { f, i ->
+                        "$i. ${f.optString("name")} (${f.optString("mimeType")})\n${f.optString("webViewLink")}"
+                    })
+                }
+            }
+            "list_calendar_events" -> {
+                if (!googleConnected) return "Google account is not connected. Connect it in Settings > Connectors."
+                GoogleConnectorApi.calendarEvents(app) { ok, items ->
+                    finish(if (!ok) "Google Calendar request failed. Check the Google connection and permissions."
+                    else rows("Upcoming Calendar events", items) { e, i ->
+                        "$i. ${e.optString("summary").ifBlank { "(No title)" }}\nStart: ${e.optString("start")}\nEnd: ${e.optString("end")}\n${e.optString("location")}"
+                    })
+                }
+            }
+            "list_github_repositories" -> {
+                if (!githubConnected) return "GitHub is not connected. Connect it in Settings > Connectors."
+                GitHubConnectorApi.repos(app) { ok, items ->
+                    finish(if (!ok) "GitHub repositories could not be loaded. Check token permissions."
+                    else rows("GitHub repositories", items) { repo, i ->
+                        "$i. ${repo.optString("full_name")}\n${repo.optString("description")}\n${repo.optString("html_url")}"
+                    })
+                }
+            }
+            "list_github_issues" -> {
+                if (!githubConnected) return "GitHub is not connected. Connect it in Settings > Connectors."
+                val repository = args.optString("repository").trim()
+                if (!repository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) return "Use repository in owner/repo format."
+                GitHubConnectorApi.issues(app, repository) { ok, items ->
+                    finish(if (!ok) "GitHub issues could not be loaded. Check repository access."
+                    else rows("Open issues in $repository", items) { issue, i ->
+                        "$i. #${issue.optInt("number")} ${issue.optString("title")}\n${issue.optString("html_url")}"
+                    })
+                }
+            }
+            else -> return "Unsupported connector read tool."
+        }
+        if (!latch.await(25, java.util.concurrent.TimeUnit.SECONDS)) return "Connector request timed out. No result was confirmed."
+        return result.get()
+    }
+
     private fun googleReady(): Boolean {
         if (GoogleOAuth.connectedEmail(app).isBlank() || !GoogleOAuth.hasSession(app)) {
             notice("पहले Settings > Connectors में अपना Google account connect करो।")
