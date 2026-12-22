@@ -299,9 +299,15 @@ object Brain {
         if (t == null) { idle(); return }
         if (t.isEmpty()) { idle(); return }
         val q = Tools.quick(t)
-        if (q != null) { if (q.isEmpty()) idle() else done(t, q); return }
+        if (q != null) {
+            if (q.isEmpty()) idle() else { rememberImmediateTurn(t, q, assistantId); done(t, q) }
+            return
+        }
         val phone = PhoneCommands.run(app, t)
-        if (phone != null) { if (phone.isEmpty()) idle() else done(t, phone); return }
+        if (phone != null) {
+            if (phone.isEmpty()) idle() else { rememberImmediateTurn(t, phone, assistantId); done(t, phone) }
+            return
+        }
         val steps = routineFor(t)
         if (steps != null) { runRoutine(t, steps); return }
         val reply = say.ifBlank { "Okay" }
@@ -354,14 +360,17 @@ object Brain {
         } ?: return
         val was = speaking
         if (was) interrupt()
+        val assistantId = AssistantProfiles.activeId(app)
         val q = Tools.quick(next)
         if (q != null) {
-            if (q.isEmpty()) { if (!was) resume(); finishQueuedRequest() } else done(next, q)
+            if (q.isEmpty()) { if (!was) resume(); finishQueuedRequest() }
+            else { rememberImmediateTurn(next, q, assistantId); done(next, q) }
             return
         }
         val phone = PhoneCommands.run(app, next)
         if (phone != null) {
-            if (phone.isEmpty()) { if (!was) resume(); finishQueuedRequest() } else done(next, phone)
+            if (phone.isEmpty()) { if (!was) resume(); finishQueuedRequest() }
+            else { rememberImmediateTurn(next, phone, assistantId); done(next, phone) }
             return
         }
         val steps = routineFor(next)
@@ -384,6 +393,13 @@ object Brain {
             if (rest.isEmpty()) main.post { done(shown, facts.joinToString(". ")) }
             else ask(shown, "Tell the user these facts: " + facts.joinToString(". ") + ". Then do: " + rest.joinToString("; "))
         }.start()
+    }
+
+    /** Local phone/app actions bypass the LLM path, so persist them for follow-up turns. */
+    private fun rememberImmediateTurn(user: String, reply: String, assistantId: String) {
+        hist.add("user" to user)
+        hist.add("model" to reply)
+        JarvisMemory.addTurn(app, assistantId, user, reply)
     }
 
     private fun done(u: String, a: String) {
