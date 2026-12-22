@@ -77,7 +77,12 @@ object Llm {
         val id = (p.getString("prov", "") ?: "").ifEmpty { guess(legacyKey).ifEmpty { "gemini" } }
         val pr = byId(id)
         val k = savedKey(pr.id).ifBlank { legacyKey }
-        val m = p.getString("model", "") ?: ""; val b = p.getString("base", "") ?: ""
+        val storedModel = p.getString("model", "") ?: ""
+        val m = if (pr.id == "openai" && storedModel == "gpt-4o-mini") {
+            p.edit().putString("model", pr.model).apply()
+            pr.model
+        } else storedModel
+        val b = p.getString("base", "") ?: ""
         return Cfg(pr, k, if (m.isEmpty()) pr.model else m, if (b.isEmpty()) pr.base else b)
     }
 
