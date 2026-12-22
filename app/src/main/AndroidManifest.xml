@@ -30,7 +30,7 @@
     <package android:name="com.whatsapp"/>
     <package android:name="com.whatsapp.w4b"/>
   </queries>
-  <application android:label="@string/app_name" android:icon="@drawable/jarvis_logo"
+  <application android:label="@string/app_name" android:icon="@drawable/ic_launcher"
       android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security_config">
     <activity android:name=".UpdatePromptActivity" android:exported="false" android:excludeFromRecents="true" android:finishOnTaskLaunch="true" android:theme="@android:style/Theme.Material.Dialog.Alert"/>
     <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
@@ -45,7 +45,6 @@
       <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_config"/>
     </service>
     <receiver android:name=".InstallReceiver" android:exported="false"/>
-
     <receiver android:name=".ReminderReceiver" android:exported="false">
       <intent-filter>
         <action android:name="com.vishu.jarvis2.REMINDER_FIRE"/>
@@ -53,7 +52,6 @@
         <action android:name="com.vishu.jarvis2.REMINDER_DONE"/>
       </intent-filter>
     </receiver>
-
     <receiver android:name=".BootReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED"/>
