@@ -254,24 +254,28 @@ object Brain {
 
     private fun realtimeContext(): String = buildString {
         append(mem())
-        hist.takeLast(12).forEach { (role, text) ->
-            append("\\n").append(if (role == "user") "User" else "JARVIS").append(": ").append(text.take(1200))
-        }
+        append("\\nPreferred conversation style: ").append(JarvisPersona.style(app))
+        append("\\nPreferred language mode: ").append(JarvisPersona.langStyle(app))
     }.take(6000)
+
+    private fun realtimeHistory(): JSONArray {
+        val history = JSONArray()
+        hist.takeLast(12).forEach { (role, text) ->
+            history.put(JSONObject().put("role", if (role == "model") "assistant" else "user").put("text", text.take(1200)))
+        }
+        return history
+    }
 
     fun realtimeState(value: String) { main.post { changeState(value) } }
 
-    fun realtimeTranscript(role: String, text: String) {
+    fun realtimeTranscript(role: String, text: String, final: Boolean) {
         val clean = text.trim()
         if (clean.isBlank()) return
         main.post {
-            ensureHistoryProfile(AssistantProfiles.activeId(app))
-            if (role == "user") {
-                lastU = clean
-                addHistory("user", clean)
-            } else {
-                lastA = clean
-                addHistory("model", clean)
+            if (role == "user") lastU = clean else lastA = clean
+            if (final) {
+                ensureHistoryProfile(AssistantProfiles.activeId(app))
+                addHistory(if (role == "user") "user" else "model", clean)
             }
             notifyUi()
         }
@@ -299,9 +303,9 @@ object Brain {
                 return
             }
             changeState("Connecting to GPT-Live…")
-            RealtimeVoiceEngine.start(app, realtimeContext(),
+            RealtimeVoiceEngine.start(app, realtimeContext(), realtimeHistory(),
                 state = { realtimeState(it) },
-                transcript = { role, text -> realtimeTranscript(role, text) },
+                transcript = { role, text, final -> realtimeTranscript(role, text, final) },
                 error = { realtimeFailure(it) })
             return
         }
