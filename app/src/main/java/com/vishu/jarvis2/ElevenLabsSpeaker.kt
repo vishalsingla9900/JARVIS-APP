@@ -1,0 +1,150 @@
+package com.vishu.jarvis2
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Shared cloud voice for every JARVIS installation.
+ * The ElevenLabs key stays on the Cloudflare Worker; Android receives audio only.
+ * Android TextToSpeech remains the offline/error fallback in the existing callers.
+ */
+object ElevenLabsSpeaker {
+    private const val ENDPOINT = "https://jarvis-ai-brain.vishal1604422.workers.dev/tts"
+    private val main = Handler(Looper.getMainLooper())
+    private val lock = Any()
+    private var generation = 0L
+    private var player: MediaPlayer? = null
+    private var audioFile: File? = null
+
+    fun speak(
+        context: Context,
+        text: String,
+        speed: Float,
+        volume: Float,
+        onStarted: () -> Unit,
+        onUnavailable: () -> Unit,
+        onCompleted: () -> Unit
+    ) {
+        val token = synchronized(lock) { ++generation }
+        Thread {
+            var downloaded: File? = null
+            try {
+                val connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 45000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "audio/mpeg")
+                }
+                val responseBytes = try {
+                    connection.outputStream.use {
+                        it.write(
+                            JSONObject()
+                                .put("text", text.take(2500))
+                                .put("speed", speed.coerceIn(0.7f, 1.2f).toDouble())
+                                .toString()
+                                .toByteArray(Charsets.UTF_8)
+                        )
+                    }
+                    if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                        throw IOException("Voice service returned HTTP ${connection.responseCode}")
+                    }
+                    connection.inputStream.use { it.readBytes() }
+                } finally {
+                    connection.disconnect()
+                }
+                if (responseBytes.size < 128) throw IOException("Voice audio response was empty")
+                downloaded = File(context.cacheDir, "jarvis-voice-$token.mp3").apply {
+                    writeBytes(responseBytes)
+                }
+                val readyFile = downloaded
+                main.post {
+                    if (token != currentGeneration()) {
+                        readyFile.delete()
+                    } else {
+                        releasePlayer()
+                        try {
+                            val media = MediaPlayer()
+                            synchronized(lock) {
+                                player = media
+                                audioFile = readyFile
+                            }
+                            var started = false
+                            media.setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build()
+                            )
+                            media.setDataSource(readyFile.absolutePath)
+                            media.setVolume(volume.coerceIn(0f, 1f), volume.coerceIn(0f, 1f))
+                            media.setOnPreparedListener {
+                                if (token == currentGeneration()) {
+                                    try {
+                                        it.start()
+                                        started = true
+                                        onStarted()
+                                    } catch (_: Exception) {
+                                        releasePlayer()
+                                        onUnavailable()
+                                    }
+                                } else {
+                                    releasePlayer()
+                                }
+                            }
+                            media.setOnCompletionListener {
+                                releasePlayer()
+                                if (token == currentGeneration()) onCompleted()
+                            }
+                            media.setOnErrorListener { _, _, _ ->
+                                releasePlayer()
+                                if (token == currentGeneration()) {
+                                    if (started) onCompleted() else onUnavailable()
+                                }
+                                true
+                            }
+                            media.prepareAsync()
+                        } catch (_: Exception) {
+                            releasePlayer()
+                            if (token == currentGeneration()) onUnavailable()
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                downloaded?.delete()
+                main.post {
+                    if (token == currentGeneration()) onUnavailable()
+                }
+            }
+        }.start()
+    }
+
+    fun stop() {
+        synchronized(lock) { generation++ }
+        main.post { releasePlayer() }
+    }
+
+    private fun currentGeneration(): Long = synchronized(lock) { generation }
+
+    private fun releasePlayer() {
+        val oldPlayer: MediaPlayer?
+        val oldFile: File?
+        synchronized(lock) {
+            oldPlayer = player
+            oldFile = audioFile
+            player = null
+            audioFile = null
+        }
+        try { oldPlayer?.setOnPreparedListener(null); oldPlayer?.setOnCompletionListener(null); oldPlayer?.setOnErrorListener(null); oldPlayer?.release() } catch (_: Exception) {}
+        try { oldFile?.delete() } catch (_: Exception) {}
+    }
+}
