@@ -40,8 +40,39 @@ object Brain {
     private var sr: SpeechRecognizer? = null
     @Volatile private var forceAndroidStt = false
     private var sm: SensorManager? = null
-    // Full in-session conversation history. Never reduce this to only the latest exchange.
+    // Conversation history is stored locally per assistant profile and survives app restarts.
     private val hist = ArrayList<Pair<String, String>>()
+    private var historyProfileId = ""
+    private fun historyKey(id: String) = "conversation_history_" + id
+    private fun saveHistory() {
+        if (historyProfileId.isBlank()) return
+        val data = JSONArray()
+        hist.takeLast(40).forEach { (role, text) -> data.put(JSONObject().put("role", role).put("text", text.take(8000))) }
+        p().edit().putString(historyKey(historyProfileId), data.toString()).apply()
+    }
+    private fun loadHistory(id: String) {
+        hist.clear()
+        historyProfileId = id
+        val saved = try { JSONArray(p().getString(historyKey(id), "[]")) } catch (_: Exception) { JSONArray() }
+        for (i in 0 until saved.length()) {
+            val item = saved.optJSONObject(i) ?: continue
+            val role = item.optString("role")
+            val text = item.optString("text")
+            if (role in listOf("user", "model") && text.isNotBlank()) hist.add(role to text)
+        }
+        while (hist.size > 40) hist.removeAt(0)
+    }
+    private fun ensureHistoryProfile(id: String) { if (historyProfileId != id) loadHistory(id) }
+    private fun addHistory(role: String, text: String) {
+        if (text.isBlank()) return
+        hist.add(role to text.take(8000))
+        while (hist.size > 40) hist.removeAt(0)
+        saveHistory()
+    }
+    private fun replaceLastModel(text: String) {
+        if (hist.lastOrNull()?.first == "model") { hist[hist.lastIndex] = "model" to text.take(8000); saveHistory() }
+        else addHistory("model", text)
+    }
     // Serialize incoming requests so rapid follow-ups are never run against a half-updated context.
     private val requestQueue = java.util.ArrayDeque<String>()
     private val requestQueueLock = Any()
@@ -79,6 +110,9 @@ object Brain {
     // Start a clean conversation without deleting the automatically saved Activity log.
     fun resetConversation() {
         hist.clear()
+        val profile = if (::app.isInitialized) AssistantProfiles.activeId(app) else ""
+        if (profile.isNotBlank()) p().edit().remove(historyKey(profile)).apply()
+        historyProfileId = profile
         lastU = ""
         lastA = ""
         pending = ""
@@ -109,6 +143,7 @@ object Brain {
         if (::app.isInitialized) return
         app = c.applicationContext
         Llm.migrateLegacyKeys(app)
+        loadHistory(AssistantProfiles.activeId(app))
         // Keep the active chat in process memory; persistent recall is supplied separately as context.
         tts = TextToSpeech(app) { s ->
             ttsReady = s == TextToSpeech.SUCCESS
@@ -279,6 +314,7 @@ object Brain {
                 val plan = Llm.sttPlan(); val wav = Ear.wav(pcm)
                 if (plan.kind == "chat") {
                     val assistantId = AssistantProfiles.activeId(app)
+                    ensureHistoryProfile(assistantId)
                     val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
                     val memory = JarvisMemory.promptContext(app, assistantId, "(voice message)") + "\n" + connectorPromptContext()
                     val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId)
@@ -311,13 +347,13 @@ object Brain {
         val steps = routineFor(t)
         if (steps != null) { runRoutine(t, steps); return }
         val reply = say.ifBlank { "Okay" }
-        hist.add("user" to t); hist.add("model" to reply)
+        addHistory("user", t); addHistory("model", reply)
         JarvisMemory.addTurn(app, assistantId, t, reply)
         runActs(acts) { results, agentReply ->
             val finalReply = agentReply ?: (reply + if (results.isBlank()) "" else "\n\n" + results)
             main.post {
                 if (agentReply != null) {
-                    if (hist.lastOrNull()?.first == "model") hist[hist.lastIndex] = "model" to agentReply
+                    replaceLastModel(agentReply)
                     JarvisMemory.addTurn(app, assistantId, t, agentReply)
                 }
                 done(t, finalReply)
@@ -370,6 +406,7 @@ object Brain {
         val was = speaking
         if (was) interrupt()
         val assistantId = AssistantProfiles.activeId(app)
+        ensureHistoryProfile(assistantId)
         val q = Tools.quick(next)
         if (q != null) {
             if (q.isEmpty()) { if (!was) resume(); finishQueuedRequest() }
@@ -406,12 +443,12 @@ object Brain {
 
     /** Local phone/app actions bypass the LLM path, so persist them for follow-up turns. */
     private fun rememberImmediateTurn(user: String, reply: String, assistantId: String) {
-        hist.add("user" to user)
-        hist.add("model" to reply)
+        addHistory("user", user)
+        addHistory("model", reply)
         JarvisMemory.addTurn(app, assistantId, user, reply)
     }
 
-    private fun done(u: String, a: String) {
+    private fun done(u: String, a: String, speech: String = a) {
         pending = ""; lastU = u; lastA = a
         if (flag("privacy_activity_log", true)) {
             val l = arr("act")
@@ -419,8 +456,8 @@ object Brain {
             val n = JSONArray(); for (i in maxOf(0, l.length() - 50) until l.length()) n.put(l.get(i))
             p().edit().putString("act", n.toString()).apply()
         }
-        if (on && a.isNotBlank()) {
-            speak(a)
+        if (on && speech.isNotBlank()) {
+            speak(speech)
         } else {
             changeState(if (on) "Listening" else "Standby")
             finishQueuedRequest()
@@ -444,40 +481,43 @@ object Brain {
         val assistantId = AssistantProfiles.activeId(app)
         Thread {
             try {
-                hist.add("user" to prompt)
+                ensureHistoryProfile(assistantId)
+                addHistory("user", prompt)
                 val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
                 val memory = JarvisMemory.promptContext(app, assistantId, prompt) + "\n" + connectorPromptContext()
                 val raw = Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
                 val j = Llm.parse(raw)
                 val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
+                val display = if (j == null) raw else j.optString("display", "").ifBlank { say }
                 runActs(j?.optJSONArray("actions")) { results, agentReply ->
                     if (agentReply != null) {
-                        hist.add("model" to agentReply)
+                        addHistory("model", agentReply)
                         JarvisMemory.addTurn(app, assistantId, prompt, agentReply)
-                        main.post { done(shown, agentReply) }
+                        main.post { done(shown, agentReply, agentReply) }
                     } else if (results.isBlank()) {
-                        hist.add("model" to say)
-                        JarvisMemory.addTurn(app, assistantId, prompt, say)
-                        main.post { done(shown, say) }
+                        addHistory("model", display)
+                        JarvisMemory.addTurn(app, assistantId, prompt, display)
+                        main.post { done(shown, display, say) }
                     } else {
                         try {
                             val synthesisPrompt = "SYNTHESIS ONLY: Do not run another web search or perform actions. The user asked: $prompt\n\nUse the following live search results and page text to answer the user's request. Prefer information from pages marked as actually read, distinguish unavailable pages, compare evidence where useful, and include the exact source URLs as citations for factual claims. Do not repeat raw page dumps.\n\n$results"
                             val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
                             val finalJson = Llm.parse(finalRaw)
                             val finalSay = if (finalJson == null) finalRaw else finalJson.optString("say", "").ifBlank { say }
-                            hist.add("model" to finalSay)
-                            JarvisMemory.addTurn(app, assistantId, prompt, finalSay)
-                            main.post { done(shown, finalSay) }
+                            val finalDisplay = finalJson?.optString("display", "")?.ifBlank { finalSay } ?: finalSay
+                            addHistory("model", finalDisplay)
+                            JarvisMemory.addTurn(app, assistantId, prompt, finalDisplay)
+                            main.post { done(shown, finalDisplay, finalSay) }
                         } catch (researchError: Exception) {
                             val fallback = say + "\n\nवेब स्रोत मिल गए हैं, लेकिन उनका सार तैयार नहीं हो पाया। नीचे स्रोतों की जानकारी देखें।"
-                            hist.add("model" to fallback)
+                            addHistory("model", fallback)
                             JarvisMemory.addTurn(app, assistantId, prompt, fallback)
-                            main.post { done(shown, fallback) }
+                            main.post { done(shown, fallback, fallback) }
                         }
                     }
                 }
             } catch (e: Exception) {
-                if (hist.lastOrNull()?.first == "user") hist.removeAt(hist.lastIndex)
+                if (hist.lastOrNull()?.first == "user") { hist.removeAt(hist.lastIndex); saveHistory() }
                 main.post { fail(e, shown) }
             }
         }.start()
