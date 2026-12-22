@@ -46,6 +46,7 @@ object RealtimeVoiceEngine {
     @Volatile private var onTranscript: ((String, String) -> Unit)? = null
     @Volatile private var onError: ((String) -> Unit)? = null
     private var app: Context? = null
+    private var webRtcInitialized = false
 
     @Synchronized
     fun start(
@@ -70,7 +71,7 @@ object RealtimeVoiceEngine {
     private fun notifyState(value: String) { main.post { onState?.invoke(value) } }
     private fun fail(message: String) {
         if (!running.getAndSet(false)) return
-        cleanup()
+        Thread({ cleanup() }, "Jarvis-live-cleanup").start()
         main.post { onError?.invoke(message) }
     }
 
@@ -116,7 +117,6 @@ object RealtimeVoiceEngine {
             })
 
             val localSet = CountDownLatch(1)
-            val offerReady = CountDownLatch(1)
             var offerSdp = ""
             pc.createOffer(object : SdpObserver {
                 override fun onCreateSuccess(description: SessionDescription) {
@@ -124,13 +124,13 @@ object RealtimeVoiceEngine {
                     pc.setLocalDescription(object : SdpObserver {
                         override fun onCreateSuccess(description: SessionDescription) {}
                         override fun onSetSuccess() { localSet.countDown() }
-                        override fun onCreateFailure(error: String) { offerReady.countDown() }
-                        override fun onSetFailure(error: String) { offerReady.countDown() }
+                        override fun onCreateFailure(error: String) { localSet.countDown() }
+                        override fun onSetFailure(error: String) { localSet.countDown() }
                     }, description)
                 }
                 override fun onSetSuccess() {}
-                override fun onCreateFailure(error: String) { offerReady.countDown() }
-                override fun onSetFailure(error: String) { offerReady.countDown() }
+                override fun onCreateFailure(error: String) { localSet.countDown() }
+                override fun onSetFailure(error: String) { localSet.countDown() }
             }, MediaConstraints())
             if (!localSet.await(15, TimeUnit.SECONDS)) throw IllegalStateException("Local WebRTC offer तैयार नहीं हुआ।")
             if (offerSdp.isBlank()) throw IllegalStateException("WebRTC ने खाली SDP offer दिया।")
@@ -175,9 +175,12 @@ object RealtimeVoiceEngine {
         if (factory != null) return
         synchronized(this) {
             if (factory != null) return
-            PeerConnectionFactory.initialize(
-                PeerConnectionFactory.InitializationOptions.builder(ctx).createInitializationOptions()
-            )
+            if (!webRtcInitialized) {
+                PeerConnectionFactory.initialize(
+                    PeerConnectionFactory.InitializationOptions.builder(ctx).createInitializationOptions()
+                )
+                webRtcInitialized = true
+            }
             val module = JavaAudioDeviceModule.builder(ctx)
                 .setUseHardwareAcousticEchoCanceler(true)
                 .setUseHardwareNoiseSuppressor(true)
@@ -291,16 +294,20 @@ object RealtimeVoiceEngine {
     }
 
     fun stop() {
-        if (!running.get()) { cleanup(); return }
+        if (!running.getAndSet(false)) {
+            Thread({ cleanup() }, "Jarvis-live-cleanup").start()
+            return
+        }
         val dc = channel
-        try {
-            if (dc?.state() == DataChannel.State.OPEN) {
-                dc.send(DataChannel.Buffer(ByteBuffer.wrap("""{"type":"session.close"}""".toByteArray()), false))
-                closedLatch.await(2500, TimeUnit.MILLISECONDS)
-            }
-        } catch (_: Exception) {}
-        running.set(false)
-        cleanup()
+        Thread({
+            try {
+                if (dc?.state() == DataChannel.State.OPEN) {
+                    dc.send(DataChannel.Buffer(ByteBuffer.wrap("""{"type":"session.close"}""".toByteArray()), false))
+                    closedLatch.await(2500, TimeUnit.MILLISECONDS)
+                }
+            } catch (_: Exception) {}
+            cleanup()
+        }, "Jarvis-live-stop").start()
     }
 
     private fun cleanup() {
