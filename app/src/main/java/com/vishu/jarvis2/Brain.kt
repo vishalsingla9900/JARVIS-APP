@@ -38,6 +38,7 @@ object Brain {
     private var sr: SpeechRecognizer? = null
     @Volatile private var forceAndroidStt = false
     private var sm: SensorManager? = null
+    // Full in-session conversation history. Never reduce this to only the latest exchange.
     private val hist = ArrayList<Pair<String, String>>()
     // Serialize incoming requests so rapid follow-ups are never run against a half-updated context.
     private val requestQueue = java.util.ArrayDeque<String>()
