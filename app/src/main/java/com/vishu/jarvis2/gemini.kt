@@ -371,7 +371,7 @@ You may get SCREEN text of the current app; use it to answer questions about the
                         } else text
                         input.put(JSONObject().put("role", role).put("content", content))
                     }
-                    val body = JSONObject().put("model", model).put("instructions", sys).put("input", input)
+                    val body = JSONObject().put("model", model).put("instructions", sys).put("input", input).put("max_output_tokens", 600)
                     val response = JSONObject(post(c.base.trimEnd('/') + "/responses",
                         mapOf("Authorization" to "Bearer " + c.key.trim()), body.toString()))
                     val output = response.optJSONArray("output") ?: JSONArray()
