@@ -315,16 +315,34 @@ You may get SCREEN text of the current app; use it to answer questions about the
     private fun audioPart(wav: ByteArray) = JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/wav").put("data", Base64.encodeToString(wav, Base64.NO_WRAP)))
     private fun imagePart(jpeg: ByteArray) = JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
 
-    /** Adaptive reasoning is selected at runtime; explicit settings always take priority. */
+    /** Adaptive reasoning is selected from task complexity; explicit settings always win. */
     private fun reasoningEffort(hist: List<Pair<String, String>>): String {
-        val configured = Brain.p().getString("gpt_reasoning", "auto") ?: "auto"
-        if (configured != "auto") return configured
+        val configured = (Brain.p().getString("gpt_reasoning", "auto") ?: "auto").lowercase()
+        if (configured != "auto") return when (configured) {
+            "max", "maximum", "extra_high", "extra-high" -> "xhigh"
+            "low", "medium", "high", "xhigh" -> configured
+            else -> "medium"
+        }
+
         val query = hist.lastOrNull { it.first == "user" }?.second.orEmpty().lowercase()
-        val deep = listOf("research", "compare", "analyze", "analysis", "debug", "architecture",
-            "step by step", "investigate", "troubleshoot", "कोड", "अपग्रेड", "रिसर्च", "तुलना", "विश्लेषण", "गहराई")
-            .any { query.contains(it) }
-        val complex = query.length > 500 || Regex("\\b(multiple|entire|complete|end.to.end|multi.step|advanced)\\b").containsMatchIn(query)
-        return when { complex -> "xhigh"; deep -> "high"; else -> "medium" }
+        var score = 0
+        val deepSignals = listOf(
+            "research", "compare", "analyze", "analysis", "debug", "architecture", "investigate",
+            "troubleshoot", "root cause", "trade-off", "step by step", "end to end", "multi-step",
+            "complete project", "review this code", "security", "performance",
+            "रिसर्च", "तुलना", "विश्लेषण", "गहराई", "समस्या ढूँढ", "डिबग", "आर्किटेक्चर", "अपग्रेड"
+        )
+        score += deepSignals.count { query.contains(it) } * 2
+        if (query.length > 1200) score += 3 else if (query.length > 500) score += 2 else if (query.length > 220) score += 1
+        if (Regex("\\b(first|then|after that|finally|multiple|entire|complete|advanced|all features)\\b").containsMatchIn(query)) score += 2
+        if (Regex("\\b(compare|versus|vs\\.?|pros and cons|options)\\b").containsMatchIn(query)) score += 1
+        if (query.count { it == '\\n' } >= 3) score += 1
+        return when {
+            score >= 7 -> "xhigh"
+            score >= 3 -> "high"
+            score == 0 -> "low"
+            else -> "medium"
+        }
     }
 
     /** Native web search plus two narrowly scoped, app-owned functions. */
@@ -410,11 +428,13 @@ You may get SCREEN text of the current app; use it to answer questions about the
         val effort = reasoningEffort(hist)
         fun request(payload: JSONObject) = JSONObject(post(c.base.trimEnd('/') + "/responses",
             mapOf("Authorization" to "Bearer " + c.key.trim()), payload.toString()))
+        val verbosity = if (effort == "xhigh" || effort == "high") "high" else "medium"
+        val outputLimit = if (effort == "xhigh") 5000 else 3500
         var response = request(JSONObject().put("model", model).put("instructions", sys).put("input", input)
             .put("reasoning", JSONObject().put("effort", effort))
-            .put("text", JSONObject().put("verbosity", "medium")).put("max_output_tokens", 3000)
+            .put("text", JSONObject().put("verbosity", verbosity)).put("max_output_tokens", outputLimit)
             .put("tools", responseTools()).put("tool_choice", "auto").put("max_tool_calls", 6))
-        for (round in 0 until 4) {
+        for (round in 0 until 6) {
             val output = response.optJSONArray("output") ?: JSONArray()
             val calls = ArrayList<JSONObject>()
             for (i in 0 until output.length()) {
@@ -422,27 +442,31 @@ You may get SCREEN text of the current app; use it to answer questions about the
                 if (item.optString("type") == "function_call") calls.add(item)
             }
             if (calls.isEmpty()) return responseText(response).ifBlank {
-                throw Exception("Responses API returned no final text.")
+                val status = response.optString("status")
+                throw Exception(if (status == "incomplete") "The AI response was incomplete. Please retry with a shorter request." else "Responses API returned no final text.")
             }
+            if (calls.size > 6) throw Exception("The AI requested more than the allowed six tool calls in one round.")
             val toolOutputs = JSONArray()
-            for (call in calls.take(4)) {
+            for (call in calls) {
+                val callId = call.optString("call_id").trim()
+                if (callId.isBlank()) throw Exception("A tool call did not include its required call ID.")
                 val result = try {
                     executeResponseFunction(call.optString("name"), call.optString("arguments", "{}"))
                 } catch (e: Exception) {
                     "Tool failed safely: " + (e.message ?: "unknown error")
                 }
                 toolOutputs.put(JSONObject().put("type", "function_call_output")
-                    .put("call_id", call.optString("call_id")).put("output", result.take(12000)))
+                    .put("call_id", callId).put("output", result.take(12000)))
             }
             val responseId = response.optString("id")
             if (responseId.isBlank()) throw Exception("Tool call response did not include a continuation ID.")
             response = request(JSONObject().put("model", model).put("instructions", sys).put("previous_response_id", responseId)
                 .put("input", toolOutputs).put("reasoning", JSONObject().put("effort", effort))
-                .put("text", JSONObject().put("verbosity", "medium")).put("max_output_tokens", 3000)
+                .put("text", JSONObject().put("verbosity", verbosity)).put("max_output_tokens", outputLimit)
                 .put("tools", responseTools()).put("tool_choice", "auto").put("max_tool_calls", 6))
         }
         return responseText(response).ifBlank {
-            throw Exception("The AI reached its safe tool-call limit before producing a final answer.")
+            throw Exception("The AI reached its six-round tool execution limit before producing a final answer.")
         }
     }
 
