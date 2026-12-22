@@ -453,6 +453,7 @@ class MainActivity : Activity() {
     private fun startNewChat() {
         val count = Brain.arr("act").length()
         Brain.p().edit().putInt("chat_start_index", count).apply()
+        Brain.publishResearch("")
         Brain.resetConversation()
         show(0)
     }
