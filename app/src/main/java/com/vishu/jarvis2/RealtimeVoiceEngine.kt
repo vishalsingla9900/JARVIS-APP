@@ -486,7 +486,10 @@ object RealtimeVoiceEngine {
             "execute_phone_task" -> {
                 val goal = args.optString("goal").trim()
                 if (goal.isBlank()) "No phone task was supplied."
-                else Agent.run(goal)
+                else {
+                    val previousBusy = Brain.busy
+                    try { Agent.run(goal) } finally { Brain.busy = previousBusy }
+                }
             }
             "remember_user_fact" -> {
                 val key = args.optString("key").trim()
