@@ -278,7 +278,7 @@ object Brain {
                 if (plan.kind == "chat") {
                     val assistantId = AssistantProfiles.activeId(app)
                     val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
-                    val memory = JarvisMemory.promptContext(app, assistantId, h) + "\n" + connectorPromptContext()
+                    val memory = JarvisMemory.promptContext(app, assistantId, "(voice message)") + "\n" + connectorPromptContext()
                     val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId)
                     val j = Llm.parse(raw)
                     val h = j?.optString("heard", "") ?: ""; val say = j?.optString("say", "") ?: ""; val acts = j?.optJSONArray("actions")
