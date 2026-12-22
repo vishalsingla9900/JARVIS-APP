@@ -50,10 +50,11 @@ object RealtimeVoiceEngine {
     @Volatile private var oldSpeaker = false
     @Volatile private var audioManager: AudioManager? = null
     @Volatile private var onState: ((String) -> Unit)? = null
-    @Volatile private var onTranscript: ((String, String) -> Unit)? = null
+    @Volatile private var onTranscript: ((String, String, Boolean) -> Unit)? = null
     @Volatile private var onError: ((String) -> Unit)? = null
     private var app: Context? = null
     private var webRtcInitialized = false
+    @Volatile private var teardownLatch = CountDownLatch(0)
 
     @Synchronized
     fun start(
@@ -72,14 +73,23 @@ object RealtimeVoiceEngine {
         running.set(true)
         closedLatch = CountDownLatch(1)
         startedLatch = CountDownLatch(1)
+        synchronized(transcriptLock) { userTranscript.setLength(0); assistantTranscript.setLength(0) }
+        val previousTeardown = teardownLatch
         notifyState("Connecting to GPT-Live…")
-        Thread({ connect(userContext, history) }, "Jarvis-GPT-Live").start()
+        Thread({
+            try { previousTeardown.await(17, TimeUnit.SECONDS) } catch (_: Exception) {}
+            if (running.get()) connect(userContext, history)
+        }, "Jarvis-GPT-Live").start()
     }
 
     private fun notifyState(value: String) { main.post { onState?.invoke(value) } }
     private fun fail(message: String) {
         if (!running.getAndSet(false)) return
-        Thread({ cleanup() }, "Jarvis-live-cleanup").start()
+        val completed = CountDownLatch(1)
+        teardownLatch = completed
+        Thread({
+            try { cleanup() } finally { completed.countDown() }
+        }, "Jarvis-live-cleanup").start()
         main.post { onError?.invoke(message) }
     }
 
@@ -332,10 +342,9 @@ object RealtimeVoiceEngine {
     }
 
     fun stop() {
-        if (!running.getAndSet(false)) {
-            Thread({ cleanup() }, "Jarvis-live-cleanup").start()
-            return
-        }
+        if (!running.getAndSet(false)) return
+        val completed = CountDownLatch(1)
+        teardownLatch = completed
         val dc = channel
         Thread({
             try {
@@ -344,7 +353,7 @@ object RealtimeVoiceEngine {
                     closedLatch.await(15, TimeUnit.SECONDS)
                 }
             } catch (_: Exception) {}
-            cleanup()
+            try { cleanup() } finally { completed.countDown() }
         }, "Jarvis-live-stop").start()
     }
 
