@@ -2,6 +2,7 @@ package com.vishu.jarvis2
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.util.Log
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
@@ -56,7 +57,9 @@ object ElevenLabsSpeaker {
                         )
                     }
                     if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                        throw IOException("Voice service returned HTTP ${connection.responseCode}")
+                        val code = connection.responseCode
+                        val details = connection.errorStream?.bufferedReader()?.use { it.readText() }?.take(300).orEmpty()
+                        throw IOException("Voice service returned HTTP $code${if (details.isNotBlank()) ": $details" else ""}")
                     }
                     connection.inputStream.use { it.readBytes() }
                 } finally {
@@ -119,8 +122,9 @@ object ElevenLabsSpeaker {
                         }
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 downloaded?.delete()
+                Log.w("ElevenLabsSpeaker", "Cloud TTS failed; using the existing Android fallback: ${e.message}")
                 main.post {
                     if (token == currentGeneration()) onUnavailable()
                 }
