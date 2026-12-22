@@ -81,9 +81,12 @@ object Tools {
         var s = raw.lowercase(Locale.ROOT).trim().replace(Regex("\\s+"), " ")
         s = s.replace(Regex("^(?:व्हाट्सएप|वाट्सएप|व्हाट्सऐप|वॉट्सऐप|वॉट्सएप)"), "whatsapp")
             .replace(Regex("^(?:यूट्यूब)"), "youtube")
-        // The next rule normalizes common ASR substitutions such as "ghar" -> "open".
-        s = s.replace(Regex("^(whatsapp|youtube|instagram|facebook|telegram|chrome|google maps|maps)\\s+(?:कर|घर)$"), "$1 open")
-        s = s.replace(Regex("^(?:व्हाट्सएप|वाट्सएप)\\s+(?:खोलो|खोल|करो|घर)$"), "whatsapp open")
+        // Normalize Hindi ASR output for app-launch commands before contact/AI routing.
+        // Keep this scoped to a known app name followed by an opening verb.
+        s = s.replace(
+            Regex("^(whatsapp|youtube|instagram|facebook|telegram|chrome|google maps|maps|gmail)\\s+(?:ओपन|खोलो|खोल|खोलना|करो|कर|घर)$"),
+            "$1 open"
+        )
         return s
     }
 
