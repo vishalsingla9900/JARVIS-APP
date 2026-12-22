@@ -251,16 +251,31 @@ object Tools {
 
     // ---------- contacts, calls, messages ----------
     fun resolve(name: String): String? {
-        if (name.count { it.isDigit() } >= 7) return name
-        if (!granted(Manifest.permission.READ_CONTACTS)) { note = "Allow Contacts permission in JARVIS Settings so I can find $name."; toast(note); return null }
-        val seen = LinkedHashMap<String, String>()
-        ctx().contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.NUMBER, Phone.DISPLAY_NAME), Phone.DISPLAY_NAME + " LIKE ?", arrayOf("%" + name.trim() + "%"), null)?.use { c ->
-            while (c.moveToNext()) { val nm = c.getString(1) ?: continue; if (!seen.containsKey(nm)) seen[nm] = c.getString(0) ?: "" }
+        val query = name.trim()
+        if (query.count { it.isDigit() } >= 7) return query
+        if (!granted(Manifest.permission.READ_CONTACTS)) {
+            note = "Contacts permission चाहिए ताकि $query को ढूँढ सकूँ। JARVIS Settings में Contacts permission चालू करो।"
+            toast(note)
+            return null
         }
-        if (seen.isEmpty()) { note = "I couldn't find $name in your contacts."; toast(note); return null }
-        val exact = seen.keys.firstOrNull { it.equals(name.trim(), true) }
-        if (seen.size > 1 && exact == null) { note = "Several contacts match: " + seen.keys.take(4).joinToString(", ") + ". Say the full name."; toast(note); return null }
-        return seen[exact ?: seen.keys.first()]
+        // Use the shared Hindi/Hinglish-aware resolver instead of SQL LIKE alone.
+        // This handles common speech-recognition spelling differences while refusing
+        // close ties rather than silently selecting the wrong person.
+        val matches = ContactResolver.findAll(ctx(), query, min = 0.72)
+        if (matches.isEmpty() || matches.first().score < 0.78) {
+            note = "$query नाम का contact नहीं मिला। नाम एक बार साफ़ बोल दो।"
+            toast(note)
+            return null
+        }
+        val best = matches.first()
+        val ambiguous = matches.drop(1).takeWhile { best.score - it.score < 0.08 }
+        if (ambiguous.isNotEmpty()) {
+            val names = (listOf(best) + ambiguous).take(4).joinToString(", ") { it.name }
+            note = "इस नाम से कई contacts मिल रहे हैं: $names। किसको भेजना है?"
+            toast(note)
+            return null
+        }
+        return best.number
     }
 
     fun norm(num: String): String {
