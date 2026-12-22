@@ -374,9 +374,9 @@ You may get SCREEN text of the current app; use it to answer questions about the
             }
         }
         if (citations.isNotEmpty()) {
-            textOut.append("\\n\\nSources:\\n")
+            textOut.append("\n\nSources:\n")
             citations.entries.take(8).forEach { (url, title) ->
-                textOut.append("• ").append(title).append(" — ").append(url).append('\\n')
+                textOut.append("• ").append(title).append(" — ").append(url).append('\n')
             }
         }
         return textOut.toString()
