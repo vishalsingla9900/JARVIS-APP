@@ -81,7 +81,7 @@ object Tools {
         var s = raw.lowercase(Locale.ROOT).trim().replace(Regex("\\s+"), " ")
         s = s.replace(Regex("^(?:व्हाट्सएप|वाट्सएप|व्हाट्सऐप|वॉट्सऐप|वॉट्सएप)"), "whatsapp")
             .replace(Regex("^(?:यूट्यूब)"), "youtube")
-        s = s.replace(Regex("^(whatsapp|youtube|instagram|facebook|telegram|chrome|google maps|maps)\\s+घर$"), "${')
+        // The next rule normalizes common ASR substitutions such as "ghar" -> "open".
         s = s.replace(Regex("^(whatsapp|youtube|instagram|facebook|telegram|chrome|google maps|maps)\\s+(?:कर|घर)$"), "$1 open")
         s = s.replace(Regex("^(?:व्हाट्सएप|वाट्सएप)\\s+(?:खोलो|खोल|करो|घर)$"), "whatsapp open")
         return s
