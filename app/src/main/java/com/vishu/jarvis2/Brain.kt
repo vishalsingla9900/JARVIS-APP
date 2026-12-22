@@ -315,7 +315,13 @@ object Brain {
         JarvisMemory.addTurn(app, assistantId, t, reply)
         runActs(acts) { results, agentReply ->
             val finalReply = agentReply ?: (reply + if (results.isBlank()) "" else "\n\n" + results)
-            main.post { done(t, finalReply) }
+            main.post {
+                if (agentReply != null) {
+                    if (hist.lastOrNull()?.first == "model") hist[hist.lastIndex] = "model" to agentReply
+                    JarvisMemory.addTurn(app, assistantId, t, agentReply)
+                }
+                done(t, finalReply)
+            }
         }
     }
 
@@ -413,8 +419,12 @@ object Brain {
             val n = JSONArray(); for (i in maxOf(0, l.length() - 50) until l.length()) n.put(l.get(i))
             p().edit().putString("act", n.toString()).apply()
         }
-        changeState(if (on) "Listening" else "Standby")
-        finishQueuedRequest()
+        if (on && a.isNotBlank()) {
+            speak(a)
+        } else {
+            changeState(if (on) "Listening" else "Standby")
+            finishQueuedRequest()
+        }
     }
 
     private fun fail(e: Exception, shown: String) {
@@ -697,13 +707,19 @@ Use these actions only for explicit requests to access the user's Google account
         if (e.speak(t, TextToSpeech.QUEUE_FLUSH, null, "u" + System.nanoTime()) != TextToSpeech.SUCCESS) finishSpeak()
     }
 
+    private fun hasQueuedRequests(): Boolean = synchronized(requestQueueLock) { requestQueue.isNotEmpty() }
+
     private fun finishSpeak() {
         ElevenLabsSpeaker.stop()
         main.removeCallbacks(watch)
         speaking = false
         busy = false
         unreg()
-        if (on) { changeState("Listening"); listen() } else changeState("Standby")
+        if (on) {
+            changeState("Listening")
+            if (!hasQueuedRequests()) listen()
+        } else changeState("Standby")
+        finishQueuedRequest()
     }
 
     private fun reg() {
