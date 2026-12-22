@@ -181,16 +181,31 @@ object JarvisVoice {
         last = clean
         onSaid?.invoke(clean)
         if (!replyOn) return
-        val t = tts
-        if (!ready || t == null) {
-            init(ctx) { speak(ctx, text) }
-            return
-        }
-        applyVoice(ctx, t, clean)
         val profileId = AssistantProfiles.activeId(ctx)
         val r = oneShotRate ?: AssistantProfiles.rate(ctx, profileId)
         oneShotRate = null
-        t.setSpeechRate(r)
+        speaking = true
+        onState?.invoke("speaking")
+        ElevenLabsSpeaker.speak(
+            ctx.applicationContext, clean, r, volume,
+            onStarted = {},
+            onUnavailable = { speakLocal(ctx, clean, profileId, r) },
+            onCompleted = {
+                speaking = false
+                lastTtsEndAt = SystemClock.elapsedRealtime()
+                onState?.invoke(if (awake) "listening" else "sleeping")
+            }
+        )
+    }
+
+    private fun speakLocal(ctx: Context, clean: String, profileId: String, speechRate: Float) {
+        val t = tts
+        if (!ready || t == null) {
+            init(ctx) { speakLocal(ctx, clean, profileId, speechRate) }
+            return
+        }
+        applyVoice(ctx, t, clean)
+        t.setSpeechRate(speechRate)
         t.setPitch(AssistantProfiles.pitch(ctx, profileId))
         val params = Bundle()
         params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
@@ -198,11 +213,13 @@ object JarvisVoice {
     }
 
     fun stop() {
+        ElevenLabsSpeaker.stop()
         tts?.stop()
         speaking = false
     }
 
     fun shutdown() {
+        ElevenLabsSpeaker.stop()
         tts?.stop()
         tts?.shutdown()
         tts = null
