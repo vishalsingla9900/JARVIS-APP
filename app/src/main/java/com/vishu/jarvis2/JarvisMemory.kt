@@ -12,8 +12,8 @@ object JarvisMemory {
     private const val LEGACY_PREF = "jarvis_memory"
     private const val FACTS = "facts"
     private const val TURNS = "turns"
-    private const val MAX_TURNS = 2000
-    private const val MAX_TURN_CHARS = 1600
+    private const val MAX_TURNS = 2500
+    private const val MAX_TURN_CHARS = 8000
     private const val MAX_FACTS = 60
     private const val ENABLED = "memory_enabled"
 
@@ -157,7 +157,7 @@ object JarvisMemory {
                     val score = terms.count { hay.contains(it) }
                     if (score > 0) Triple(score, index, pair) else null
                 }.sortedWith(compareByDescending<Triple<Int, Int, Pair<String, String>>> { it.first }.thenByDescending { it.second })
-                    .take(24).sortedBy { it.second }.map { it.third }
+                    .take(2050).sortedBy { it.second }.map { it.third }
             if (relevant.isNotEmpty()) {
                 sb.append("Relevant older conversation memories (matched to the current request):\n")
                 relevant.forEach { (u, a) -> sb.append("User: ").append(u).append('\n').append(AssistantProfiles.displayName(assistantId)).append(": ").append(a).append('\n') }
