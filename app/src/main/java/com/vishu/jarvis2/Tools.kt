@@ -41,7 +41,8 @@ object Tools {
 
     /** Returns null = not a local command, "" = handled silently, text = reply. */
     fun quick(t: String): String? {
-        val l = t.lowercase().trim()
+        val raw = t.trim()
+        val l = normalizeVoiceCommand(raw)
         val short = l.length <= 30
         if (short && has(l, "^(pause listening|stop listening|listening band|सुनना बंद)")) return Brain.pause()
         if (short && has(l, "^(bas|stop|never ?mind|ruk|ruko|chup|बस|रुको|रुक|चुप)(\\s|$)")) { Agent.stop(); return "" }
@@ -57,12 +58,45 @@ object Tools {
         waLocal(l)?.let { return it }
         callLocal(l)?.let { return it }
         Skills.match(l)?.let { return it }
-        val m = Regex("^(?:open|launch|start)\\s+(.+)$").find(l)
-            ?: Regex("^(.+?)\\s+(?:kholo|khol do|khol de|chalu karo|chalu kar do|open karo|खोलो|खोल दो|चालू करो|चालू कर दो)$").find(l)
-        if (m != null && m.groupValues[1].length < 30) { val n = m.groupValues[1]; if (openApp(n)) return "Opening $n" }
+        // Resolve short app-launch commands locally before asking the AI. Accept
+        // both English/Hinglish word order and common Hindi speech-recognition variants.
+        val appName = Regex("^(?:please\\s+)?(?:open|launch|start|khol|kholo|kholna|खोल|खोलो|खोलना|चालू करो|चला)\\s+(.+?)(?:\\s+(?:app|application))?$").find(l)?.groupValues?.get(1)
+            ?: Regex("^(.+?)\\s+(?:open|launch|start|khol|kholo|khol do|khol de|kar|karo|kar do|kardo|ghar|खोल|खोलो|खोल दो|खोल दे|कर|करो|कर दो|घर)(?:\\s+(?:app|application))?$").find(l)?.groupValues?.get(1)
+        if (!appName.isNullOrBlank() && appName.length < 45) {
+            val n = appName.trim().removeSuffix(" app")
+            if (openApp(n)) return "Opening $n"
+            // A URL or a recognizable domain is a website request, not a missing app.
+            val url = normalizeWebsiteUrl(n)
+            if (url != null && MainActivity.openWebsite(url)) return "Opening $url"
+        }
         return null
     }
 
+
+    /**
+     * Repairs only high-confidence command-context ASR substitutions. Do not globally
+     * replace Hindi words: "ghar" is valid user content outside an app-opening command.
+     */
+    private fun normalizeVoiceCommand(raw: String): String {
+        var s = raw.lowercase(Locale.ROOT).trim().replace(Regex("\\s+"), " ")
+        s = s.replace(Regex("^(?:व्हाट्सएप|वाट्सएप|व्हाट्सऐप|वॉट्सऐप|वॉट्सएप)"), "whatsapp")
+            .replace(Regex("^(?:यूट्यूब)"), "youtube")
+        s = s.replace(Regex("^(whatsapp|youtube|instagram|facebook|telegram|chrome|google maps|maps)\\s+घर$"), "$1 open")
+        s = s.replace(Regex("^(whatsapp|youtube|instagram|facebook|telegram|chrome|google maps|maps)\\s+(?:कर|घर)$"), "$1 open")
+        s = s.replace(Regex("^(?:व्हाट्सएप|वाट्सएप)\\s+(?:खोलो|खोल|करो|घर)$"), "whatsapp open")
+        return s
+    }
+
+    private fun normalizeWebsiteUrl(value: String): String? {
+        val v = value.trim().removeSuffix("/")
+        if (v.matches(Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE))) return v
+        if (v.matches(Regex("(?:www\\.)?[a-z0-9-]+(?:\\.[a-z]{2,})(?:/[^\\s]*)?", RegexOption.IGNORE_CASE))) return "https://" + v
+        val known = mapOf("google" to "https://www.google.com", "youtube" to "https://www.youtube.com",
+            "gmail" to "https://mail.google.com", "facebook" to "https://www.facebook.com",
+            "instagram" to "https://www.instagram.com", "chatgpt" to "https://chatgpt.com",
+            "whatsapp web" to "https://web.whatsapp.com", "wikipedia" to "https://www.wikipedia.org")
+        return known[v.lowercase(Locale.ROOT)]
+    }
 
     private val waRe = listOf(
         Regex("^(?:send )?(?:whatsapp|व्हाट्सएप|वाट्सएप|व्हाट्सऐप|वॉट्सऐप|वॉट्सएप)(?: message| msg)?(?: to)?\\s+(.+?)\\s+(?:ko|को)\\s+(?:bolo|bol do|bhejo|bhej do|likho|message|msg|बोलो|बोल दो|भेजो|भेज दो|लिखो|मैसेज)\\s+(.+)$"),
