@@ -12,7 +12,8 @@ object JarvisMemory {
     private const val LEGACY_PREF = "jarvis_memory"
     private const val FACTS = "facts"
     private const val TURNS = "turns"
-    private const val MAX_TURNS = 200
+    private const val MAX_TURNS = 2000
+    private const val MAX_TURN_CHARS = 2400
     private const val MAX_FACTS = 60
     private const val ENABLED = "memory_enabled"
 
@@ -115,29 +116,54 @@ object JarvisMemory {
         val old = try { JSONArray(ApiKeyVault.reveal(prefs.getString(TURNS, "") ?: "").ifBlank { "[]" }) } catch (_: Exception) { JSONArray() }
         val all = ArrayList<JSONObject>()
         for (i in 0 until old.length()) old.optJSONObject(i)?.let { all.add(it) }
-        all.add(JSONObject().put("u", user.take(12000)).put("a", ai.take(12000)))
+        all.add(JSONObject().put("u", user.take(MAX_TURN_CHARS)).put("a", ai.take(MAX_TURN_CHARS)))
         val arr = JSONArray()
         all.takeLast(MAX_TURNS).forEach { arr.put(it) }
         prefs.edit().putString(TURNS, ApiKeyVault.protect(arr.toString())).apply()
     }
 
-    fun promptContext(ctx: Context): String = promptContext(ctx, AssistantProfiles.activeId(ctx))
-    fun promptContext(ctx: Context, assistantId: String): String {
+    /** Durable conversation pairs used to restore the active chat after an app restart. */
+    fun conversationTurns(ctx: Context, assistantId: String = AssistantProfiles.activeId(ctx)): List<Pair<String, String>> {
+        if (!isEnabled(ctx, assistantId)) return emptyList()
+        val arr = try { JSONArray(ApiKeyVault.reveal(sp(ctx, assistantId).getString(TURNS, "") ?: "").ifBlank { "[]" }) } catch (_: Exception) { JSONArray() }
+        val out = ArrayList<Pair<String, String>>()
+        for (i in 0 until arr.length()) {
+            val t = arr.optJSONObject(i) ?: continue
+            val u = t.optString("u").trim()
+            val a = t.optString("a").trim()
+            if (u.isNotEmpty() || a.isNotEmpty()) out.add(u to a)
+        }
+        return out
+    }
+
+    fun promptContext(ctx: Context): String = promptContext(ctx, AssistantProfiles.activeId(ctx), "")
+    fun promptContext(ctx: Context, assistantId: String): String = promptContext(ctx, assistantId, "")
+    fun promptContext(ctx: Context, assistantId: String, query: String): String {
         if (!isEnabled(ctx, assistantId)) return ""
         val sb = StringBuilder()
         val f = facts(ctx, assistantId)
         if (f.isNotEmpty()) {
-            sb.append("Private memory for ").append(AssistantProfiles.displayName(assistantId)).append(" only:\n")
-            f.forEach { (k, v) -> sb.append("- ").append(k).append(": ").append(v).append('\n') }
+            sb.append("Private memory for ").append(AssistantProfiles.displayName(assistantId)).append(" only:\\n")
+            f.forEach { (k, v) -> sb.append("- ").append(k).append(": ").append(v).append('\\n') }
         }
-        val arr = try { JSONArray(ApiKeyVault.reveal(sp(ctx, assistantId).getString(TURNS, "") ?: "").ifBlank { "[]" }) } catch (_: Exception) { JSONArray() }
-        if (arr.length() > 0) {
-            sb.append("Recent turns for this assistant only (use them to resolve short follow-ups and references):\n")
-            for (i in maxOf(0, arr.length() - MAX_TURNS) until arr.length()) {
-                val t = arr.optJSONObject(i) ?: continue
-                sb.append("User: ").append(t.optString("u")).append('\n')
-                sb.append(AssistantProfiles.displayName(assistantId)).append(": ").append(t.optString("a")).append('\n')
+        val turns = conversationTurns(ctx, assistantId)
+        if (turns.isNotEmpty()) {
+            val recentStart = maxOf(0, turns.size - 24)
+            val recent = turns.subList(recentStart, turns.size)
+            val terms = Regex("[\\\\p{L}\\\\p{N}]{3,}").findAll(query.lowercase()).map { it.value }.toSet()
+            val relevant = if (terms.isEmpty() || recentStart == 0) emptyList() else
+                turns.subList(0, recentStart).mapIndexedNotNull { index, pair ->
+                    val hay = (pair.first + " " + pair.second).lowercase()
+                    val score = terms.count { hay.contains(it) }
+                    if (score > 0) Triple(score, index, pair) else null
+                }.sortedWith(compareByDescending<Triple<Int, Int, Pair<String, String>>> { it.first }.thenByDescending { it.second })
+                    .take(8).sortedBy { it.second }.map { it.third }
+            if (relevant.isNotEmpty()) {
+                sb.append("Relevant older conversation memories (matched to the current request):\\n")
+                relevant.forEach { (u, a) -> sb.append("User: ").append(u).append('\\n').append(AssistantProfiles.displayName(assistantId)).append(": ").append(a).append('\\n') }
             }
+            sb.append("Most recent conversation turns (preserve names, targets, decisions and unfinished tasks):\\n")
+            recent.forEach { (u, a) -> sb.append("User: ").append(u).append('\\n').append(AssistantProfiles.displayName(assistantId)).append(": ").append(a).append('\\n') }
         }
         return sb.toString()
     }
