@@ -421,11 +421,27 @@ object Brain {
                 val raw = Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
                 val j = Llm.parse(raw)
                 val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
-                hist.add("model" to say)
-                JarvisMemory.addTurn(app, assistantId, prompt, say)
                 runActs(j?.optJSONArray("actions")) { results ->
-                    val finalSay = say + if (results.isBlank()) "" else "\n\n" + results
-                    main.post { done(shown, finalSay) }
+                    if (results.isBlank()) {
+                        hist.add("model" to say)
+                        JarvisMemory.addTurn(app, assistantId, prompt, say)
+                        main.post { done(shown, say) }
+                    } else {
+                        try {
+                            val synthesisPrompt = "SYNTHESIS ONLY: Do not run another web search or perform actions. The user asked: $prompt\\n\\nUse the following live search results and page text to answer the user's request. Prefer information from pages marked as actually read, distinguish unavailable pages, compare evidence where useful, and include the exact source URLs as citations for factual claims. Do not repeat raw page dumps.\\n\\n$results"
+                            val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
+                            val finalJson = Llm.parse(finalRaw)
+                            val finalSay = if (finalJson == null) finalRaw else finalJson.optString("say", "").ifBlank { say }
+                            hist.add("model" to finalSay)
+                            JarvisMemory.addTurn(app, assistantId, prompt, finalSay)
+                            main.post { done(shown, finalSay) }
+                        } catch (researchError: Exception) {
+                            val fallback = say + "\\n\\nवेब स्रोत मिल गए हैं, लेकिन उनका सार तैयार नहीं हो पाया। नीचे स्रोतों की जानकारी देखें।"
+                            hist.add("model" to fallback)
+                            JarvisMemory.addTurn(app, assistantId, prompt, fallback)
+                            main.post { done(shown, fallback) }
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 if (hist.lastOrNull()?.first == "user") hist.removeAt(hist.lastIndex)
