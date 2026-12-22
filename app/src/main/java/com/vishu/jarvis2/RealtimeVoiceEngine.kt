@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import livekit.org.webrtc.CandidatePairChangeEvent
 import livekit.org.webrtc.DataChannel
 import livekit.org.webrtc.IceCandidate
 import livekit.org.webrtc.MediaConstraints
@@ -229,7 +230,7 @@ object RealtimeVoiceEngine {
             if (newState == PeerConnection.PeerConnectionState.FAILED) fail("Realtime peer connection failed.")
         }
         override fun onStandardizedIceConnectionChange(newState: PeerConnection.IceConnectionState?) {}
-        override fun onSelectedCandidatePairChanged(event: PeerConnection.CandidatePairChangeEvent?) {}
+        override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent?) {}
     }
 
     private fun createServerSession(token: String, sdp: String, context: String): JSONObject {
@@ -310,7 +311,7 @@ object RealtimeVoiceEngine {
         }, "Jarvis-live-stop").start()
     }
 
-    private fun cleanup() {
+    @Synchronized private fun cleanup() {
         try { channel?.unregisterObserver() } catch (_: Exception) {}
         try { channel?.close() } catch (_: Exception) {}
         channel = null
