@@ -1,0 +1,327 @@
+package com.vishu.jarvis2
+
+import android.content.Context
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import livekit.org.webrtc.DataChannel
+import livekit.org.webrtc.IceCandidate
+import livekit.org.webrtc.MediaConstraints
+import livekit.org.webrtc.MediaStream
+import livekit.org.webrtc.PeerConnection
+import livekit.org.webrtc.PeerConnectionFactory
+import livekit.org.webrtc.RtpReceiver
+import livekit.org.webrtc.RtpTransceiver
+import livekit.org.webrtc.SdpObserver
+import livekit.org.webrtc.SessionDescription
+import livekit.org.webrtc.audio.JavaAudioDeviceModule
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Native Android WebRTC client for GPT-Live. Audio is carried on negotiated
+ * media tracks; the data channel is reserved for session events and transcripts.
+ */
+object RealtimeVoiceEngine {
+    private const val SESSION_URL = "https://jarvis-auth-api.vishal1604422.workers.dev/live/session"
+    private val main = Handler(Looper.getMainLooper())
+    private val running = AtomicBoolean(false)
+    @Volatile private var peer: PeerConnection? = null
+    @Volatile private var channel: DataChannel? = null
+    @Volatile private var factory: PeerConnectionFactory? = null
+    @Volatile private var audioModule: JavaAudioDeviceModule? = null
+    @Volatile private var audioSource: livekit.org.webrtc.AudioSource? = null
+    @Volatile private var audioTrack: livekit.org.webrtc.AudioTrack? = null
+    @Volatile private var closedLatch = CountDownLatch(1)
+    @Volatile private var startedLatch = CountDownLatch(1)
+    @Volatile private var oldAudioMode = AudioManager.MODE_NORMAL
+    @Volatile private var oldSpeaker = false
+    @Volatile private var audioManager: AudioManager? = null
+    @Volatile private var onState: ((String) -> Unit)? = null
+    @Volatile private var onTranscript: ((String, String) -> Unit)? = null
+    @Volatile private var onError: ((String) -> Unit)? = null
+    private var app: Context? = null
+
+    @Synchronized
+    fun start(
+        context: Context,
+        userContext: String,
+        state: (String) -> Unit,
+        transcript: (String, String) -> Unit,
+        error: (String) -> Unit
+    ) {
+        if (running.get()) return
+        app = context.applicationContext
+        onState = state
+        onTranscript = transcript
+        onError = error
+        running.set(true)
+        closedLatch = CountDownLatch(1)
+        startedLatch = CountDownLatch(1)
+        notifyState("Connecting to GPT-Live…")
+        Thread({ connect(userContext) }, "Jarvis-GPT-Live").start()
+    }
+
+    private fun notifyState(value: String) { main.post { onState?.invoke(value) } }
+    private fun fail(message: String) {
+        if (!running.getAndSet(false)) return
+        cleanup()
+        main.post { onError?.invoke(message) }
+    }
+
+    private fun connect(userContext: String) {
+        try {
+            val ctx = app ?: throw IllegalStateException("JARVIS context is unavailable.")
+            val auth = GoogleOAuth.sessionToken(ctx)
+            if (auth.isBlank()) throw IllegalStateException("पहले JARVIS account में sign in करो; GPT-Live उसी सुरक्षित session से जुड़ेगा।")
+
+            initializeWebRtc(ctx)
+            val servers = listOf(
+                PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
+            )
+            val config = PeerConnection.RTCConfiguration(servers).apply {
+                sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            }
+            val pc = factory?.createPeerConnection(config, observer())
+                ?: throw IllegalStateException("WebRTC peer connection नहीं बन पाया।")
+            peer = pc
+
+            val source = factory!!.createAudioSource(MediaConstraints())
+            audioSource = source
+            val track = factory!!.createAudioTrack("jarvis-microphone", source)
+            audioTrack = track
+            track.setEnabled(true)
+            pc.addTrack(track, listOf("jarvis-audio"))
+
+            val events = pc.createDataChannel("oai-events", DataChannel.Init())
+                ?: throw IllegalStateException("Realtime event channel नहीं बन पाया।")
+            channel = events
+            events.registerObserver(object : DataChannel.Observer {
+                override fun onBufferedAmountChange(previousAmount: Long) {}
+                override fun onStateChange() {
+                    if (events.state() == DataChannel.State.OPEN) notifyState("Live connected · बोलो, JARVIS सुन रहा है")
+                }
+                override fun onMessage(buffer: DataChannel.Buffer) {
+                    if (!buffer.binary) {
+                        val bytes = ByteArray(buffer.data.remaining())
+                        buffer.data.get(bytes)
+                        handleEvent(String(bytes, Charsets.UTF_8))
+                    }
+                }
+            })
+
+            val localSet = CountDownLatch(1)
+            val offerReady = CountDownLatch(1)
+            var offerSdp = ""
+            pc.createOffer(object : SdpObserver {
+                override fun onCreateSuccess(description: SessionDescription) {
+                    offerSdp = description.description
+                    pc.setLocalDescription(object : SdpObserver {
+                        override fun onCreateSuccess(description: SessionDescription) {}
+                        override fun onSetSuccess() { localSet.countDown() }
+                        override fun onCreateFailure(error: String) { offerReady.countDown() }
+                        override fun onSetFailure(error: String) { offerReady.countDown() }
+                    }, description)
+                }
+                override fun onSetSuccess() {}
+                override fun onCreateFailure(error: String) { offerReady.countDown() }
+                override fun onSetFailure(error: String) { offerReady.countDown() }
+            }, MediaConstraints())
+            if (!localSet.await(15, TimeUnit.SECONDS)) throw IllegalStateException("Local WebRTC offer तैयार नहीं हुआ।")
+            if (offerSdp.isBlank()) throw IllegalStateException("WebRTC ने खाली SDP offer दिया।")
+
+            val iceReady = CountDownLatch(1)
+            iceGatheringLatch = iceReady
+            if (peer?.iceGatheringState() != PeerConnection.IceGatheringState.COMPLETE &&
+                !iceReady.await(15, TimeUnit.SECONDS)) {
+                throw IllegalStateException("Network ICE gathering timed out. Internet connection जाँचो।")
+            }
+
+            val finalSdp = pc.localDescription?.description ?: offerSdp
+            val result = createServerSession(auth, finalSdp, userContext)
+            val answer = result.optJSONObject("transport")?.optString("sdp").orEmpty()
+            if (answer.isBlank()) throw IllegalStateException("Cloudflare backend से WebRTC SDP answer नहीं मिला।")
+
+            val remoteSet = CountDownLatch(1)
+            pc.setRemoteDescription(object : SdpObserver {
+                override fun onCreateSuccess(description: SessionDescription) {}
+                override fun onSetSuccess() { remoteSet.countDown() }
+                override fun onCreateFailure(error: String) { remoteSet.countDown() }
+                override fun onSetFailure(error: String) { remoteSet.countDown() }
+            }, SessionDescription(SessionDescription.Type.ANSWER, answer))
+            if (!remoteSet.await(15, TimeUnit.SECONDS)) throw IllegalStateException("Realtime audio connection पूरा नहीं हुआ।")
+            if (!startedLatch.await(20, TimeUnit.SECONDS)) throw IllegalStateException("GPT-Live ने session.started event नहीं भेजा।")
+            if (running.get()) notifyState("Listening · GPT-Live 1.2")
+        } catch (e: Exception) {
+            val raw = e.message ?: "unknown error"
+            val message = when {
+                raw.contains("OPENAI_API_KEY", true) -> "Cloudflare Worker में OPENAI_API_KEY secret अभी सेट नहीं है।"
+                raw.contains("401") || raw.contains("Unauthorized", true) -> "JARVIS login expire है। पहले account में दोबारा sign in करो।"
+                raw.contains("429") -> "GPT-Live rate limit पर है। थोड़ी देर बाद कोशिश करो।"
+                else -> "GPT-Live connection नहीं बन पाया: $raw"
+            }
+            fail(message)
+        }
+    }
+
+    @Volatile private var iceGatheringLatch: CountDownLatch? = null
+
+    private fun initializeWebRtc(ctx: Context) {
+        if (factory != null) return
+        synchronized(this) {
+            if (factory != null) return
+            PeerConnectionFactory.initialize(
+                PeerConnectionFactory.InitializationOptions.builder(ctx).createInitializationOptions()
+            )
+            val module = JavaAudioDeviceModule.builder(ctx)
+                .setUseHardwareAcousticEchoCanceler(true)
+                .setUseHardwareNoiseSuppressor(true)
+                .createAudioDeviceModule()
+            audioModule = module
+            factory = PeerConnectionFactory.builder()
+                .setAudioDeviceModule(module)
+                .createPeerConnectionFactory()
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            audioManager = am
+            oldAudioMode = am.mode
+            oldSpeaker = am.isSpeakerphoneOn
+            am.mode = AudioManager.MODE_IN_COMMUNICATION
+            am.isSpeakerphoneOn = true
+        }
+    }
+
+    private fun observer() = object : PeerConnection.Observer {
+        override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
+        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
+            when (state) {
+                PeerConnection.IceConnectionState.CONNECTED,
+                PeerConnection.IceConnectionState.COMPLETED -> notifyState("Live connected · बोलो")
+                PeerConnection.IceConnectionState.FAILED -> fail("WebRTC network connection failed.")
+                PeerConnection.IceConnectionState.DISCONNECTED -> notifyState("Live reconnecting…")
+                else -> {}
+            }
+        }
+        override fun onIceConnectionReceivingChange(receiving: Boolean) {}
+        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {
+            if (state == PeerConnection.IceGatheringState.COMPLETE) iceGatheringLatch?.countDown()
+        }
+        override fun onIceCandidate(candidate: IceCandidate?) {}
+        override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
+        override fun onAddStream(stream: MediaStream?) {}
+        override fun onRemoveStream(stream: MediaStream?) {}
+        override fun onDataChannel(dataChannel: DataChannel?) {}
+        override fun onRenegotiationNeeded() {}
+        override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
+            (receiver?.track() as? livekit.org.webrtc.AudioTrack)?.setEnabled(true)
+        }
+        override fun onTrack(transceiver: RtpTransceiver?) {
+            (transceiver?.receiver?.track() as? livekit.org.webrtc.AudioTrack)?.setEnabled(true)
+        }
+        override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
+            if (newState == PeerConnection.PeerConnectionState.FAILED) fail("Realtime peer connection failed.")
+        }
+        override fun onStandardizedIceConnectionChange(newState: PeerConnection.IceConnectionState?) {}
+        override fun onSelectedCandidatePairChanged(event: PeerConnection.CandidatePairChangeEvent?) {}
+    }
+
+    private fun createServerSession(token: String, sdp: String, context: String): JSONObject {
+        val connection = (URL(SESSION_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20000
+            readTimeout = 35000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Cache-Control", "no-store")
+        }
+        try {
+            val payload = JSONObject().put("sdp", sdp).put("context", context.take(6000))
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val data = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
+            if (code !in 200..299) {
+                val error = data.optString("error").ifBlank { "HTTP $code" }
+                throw IllegalStateException("$error (HTTP $code)")
+            }
+            if (!data.optBoolean("success")) throw IllegalStateException(data.optString("error", "Session creation failed."))
+            return data
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun handleEvent(raw: String) {
+        try {
+            val event = JSONObject(raw)
+            val type = event.optString("type")
+            when (type) {
+                "session.started" -> {
+                    startedLatch.countDown()
+                    notifyState("Listening · GPT-Live 1.2")
+                }
+                "session.closed" -> {
+                    closedLatch.countDown()
+                    notifyState("Live session closed")
+                }
+                "conversation.item.input_audio_transcription.completed" -> {
+                    val text = event.optString("transcript").trim()
+                    if (text.isNotBlank()) main.post { onTranscript?.invoke("user", text) }
+                }
+                "response.output_audio_transcript.done", "response.output_text.done" -> {
+                    val text = event.optString("transcript").ifBlank { event.optString("text") }.trim()
+                    if (text.isNotBlank()) main.post { onTranscript?.invoke("model", text) }
+                }
+                "response.event" -> {
+                    val nested = event.optJSONObject("event")
+                    if (nested != null) handleEvent(nested.toString())
+                }
+                "error" -> {
+                    val message = event.optJSONObject("error")?.optString("message").orEmpty()
+                    if (message.isNotBlank()) notifyState("Live warning: $message")
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun stop() {
+        if (!running.get()) { cleanup(); return }
+        val dc = channel
+        try {
+            if (dc?.state() == DataChannel.State.OPEN) {
+                dc.send(DataChannel.Buffer(ByteBuffer.wrap("""{"type":"session.close"}""".toByteArray()), false))
+                closedLatch.await(2500, TimeUnit.MILLISECONDS)
+            }
+        } catch (_: Exception) {}
+        running.set(false)
+        cleanup()
+    }
+
+    private fun cleanup() {
+        try { channel?.unregisterObserver() } catch (_: Exception) {}
+        try { channel?.close() } catch (_: Exception) {}
+        channel = null
+        try { peer?.close() } catch (_: Exception) {}
+        try { peer?.dispose() } catch (_: Exception) {}
+        peer = null
+        try { audioTrack?.setEnabled(false); audioTrack?.dispose() } catch (_: Exception) {}
+        audioTrack = null
+        try { audioSource?.dispose() } catch (_: Exception) {}
+        audioSource = null
+        try { factory?.dispose() } catch (_: Exception) {}
+        factory = null
+        try { audioModule?.release() } catch (_: Exception) {}
+        audioModule = null
+        try {
+            audioManager?.mode = oldAudioMode
+            audioManager?.isSpeakerphoneOn = oldSpeaker
+        } catch (_: Exception) {}
+        audioManager = null
+    }
+}
