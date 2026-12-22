@@ -143,14 +143,14 @@ object JarvisMemory {
         val sb = StringBuilder()
         val f = facts(ctx, assistantId)
         if (f.isNotEmpty()) {
-            sb.append("Private memory for ").append(AssistantProfiles.displayName(assistantId)).append(" only:\\n")
-            f.forEach { (k, v) -> sb.append("- ").append(k).append(": ").append(v).append('\\n') }
+            sb.append("Private memory for ").append(AssistantProfiles.displayName(assistantId)).append(" only:\n")
+            f.forEach { (k, v) -> sb.append("- ").append(k).append(": ").append(v).append('\n') }
         }
         val turns = conversationTurns(ctx, assistantId)
         if (turns.isNotEmpty()) {
             val recentStart = maxOf(0, turns.size - 24)
             val recent = turns.subList(recentStart, turns.size)
-            val terms = Regex("[\\\\p{L}\\\\p{N}]{3,}").findAll(query.lowercase()).map { it.value }.toSet()
+            val terms = Regex("[\\p{L}\\p{N}]{3,}").findAll(query.lowercase()).map { it.value }.toSet()
             val relevant = if (terms.isEmpty() || recentStart == 0) emptyList() else
                 turns.subList(0, recentStart).mapIndexedNotNull { index, pair ->
                     val hay = (pair.first + " " + pair.second).lowercase()
@@ -159,11 +159,11 @@ object JarvisMemory {
                 }.sortedWith(compareByDescending<Triple<Int, Int, Pair<String, String>>> { it.first }.thenByDescending { it.second })
                     .take(8).sortedBy { it.second }.map { it.third }
             if (relevant.isNotEmpty()) {
-                sb.append("Relevant older conversation memories (matched to the current request):\\n")
-                relevant.forEach { (u, a) -> sb.append("User: ").append(u).append('\\n').append(AssistantProfiles.displayName(assistantId)).append(": ").append(a).append('\\n') }
+                sb.append("Relevant older conversation memories (matched to the current request):\n")
+                relevant.forEach { (u, a) -> sb.append("User: ").append(u).append('\n').append(AssistantProfiles.displayName(assistantId)).append(": ").append(a).append('\n') }
             }
-            sb.append("Most recent conversation turns (preserve names, targets, decisions and unfinished tasks):\\n")
-            recent.forEach { (u, a) -> sb.append("User: ").append(u).append('\\n').append(AssistantProfiles.displayName(assistantId)).append(": ").append(a).append('\\n') }
+            sb.append("Most recent conversation turns (preserve names, targets, decisions and unfinished tasks):\n")
+            recent.forEach { (u, a) -> sb.append("User: ").append(u).append('\n').append(AssistantProfiles.displayName(assistantId)).append(": ").append(a).append('\n') }
         }
         return sb.toString()
     }
