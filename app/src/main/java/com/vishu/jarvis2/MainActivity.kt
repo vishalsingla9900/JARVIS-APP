@@ -935,47 +935,25 @@ class MainActivity : Activity() {
         }
 
         fun logo(name: String, website: String = ""): View {
-            val fallback = tv(icon(name), 22f, Color.WHITE).apply {
-                gravity = Gravity.CENTER
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                background = GradientDrawable().apply {
-                    setColor(when (name.lowercase()) {
-                        "google workspace", "gmail", "google drive", "google calendar" -> 0xFF1A73E8.toInt()
-                        "github" -> 0xFF171515.toInt()
-                        "openai / chatgpt api" -> 0xFF10A37F.toInt()
-                        "google gemini" -> 0xFF5946D2.toInt()
-                        "anthropic claude" -> 0xFFD97757.toInt()
-                        "openrouter" -> 0xFF34313B.toInt()
-                        "canva" -> 0xFF00A6D6.toInt()
-                        "figma" -> 0xFF8B5CF6.toInt()
-                        "spotify" -> 0xFF1DB954.toInt()
-                        "dropbox" -> 0xFF0866FF.toInt()
-                        "stripe" -> 0xFF635BFF.toInt()
-                        "microsoft outlook" -> 0xFF0078D4.toInt()
-                        "notion" -> 0xFF202020.toInt()
-                        "monday.com" -> 0xFFFFCB00.toInt()
-                        "magnific" -> 0xFF6D4AFF.toInt()
-                        "runway" -> 0xFF202020.toInt()
-                        "higgsfield" -> 0xFF151515.toInt()
-                        "heygen" -> 0xFF1677FF.toInt()
-                        "fal" -> 0xFF171717.toInt()
-                        "suno" -> 0xFF5B4BFF.toInt()
-                        "replit" -> 0xFFF26207.toInt()
-                        "vercel" -> 0xFF111111.toInt()
-                        "cloudflare" -> 0xFFF38020.toInt()
-                        "railway" -> 0xFF6B5BFF.toInt()
-                        "supabase" -> 0xFF3ECF8E.toInt()
-                        "mongodb atlas" -> 0xFF00684A.toInt()
-                        "context7" -> 0xFF111827.toInt()
-                        "tinyfish" -> 0xFF13B8A6.toInt()
-                        "firecrawl" -> 0xFFFF6B35.toInt()
-                        "wizprompt studio" -> 0xFF7C3AED.toInt()
-                        else -> 0xFF263247.toInt()
-                    })
-                    cornerRadius = dp(13).toFloat()
-                }
-            }
-            val domains = mapOf(
+            val key = name.lowercase().trim()
+            val colors = mapOf(
+                "google workspace" to 0xFF1A73E8.toInt(), "github" to 0xFF171515.toInt(),
+                "openai / chatgpt api" to 0xFF10A37F.toInt(), "google gemini" to 0xFF5946D2.toInt(),
+                "anthropic claude" to 0xFFD97757.toInt(), "openrouter" to 0xFF34313B.toInt(),
+                "canva" to 0xFF00A6D6.toInt(), "figma" to 0xFF8B5CF6.toInt(),
+                "spotify" to 0xFF1DB954.toInt(), "dropbox" to 0xFF0866FF.toInt(),
+                "stripe" to 0xFF635BFF.toInt(), "microsoft outlook" to 0xFF0078D4.toInt(),
+                "notion" to 0xFF202020.toInt(), "monday.com" to 0xFFFFCB00.toInt(),
+                "magnific" to 0xFF6D4AFF.toInt(), "runway" to 0xFF202020.toInt(),
+                "higgsfield" to 0xFF151515.toInt(), "heygen" to 0xFF1677FF.toInt(),
+                "fal" to 0xFF171717.toInt(), "suno" to 0xFF5B4BFF.toInt(),
+                "replit" to 0xFFF26207.toInt(), "vercel" to 0xFF111111.toInt(),
+                "cloudflare" to 0xFFF38020.toInt(), "railway" to 0xFF6B5BFF.toInt(),
+                "supabase" to 0xFF3ECF8E.toInt(), "mongodb atlas" to 0xFF00684A.toInt(),
+                "context7" to 0xFF111827.toInt(), "tinyfish" to 0xFF13B8A6.toInt(),
+                "firecrawl" to 0xFFFF6B35.toInt(), "wizprompt studio" to 0xFF7C3AED.toInt()
+            )
+            val domainMap = mapOf(
                 "google workspace" to "workspace.google.com", "github" to "github.com",
                 "openai / chatgpt api" to "openai.com", "google gemini" to "gemini.google.com",
                 "anthropic claude" to "claude.ai", "openrouter" to "openrouter.ai",
@@ -988,42 +966,60 @@ class MainActivity : Activity() {
                 "replit" to "replit.com", "vercel" to "vercel.com", "cloudflare" to "cloudflare.com",
                 "railway" to "railway.app", "supabase" to "supabase.com", "mongodb atlas" to "mongodb.com",
                 "context7" to "context7.com", "tinyfish" to "tinyfish.ai", "firecrawl" to "firecrawl.dev",
-                "wizprompt studio" to "wizprompt.ai"
+                "wizprompt studio" to "wizprompt.studio"
             )
-            val domain = domains[name.lowercase()] ?: run {
-                try {
-                    val host = Uri.parse(website).host.orEmpty().lowercase().removePrefix("www.")
-                    host.takeIf { it.contains(".") && !it.contains(" ") }
-                } catch (_: Exception) { null }
-            } ?: return fallback
+            val domain = domainMap[key] ?: try {
+                Uri.parse(website).host.orEmpty().lowercase().removePrefix("www.")
+                    .takeIf { it.contains(".") && !it.contains(" ") }
+            } catch (_: Exception) { null }
+
+            val fallback = tv(icon(name), 21f, if (key == "monday.com") Color.BLACK else Color.WHITE).apply {
+                gravity = Gravity.CENTER
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                background = GradientDrawable().apply {
+                    setColor(colors[key] ?: 0xFF263247.toInt())
+                    cornerRadius = dp(13).toFloat()
+                }
+            }
             val image = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(9), dp(9), dp(9), dp(9))
+                setPadding(dp(8), dp(8), dp(8), dp(8))
                 background = GradientDrawable().apply {
                     setColor(0xFF171B24.toInt())
                     cornerRadius = dp(13).toFloat()
                 }
-                contentDescription = name + " logo"
-                setImageDrawable(fallback.background)
+                contentDescription = "$name logo"
             }
-            Thread {
-                try {
-                    val cache = File(File(cacheDir, "plugin_logos").apply { mkdirs() }, domain.replace('.', '_') + ".png")
-                    if (!cache.exists() || cache.length() == 0L) {
-                        val url = URL("https://www.google.com/s2/favicons?domain=" + domain + "&sz=128")
-                        val conn = (url.openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 8000; readTimeout = 8000
-                            setRequestProperty("User-Agent", "JARVIS Android")
+            val frame = FrameLayout(this).apply {
+                addView(fallback, FrameLayout.LayoutParams(-1, -1))
+                addView(image, FrameLayout.LayoutParams(-1, -1))
+            }
+            if (!domain.isNullOrBlank()) {
+                Thread {
+                    try {
+                        val cache = File(File(cacheDir, "plugin_logos").apply { mkdirs() }, domain.replace('.', '_') + ".png")
+                        if (!cache.exists() || cache.length() < 128L) {
+                            val url = URL("https://www.google.com/s2/favicons?domain=" + domain + "&sz=128")
+                            val conn = (url.openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 8000
+                                readTimeout = 8000
+                                setRequestProperty("User-Agent", "JARVIS Android")
+                            }
+                            val bitmap = conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                            conn.disconnect()
+                            if (bitmap != null) cache.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
                         }
-                        val bitmap = conn.inputStream.use { BitmapFactory.decodeStream(it) }
-                        conn.disconnect()
-                        if (bitmap != null) cache.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                        val bitmap = if (cache.exists()) BitmapFactory.decodeFile(cache.path) else null
+                        if (bitmap != null) runOnUiThread {
+                            image.setImageBitmap(bitmap)
+                            fallback.visibility = View.GONE
+                        }
+                    } catch (_: Exception) {
+                        // The branded, readable fallback remains visible when offline or a logo host fails.
                     }
-                    val bitmap = if (cache.exists()) BitmapFactory.decodeFile(cache.path) else null
-                    if (bitmap != null) runOnUiThread { image.setImageBitmap(bitmap) }
-                } catch (_: Exception) { /* Keep the branded fallback when offline. */ }
-            }.start()
-            return image
+                }.start()
+            }
+            return frame
         }
         fun connectorRow(parent: LinearLayout, item: ConnectorHub.Connector) {
             val connected = ConnectorHub.isConnected(this, item)
