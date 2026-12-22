@@ -580,7 +580,7 @@ Use these actions only for explicit requests to access the user's Google account
             "whatsapp_call" -> notice(Tools.whatsappCall(arg, false))
             "whatsapp_video" -> notice(Tools.whatsappCall(arg, true))
             "open_app" -> if (!Tools.openApp(arg)) notice("App '$arg' not found.")
-            "open_url" -> Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse(arg)))
+            "open_url" -> if (!MainActivity.openWebsite(arg)) notice("JARVIS का in-app browser अभी उपलब्ध नहीं है।")
             "whatsapp" -> { val (a, b) = split2(arg); notice(Tools.whatsapp(a, b)) }
             "sms" -> { val (a, b) = split2(arg); notice(Tools.sms(a, b)) }
             "call" -> notice(Tools.call(arg))
