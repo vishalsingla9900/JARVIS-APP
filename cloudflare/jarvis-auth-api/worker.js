@@ -20,10 +20,16 @@ async function chatSync(req,e){
  const now=Date.now(),existing=await e.USERS_DB.prepare("SELECT user_id FROM conversation_sessions WHERE id=?").bind(sid).first();
  if(existing&&existing.user_id!==user.id)return json({success:false,error:"Session does not belong to this account."},403);
  if(!existing)await e.USERS_DB.prepare("INSERT INTO conversation_sessions(id,user_id,created_at,updated_at,message_count) VALUES(?,?,?,?,0)").bind(sid,user.id,now,now).run();
- const batch=[e.USERS_DB.prepare("DELETE FROM conversation_messages WHERE session_id=? AND user_id=?").bind(sid,user.id)];
- messages.forEach((m,i)=>batch.push(e.USERS_DB.prepare("INSERT INTO conversation_messages(id,session_id,user_id,sequence,role,content,created_at) VALUES(?,?,?,?,?,?,?)").bind(sid+":"+i,sid,user.id,i,m.role,m.text,now+i)));
- await e.USERS_DB.batch(batch);
- await e.USERS_DB.prepare("UPDATE conversation_sessions SET updated_at=?,message_count=? WHERE id=? AND user_id=?").bind(now,messages.length,sid,user.id).run();
+ const batch=[];
+ const seen=new Set();
+ for(let i=0;i<messages.length;i++){
+  const m=messages[i],sequence=Number(m.sequence);
+  if(!Number.isSafeInteger(sequence)||sequence<1||sequence>2147483647||seen.has(sequence))return json({success:false,error:"Invalid or duplicate message sequence."},400);
+  seen.add(sequence);
+  batch.push(e.USERS_DB.prepare("INSERT INTO conversation_messages(id,session_id,user_id,sequence,role,content,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET role=excluded.role,content=excluded.content,created_at=excluded.created_at WHERE conversation_messages.user_id=excluded.user_id").bind(sid+":"+sequence,sid,user.id,sequence,m.role,m.text,Number(m.created_at)||now+i));
+ }
+ if(batch.length)await e.USERS_DB.batch(batch);
+ await e.USERS_DB.prepare("UPDATE conversation_sessions SET updated_at=?,message_count=(SELECT COUNT(*) FROM conversation_messages WHERE session_id=? AND user_id=?) WHERE id=? AND user_id=?").bind(now,sid,user.id,sid,user.id).run();
  return json({success:true,session_id:sid,saved:messages.length});
 }
 async function chatSessions(req,e){
