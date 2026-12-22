@@ -319,8 +319,11 @@ object Brain {
                     val memory = JarvisMemory.promptContext(app, assistantId, "(voice message)") + "\n" + connectorPromptContext()
                     val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId)
                     val j = Llm.parse(raw)
-                    val h = j?.optString("heard", "") ?: ""; val say = j?.optString("say", "") ?: ""; val acts = j?.optJSONArray("actions")
-                    main.post { onHeard(h, say, acts, assistantId) }
+                    val h = j?.optString("heard", "") ?: ""
+                    val say = j?.optString("say", "") ?: ""
+                    val display = j?.optString("display", "")?.ifBlank { say } ?: say
+                    val acts = j?.optJSONArray("actions")
+                    main.post { onHeard(h, say, display, acts, assistantId) }
                 } else {
                     val text = if (plan.kind == "gemini-tx") Llm.geminiTranscribe(plan.key, wav) else Llm.transcribe(plan.prov ?: Llm.byId("openai"), plan.key, plan.base, wav)
                     main.post { if (text.isBlank()) idle() else spoken(text) }
@@ -329,7 +332,7 @@ object Brain {
         }.start()
     }
 
-    private fun onHeard(h: String, say: String, acts: JSONArray?, assistantId: String) {
+    private fun onHeard(h: String, say: String, display: String, acts: JSONArray?, assistantId: String) {
         if (h.isBlank()) { idle(); return }
         val t = wake(h)
         if (t == null) { idle(); return }
@@ -347,16 +350,17 @@ object Brain {
         val steps = routineFor(t)
         if (steps != null) { runRoutine(t, steps); return }
         val reply = say.ifBlank { "Okay" }
-        addHistory("user", t); addHistory("model", reply)
-        JarvisMemory.addTurn(app, assistantId, t, reply)
+        val fullReply = display.ifBlank { reply }
+        addHistory("user", t); addHistory("model", fullReply)
+        JarvisMemory.addTurn(app, assistantId, t, fullReply)
         runActs(acts) { results, agentReply ->
-            val finalReply = agentReply ?: (reply + if (results.isBlank()) "" else "\n\n" + results)
+            val finalReply = agentReply ?: (fullReply + if (results.isBlank()) "" else "\n\n" + results)
             main.post {
                 if (agentReply != null) {
                     replaceLastModel(agentReply)
                     JarvisMemory.addTurn(app, assistantId, t, agentReply)
                 }
-                done(t, finalReply)
+                done(t, finalReply, reply)
             }
         }
     }
