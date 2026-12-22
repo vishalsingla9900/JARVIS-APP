@@ -63,10 +63,10 @@ object ElevenLabsSpeaker {
                     connection.disconnect()
                 }
                 if (responseBytes.size < 128) throw IOException("Voice audio response was empty")
-                downloaded = File(context.cacheDir, "jarvis-voice-$token.mp3").apply {
+                val readyFile = File(context.cacheDir, "jarvis-voice-$token.mp3").apply {
                     writeBytes(responseBytes)
                 }
-                val readyFile = downloaded
+                downloaded = readyFile
                 main.post {
                     if (token != currentGeneration()) {
                         readyFile.delete()
