@@ -621,33 +621,43 @@ class MainActivity : Activity() {
     private fun bubble(text: String, mine: Boolean): View {
         val clean = text.trimEnd()
         if (!mine && clean.contains("URL:", true)) {
-            val urlMatch = Regex("(?im)^URL:\\s*(https?://[^\\s<>]+)").find(clean)
-            if (urlMatch != null) {
-                val title = Regex("(?im)^(?:SITE|WEBSITE|OFFICIAL SITE):\\s*(.+)$").find(clean)?.groupValues?.get(1)?.trim()
-                    ?: runCatching { Uri.parse(urlMatch.groupValues[1]).host ?: "Open website" }.getOrDefault("Open website")
-                val desc = Regex("(?im)^DESC:\\s*(.+(?:\\n(?!URL:|SITE:|WEBSITE:).+)?)").find(clean)?.groupValues?.get(1)?.trim().orEmpty()
-                val card = LinearLayout(this).apply {
+            val resultPattern = Regex("(?ms)^SITE:\\s*(.+?)\\nURL:\\s*(https?://[^\\s<>]+)\\nDESC:\\s*(.*?)(?=\\nSITE:|\\\\z)")
+            val results = resultPattern.findAll(clean).take(5).toList()
+            if (results.isNotEmpty()) {
+                val stack = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(14), dp(12), dp(14), dp(12))
-                    background = GradientDrawable().apply {
-                        setColor(0xFF101722.toInt()); cornerRadius = dp(16).toFloat()
-                        setStroke(dp(1), 0x665EE7FF)
-                    }
                     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(2), dp(7), dp(12), dp(7)) }
                 }
-                card.addView(tv("−  " + title, 15f, CY).apply {
-                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                    isClickable = true
-                    setOnClickListener { openInAppBrowser(urlMatch.groupValues[1]) }
-                })
-                card.addView(tv(urlMatch.groupValues[1], 11f, 0xFF9BA9BC.toInt()).apply {
-                    setPadding(dp(22), dp(3), 0, dp(4)); isClickable = true
-                    setOnClickListener { openInAppBrowser(urlMatch.groupValues[1]) }
-                })
-                if (desc.isNotBlank()) card.addView(tv(desc, 12f, 0xFFD0D8E4.toInt()).apply {
-                    maxLines = 2; setPadding(dp(22), dp(3), 0, 0)
-                })
-                return card
+                for (match in results) {
+                    val title = match.groupValues[1].trim()
+                    val url = match.groupValues[2].trim()
+                    val desc = match.groupValues[3].trim()
+                    val safe = try { Uri.parse(url).let { it.scheme == "https" && !it.host.isNullOrBlank() && it.userInfo == null } } catch (_: Exception) { false }
+                    if (!safe) continue
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
+                        background = GradientDrawable().apply {
+                            setColor(0xFF101722.toInt()); cornerRadius = dp(16).toFloat()
+                            setStroke(dp(1), 0x665EE7FF)
+                        }
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(9)) }
+                    }
+                    card.addView(tv("−  " + title, 15f, CY).apply {
+                        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                        isClickable = true
+                        setOnClickListener { openInAppBrowser(url) }
+                    })
+                    card.addView(tv(url, 11f, 0xFF9BA9BC.toInt()).apply {
+                        setPadding(dp(22), dp(3), 0, dp(4)); isClickable = true
+                        setOnClickListener { openInAppBrowser(url) }
+                    })
+                    if (desc.isNotBlank()) card.addView(tv(desc, 12f, 0xFFD0D8E4.toInt()).apply {
+                        maxLines = 2; setPadding(dp(22), dp(3), 0, 0)
+                    })
+                    stack.addView(card)
+                }
+                if (stack.childCount > 0) return stack
             }
         }
         val view = tv(clean, if (mine) 15f else 16f, Color.WHITE).apply {
