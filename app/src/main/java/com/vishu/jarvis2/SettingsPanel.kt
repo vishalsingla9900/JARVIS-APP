@@ -276,10 +276,10 @@ class SettingsPanel(
                     AiRouter.setModel(ctx, gptModels[i])
                     rebuild()
                 }
-                note(b, "Reasoning effort · ज्यादा effort से समय और API खर्च बढ़ सकता है")
-                val efforts = listOf("low", "medium", "high", "xhigh", "max")
-                val labels = listOf("Low", "Medium", "High", "X-High", "Max")
-                val selected = efforts.indexOf(ctx.getSharedPreferences("j", Context.MODE_PRIVATE).getString("gpt_reasoning", "medium")).coerceAtLeast(0)
+                note(b, "Reasoning effort · Auto आसान सवालों पर Medium और कठिन रिसर्च/कोड पर High या X-High चुनता है। ज्यादा effort से समय और API खर्च बढ़ सकता है।")
+                val efforts = listOf("auto", "low", "medium", "high", "xhigh", "max")
+                val labels = listOf("Auto", "Low", "Medium", "High", "X-High", "Max")
+                val selected = efforts.indexOf(ctx.getSharedPreferences("j", Context.MODE_PRIVATE).getString("gpt_reasoning", "auto")).coerceAtLeast(0)
                 chips(b, labels, selected) { i ->
                     ctx.getSharedPreferences("j", Context.MODE_PRIVATE).edit().putString("gpt_reasoning", efforts[i]).apply()
                     toast("GPT reasoning: ${labels[i]}")
