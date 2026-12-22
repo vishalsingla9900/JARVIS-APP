@@ -28,6 +28,8 @@ object Brain {
     lateinit var app: Context
     private val main = Handler(Looper.getMainLooper())
     val listeners = ArrayList<(String) -> Unit>()
+    val researchListeners = ArrayList<(String) -> Unit>()
+    @Volatile var researchSnapshot = ""
     var state = "Standby"; var lastU = ""; var lastA = ""
     @Volatile var on = false
     @Volatile var speaking = false
@@ -122,6 +124,10 @@ object Brain {
     }
 
     private fun notifyUi() { main.post { listeners.toList().forEach { it(state) } } }
+    fun publishResearch(payload: String) {
+        researchSnapshot = payload
+        main.post { researchListeners.toList().forEach { it(payload) } }
+    }
     private fun changeState(s: String) { state = s; notifyUi() }
     fun voices(): List<android.speech.tts.Voice> = try {
         (tts?.voices ?: emptySet<android.speech.tts.Voice>()).filter { it.locale.language == "en" || it.locale.language == "hi" }.sortedBy { it.locale.toString() + it.name }
@@ -445,7 +451,7 @@ object Brain {
                 Thread.sleep(250)
                 try {
                     if (type == "web_search") {
-                        val found = WebsiteSearch.search(arg)
+                        val found = WebsiteSearch.search(arg) { event -> publishResearch(event) }
                         if (found.isNotBlank()) webResults.add(found)
                     } else act(type, arg)
                 } catch (e: Exception) {
