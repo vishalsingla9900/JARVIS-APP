@@ -18,6 +18,13 @@ async function liveSession(req,e){
  const sdp=typeof x.sdp==="string"?x.sdp:"";
  const context=typeof x.context==="string"?x.context.trim().slice(0,6000):"";
  if(!sdp.trim()||sdp.length>65536)return json({success:false,error:"A valid SDP offer up to 64 KB is required."},400);
+ const inputHistory=Array.isArray(x.history)?x.history.slice(-12).map(m=>{
+  if(!m||typeof m!=="object")return null;
+  const role=m.role==="assistant"?"assistant":m.role==="user"?"user":"";
+  const text=typeof m.text==="string"?m.text.trim().slice(0,1200):"";
+  if(!role||!text)return null;
+  return {type:"message",role,content:[{type:role==="assistant"?"output_text":"input_text",text}]};
+ }).filter(Boolean):[];
  const session={
   model:"gpt-live-1.2",
   audio:{output:{voice:"nira"}},
@@ -34,6 +41,7 @@ async function liveSession(req,e){
    }
   }
  };
+ if(inputHistory.length)session.input=inputHistory;
  const response=await fetch("https://api.openai.com/v1/live/sessions",{
   method:"POST",
   headers:{"Authorization":"Bearer "+e.OPENAI_API_KEY,"Content-Type":"application/json","OpenAI-Safety-Identifier":await digest(user.id)},
