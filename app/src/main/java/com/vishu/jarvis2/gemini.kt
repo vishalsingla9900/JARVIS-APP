@@ -336,7 +336,7 @@ You may get SCREEN text of the current app; use it to answer questions about the
         if (query.length > 1200) score += 3 else if (query.length > 500) score += 2 else if (query.length > 220) score += 1
         if (Regex("\\b(first|then|after that|finally|multiple|entire|complete|advanced|all features)\\b").containsMatchIn(query)) score += 2
         if (Regex("\\b(compare|versus|vs\\.?|pros and cons|options)\\b").containsMatchIn(query)) score += 1
-        if (query.count { it == '\\n' } >= 3) score += 1
+        if (query.count { it == '\n' } >= 3) score += 1
         return when {
             score >= 7 -> "xhigh"
             score >= 3 -> "high"
