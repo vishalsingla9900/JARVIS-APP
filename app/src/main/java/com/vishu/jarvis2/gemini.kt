@@ -15,7 +15,7 @@ class SttPlan(val kind: String, val prov: Prov?, val key: String, val base: Stri
 object Llm {
     val provs = listOf(
         Prov("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini"),
-        Prov("openai", "OpenAI (GPT)", "https://api.openai.com/v1", "gpt-4o-mini", "gpt-4.1-mini", "openai", "whisper-1"),
+        Prov("openai", "OpenAI (GPT)", "https://api.openai.com/v1", "gpt-6.2-sol", "gpt-4.1-mini", "openai", "whisper-1"),
         Prov("anthropic", "Anthropic Claude", "https://api.anthropic.com/v1", "claude-haiku-5-5", "claude-sonnet-5-5", "anthropic"),
         Prov("groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai", "whisper-large-v3-turbo"),
         Prov("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openrouter/auto", "", "openai"),
@@ -352,6 +352,36 @@ You may get SCREEN text of the current app; use it to answer questions about the
                         .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64," + Base64.encodeToString(image, Base64.NO_WRAP))))
                     else t
                     msgs.put(JSONObject().put("role", r).put("content", content))
+                }
+                if (c.prov.id == "openai" && model.startsWith("gpt-6")) {
+                    val input = JSONArray()
+                    val ts = turns(hist, screen, "assistant")
+                    for ((idx, pair) in ts.withIndex()) {
+                        val (role, text) = pair
+                        val content: Any = if (image != null && idx == ts.lastIndex && role == "user") {
+                            JSONArray()
+                                .put(JSONObject().put("type", "input_text").put("text", text))
+                                .put(JSONObject().put("type", "input_image").put("image_url",
+                                    "data:image/jpeg;base64," + Base64.encodeToString(image, Base64.NO_WRAP)))
+                        } else text
+                        input.put(JSONObject().put("role", role).put("content", content))
+                    }
+                    val body = JSONObject().put("model", model).put("instructions", sys).put("input", input)
+                    val response = JSONObject(post(c.base.trimEnd('/') + "/responses",
+                        mapOf("Authorization" to "Bearer " + c.key.trim()), body.toString()))
+                    val output = response.optJSONArray("output") ?: JSONArray()
+                    val textOut = StringBuilder()
+                    for (i in 0 until output.length()) {
+                        val item = output.optJSONObject(i) ?: continue
+                        if (item.optString("type") != "message") continue
+                        val parts = item.optJSONArray("content") ?: continue
+                        for (j in 0 until parts.length()) {
+                            val part = parts.optJSONObject(j) ?: continue
+                            if (part.optString("type") == "output_text") textOut.append(part.optString("text"))
+                        }
+                    }
+                    if (textOut.isBlank()) throw Exception("OpenAI Responses API returned no text output.")
+                    return textOut.toString()
                 }
                 val body = JSONObject().put("model", model).put("messages", msgs).put("max_tokens", 600)
                 val r = post(c.base.trimEnd('/') + "/chat/completions", mapOf("Authorization" to "Bearer " + c.key.trim().ifEmpty { "none" }), body.toString())
