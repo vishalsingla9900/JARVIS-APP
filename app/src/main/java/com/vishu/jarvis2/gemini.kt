@@ -168,7 +168,8 @@ You may get SCREEN text of the current app; use it to answer questions about the
 
     private fun turns(hist: List<Pair<String, String>>, screen: String?, ai: String): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
-        val h = hist.takeLast(12)
+        // Preserve the complete active conversation; provider context limits are handled by the model/API.
+        val h = hist
         h.forEachIndexed { idx, (role, text) ->
             val t = if (idx == h.lastIndex && role == "user" && screen != null) "$text\n\nSCREEN:\n$screen" else text
             val r = if (role == "user") "user" else ai
