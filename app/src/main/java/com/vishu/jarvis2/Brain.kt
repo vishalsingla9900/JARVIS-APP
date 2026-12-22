@@ -39,6 +39,10 @@ object Brain {
     @Volatile private var forceAndroidStt = false
     private var sm: SensorManager? = null
     private val hist = ArrayList<Pair<String, String>>()
+    // Serialize incoming requests so rapid follow-ups are never run against a half-updated context.
+    private val requestQueue = java.util.ArrayDeque<String>()
+    private val requestQueueLock = Any()
+    @Volatile private var drainingRequests = false
     private val watch = Runnable { finishSpeak() }
     // Keep the wake-word session open for short follow-up turns instead of
     // requiring the user to repeat "Jarvis" before every sentence.
@@ -76,6 +80,10 @@ object Brain {
         lastA = ""
         pending = ""
         busy = false
+        synchronized(requestQueueLock) {
+            requestQueue.clear()
+            drainingRequests = false
+        }
     }
 
     fun routines(): JSONArray {
@@ -318,15 +326,42 @@ object Brain {
     }
 
     fun submit(t: String) {
+        val clean = t.trim()
+        if (clean.isEmpty()) return
+        val startNow = synchronized(requestQueueLock) {
+            requestQueue.addLast(clean)
+            if (drainingRequests) false else { drainingRequests = true; true }
+        }
+        if (startNow) processNextRequest()
+        else notice("आपका अगला काम कतार में रख दिया है; पहले वाला काम पूरा होते ही इसे शुरू करूँगा।")
+    }
+
+    private fun processNextRequest() {
+        val next = synchronized(requestQueueLock) {
+            if (requestQueue.isEmpty()) {
+                drainingRequests = false
+                null
+            } else requestQueue.removeFirst()
+        } ?: return
         val was = speaking
         if (was) interrupt()
-        val q = Tools.quick(t)
-        if (q != null) { if (q.isEmpty()) { if (!was) resume() } else done(t, q); return }
-        val phone = PhoneCommands.run(app, t)
-        if (phone != null) { if (phone.isEmpty()) { if (!was) resume() } else done(t, phone); return }
-        val steps = routineFor(t)
-        if (steps != null) { runRoutine(t, steps); return }
-        ask(t, t)
+        val q = Tools.quick(next)
+        if (q != null) {
+            if (q.isEmpty()) { if (!was) resume(); finishQueuedRequest() } else done(next, q)
+            return
+        }
+        val phone = PhoneCommands.run(app, next)
+        if (phone != null) {
+            if (phone.isEmpty()) { if (!was) resume(); finishQueuedRequest() } else done(next, phone)
+            return
+        }
+        val steps = routineFor(next)
+        if (steps != null) { runRoutine(next, steps); return }
+        ask(next, next)
+    }
+
+    private fun finishQueuedRequest() {
+        main.post { processNextRequest() }
     }
 
     private fun runRoutine(shown: String, steps: String) {
@@ -351,6 +386,7 @@ object Brain {
             p().edit().putString("act", n.toString()).apply()
         }
         changeState(if (on) "Listening" else "Standby")
+        finishQueuedRequest()
     }
 
     private fun fail(e: Exception, shown: String) {
@@ -378,8 +414,7 @@ object Brain {
                 val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
                 hist.add("model" to say)
                 JarvisMemory.addTurn(app, assistantId, prompt, say)
-                main.post { done(shown, say) }
-                runActs(j?.optJSONArray("actions"))
+                runActs(j?.optJSONArray("actions")) { main.post { done(shown, say) } }
             } catch (e: Exception) {
                 if (hist.lastOrNull()?.first == "user") hist.removeAt(hist.lastIndex)
                 main.post { fail(e, shown) }
@@ -387,8 +422,8 @@ object Brain {
         }.start()
     }
 
-    private fun runActs(acts: JSONArray?) {
-        if (acts == null || acts.length() == 0) return
+    private fun runActs(acts: JSONArray?, onFinished: () -> Unit = {}) {
+        if (acts == null || acts.length() == 0) { onFinished(); return }
         Thread {
             val seen = HashSet<String>()
             val limit = minOf(acts.length(), 8)
@@ -409,6 +444,7 @@ object Brain {
                 // Agent owns its own verified multi-step loop; do not overlap it with later actions.
                 if (type == "agent") break
             }
+            onFinished()
         }.start()
     }
 
