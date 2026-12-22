@@ -16,6 +16,7 @@ import livekit.org.webrtc.RtpTransceiver
 import livekit.org.webrtc.SdpObserver
 import livekit.org.webrtc.SessionDescription
 import livekit.org.webrtc.audio.JavaAudioDeviceModule
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -32,6 +33,11 @@ object RealtimeVoiceEngine {
     private const val SESSION_URL = "https://jarvis-auth-api.vishal1604422.workers.dev/live/session"
     private val main = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
+    private val transcriptLock = Any()
+    private val userTranscript = StringBuilder()
+    private val assistantTranscript = StringBuilder()
+    private val flushUser = Runnable { flushTranscript("user") }
+    private val flushAssistant = Runnable { flushTranscript("model") }
     @Volatile private var peer: PeerConnection? = null
     @Volatile private var channel: DataChannel? = null
     @Volatile private var factory: PeerConnectionFactory? = null
@@ -53,8 +59,9 @@ object RealtimeVoiceEngine {
     fun start(
         context: Context,
         userContext: String,
+        history: JSONArray,
         state: (String) -> Unit,
-        transcript: (String, String) -> Unit,
+        transcript: (String, String, Boolean) -> Unit,
         error: (String) -> Unit
     ) {
         if (running.get()) return
@@ -66,7 +73,7 @@ object RealtimeVoiceEngine {
         closedLatch = CountDownLatch(1)
         startedLatch = CountDownLatch(1)
         notifyState("Connecting to GPT-Live…")
-        Thread({ connect(userContext) }, "Jarvis-GPT-Live").start()
+        Thread({ connect(userContext, history) }, "Jarvis-GPT-Live").start()
     }
 
     private fun notifyState(value: String) { main.post { onState?.invoke(value) } }
@@ -76,7 +83,7 @@ object RealtimeVoiceEngine {
         main.post { onError?.invoke(message) }
     }
 
-    private fun connect(userContext: String) {
+    private fun connect(userContext: String, history: JSONArray) {
         try {
             val ctx = app ?: throw IllegalStateException("JARVIS context is unavailable.")
             val auth = GoogleOAuth.sessionToken(ctx)
@@ -144,7 +151,7 @@ object RealtimeVoiceEngine {
             }
 
             val finalSdp = pc.localDescription?.description ?: offerSdp
-            val result = createServerSession(auth, finalSdp, userContext)
+            val result = createServerSession(auth, finalSdp, userContext, history)
             val answer = result.optJSONObject("transport")?.optString("sdp").orEmpty()
             if (answer.isBlank()) throw IllegalStateException("Cloudflare backend से WebRTC SDP answer नहीं मिला।")
 
@@ -233,7 +240,7 @@ object RealtimeVoiceEngine {
         override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent?) {}
     }
 
-    private fun createServerSession(token: String, sdp: String, context: String): JSONObject {
+    private fun createServerSession(token: String, sdp: String, context: String, history: JSONArray): JSONObject {
         val connection = (URL(SESSION_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20000
@@ -244,7 +251,7 @@ object RealtimeVoiceEngine {
             setRequestProperty("Cache-Control", "no-store")
         }
         try {
-            val payload = JSONObject().put("sdp", sdp).put("context", context.take(6000))
+            val payload = JSONObject().put("sdp", sdp).put("context", context.take(6000)).put("history", history)
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -261,6 +268,30 @@ object RealtimeVoiceEngine {
         }
     }
 
+    private fun appendTranscript(role: String, delta: String) {
+        if (delta.isEmpty()) return
+        val snapshot: String
+        synchronized(transcriptLock) {
+            val buffer = if (role == "user") userTranscript else assistantTranscript
+            buffer.append(delta)
+            snapshot = buffer.toString()
+            val flush = if (role == "user") flushUser else flushAssistant
+            main.removeCallbacks(flush)
+            main.postDelayed(flush, 2200)
+        }
+        main.post { onTranscript?.invoke(role, snapshot, false) }
+    }
+
+    private fun flushTranscript(role: String) {
+        val value = synchronized(transcriptLock) {
+            val buffer = if (role == "user") userTranscript else assistantTranscript
+            val text = buffer.toString()
+            buffer.setLength(0)
+            text
+        }
+        if (value.isNotBlank()) main.post { onTranscript?.invoke(role, value, true) }
+    }
+
     private fun handleEvent(raw: String) {
         try {
             val event = JSONObject(raw)
@@ -271,16 +302,22 @@ object RealtimeVoiceEngine {
                     notifyState("Listening · GPT-Live 1.2")
                 }
                 "session.closed" -> {
+                    flushTranscript("user")
+                    flushTranscript("model")
                     closedLatch.countDown()
                     notifyState("Live session closed")
                 }
+                "session.input_transcript.delta" -> appendTranscript("user", event.optString("delta"))
+                "session.output_transcript.delta" -> appendTranscript("model", event.optString("delta"))
                 "conversation.item.input_audio_transcription.completed" -> {
+                    flushTranscript("user")
                     val text = event.optString("transcript").trim()
-                    if (text.isNotBlank()) main.post { onTranscript?.invoke("user", text) }
+                    if (text.isNotBlank()) main.post { onTranscript?.invoke("user", text, true) }
                 }
                 "response.output_audio_transcript.done", "response.output_text.done" -> {
+                    flushTranscript("model")
                     val text = event.optString("transcript").ifBlank { event.optString("text") }.trim()
-                    if (text.isNotBlank()) main.post { onTranscript?.invoke("model", text) }
+                    if (text.isNotBlank()) main.post { onTranscript?.invoke("model", text, true) }
                 }
                 "response.event" -> {
                     val nested = event.optJSONObject("event")
@@ -304,7 +341,7 @@ object RealtimeVoiceEngine {
             try {
                 if (dc?.state() == DataChannel.State.OPEN) {
                     dc.send(DataChannel.Buffer(ByteBuffer.wrap("""{"type":"session.close"}""".toByteArray()), false))
-                    closedLatch.await(2500, TimeUnit.MILLISECONDS)
+                    closedLatch.await(15, TimeUnit.SECONDS)
                 }
             } catch (_: Exception) {}
             cleanup()
@@ -312,6 +349,10 @@ object RealtimeVoiceEngine {
     }
 
     @Synchronized private fun cleanup() {
+        main.removeCallbacks(flushUser)
+        main.removeCallbacks(flushAssistant)
+        flushTranscript("user")
+        flushTranscript("model")
         try { channel?.unregisterObserver() } catch (_: Exception) {}
         try { channel?.close() } catch (_: Exception) {}
         channel = null
