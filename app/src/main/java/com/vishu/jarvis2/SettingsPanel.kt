@@ -269,6 +269,23 @@ class SettingsPanel(
                 rebuild()
             }
             note(b, "अभी चालू: ${AiRouter.provider(ctx)} · ${AiRouter.model(ctx)}")
+            if (editProvider == "openai") {
+                note(b, "GPT मॉडल चुनें")
+                val gptModels = listOf("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna")
+                chips(b, listOf("GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6 Luna"), gptModels.indexOf(AiRouter.model(ctx)).coerceAtLeast(0)) { i ->
+                    AiRouter.setModel(ctx, gptModels[i])
+                    rebuild()
+                }
+                note(b, "Reasoning effort · ज्यादा effort से समय और API खर्च बढ़ सकता है")
+                val efforts = listOf("low", "medium", "high", "xhigh", "max")
+                val labels = listOf("Low", "Medium", "High", "X-High", "Max")
+                val selected = efforts.indexOf(ctx.getSharedPreferences("j", Context.MODE_PRIVATE).getString("gpt_reasoning", "medium")).coerceAtLeast(0)
+                chips(b, labels, selected) { i ->
+                    ctx.getSharedPreferences("j", Context.MODE_PRIVATE).edit().putString("gpt_reasoning", efforts[i]).apply()
+                    toast("GPT reasoning: ${labels[i]}")
+                    rebuild()
+                }
+            }
             note(b, "सुरक्षा: API keys Android Keystore में AES-GCM से encrypted हैं। HTTP बंद है; API traffic के लिए HTTPS और system-trusted certificates अनिवार्य हैं।")
             input(b, "${names[idx]} की API key यहाँ डालो", "", true) { v ->
                 if (v.isEmpty()) toast("पहले key डालो") else {
