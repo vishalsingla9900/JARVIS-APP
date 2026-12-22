@@ -163,7 +163,14 @@ object RealtimeVoiceEngine {
             }
 
             val finalSdp = pc.localDescription?.description ?: offerSdp
-            val result = createServerSession(auth, finalSdp, userContext, history)
+            val openAiKey = Llm.savedKey("openai").ifBlank {
+                val active = Llm.load()
+                if (active.prov.id == "openai") active.key else ""
+            }.trim()
+            if (openAiKey.isBlank()) {
+                throw IllegalStateException("GPT-Live के लिए Settings > AI Engine में OpenAI API key सेव करो।")
+            }
+            val result = createServerSession(auth, openAiKey, finalSdp, userContext, history)
             val answer = result.optJSONObject("transport")?.optString("sdp").orEmpty()
             if (answer.isBlank()) throw IllegalStateException("Cloudflare backend से WebRTC SDP answer नहीं मिला।")
 
@@ -252,7 +259,7 @@ object RealtimeVoiceEngine {
         override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent?) {}
     }
 
-    private fun createServerSession(token: String, sdp: String, context: String, history: JSONArray): JSONObject {
+    private fun createServerSession(token: String, openAiKey: String, sdp: String, context: String, history: JSONArray): JSONObject {
         val connection = (URL(SESSION_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20000
@@ -263,7 +270,9 @@ object RealtimeVoiceEngine {
             setRequestProperty("Cache-Control", "no-store")
         }
         try {
-            val payload = JSONObject().put("sdp", sdp).put("context", context.take(6000)).put("history", history)
+            // The key is sent only over TLS to the authenticated user's Worker and is never persisted.
+            val payload = JSONObject().put("sdp", sdp).put("context", context.take(6000))
+                .put("history", history).put("openai_api_key", openAiKey)
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
