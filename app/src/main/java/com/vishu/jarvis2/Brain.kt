@@ -639,7 +639,7 @@ Use these actions only for explicit requests to access the user's Google account
             val speechRate = AssistantProfiles.rate(app, profileId)
             if (flag("wave", true)) reg()
             main.removeCallbacks(watch)
-            main.postDelayed(watch, 15000L + t.length * 90L)
+            main.postDelayed(watch, 60000L + t.length * 120L)
             ElevenLabsSpeaker.speak(
                 app, t, speechRate, 1f,
                 onStarted = {},
