@@ -428,7 +428,7 @@ object Brain {
                         main.post { done(shown, say) }
                     } else {
                         try {
-                            val synthesisPrompt = "SYNTHESIS ONLY: Do not run another web search or perform actions. The user asked: $prompt\\n\\nUse the following live search results and page text to answer the user's request. Prefer information from pages marked as actually read, distinguish unavailable pages, compare evidence where useful, and include the exact source URLs as citations for factual claims. Do not repeat raw page dumps.\\n\\n$results"
+                            val synthesisPrompt = "SYNTHESIS ONLY: Do not run another web search or perform actions. The user asked: $prompt\n\nUse the following live search results and page text to answer the user's request. Prefer information from pages marked as actually read, distinguish unavailable pages, compare evidence where useful, and include the exact source URLs as citations for factual claims. Do not repeat raw page dumps.\n\n$results"
                             val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
                             val finalJson = Llm.parse(finalRaw)
                             val finalSay = if (finalJson == null) finalRaw else finalJson.optString("say", "").ifBlank { say }
@@ -436,7 +436,7 @@ object Brain {
                             JarvisMemory.addTurn(app, assistantId, prompt, finalSay)
                             main.post { done(shown, finalSay) }
                         } catch (researchError: Exception) {
-                            val fallback = say + "\\n\\nवेब स्रोत मिल गए हैं, लेकिन उनका सार तैयार नहीं हो पाया। नीचे स्रोतों की जानकारी देखें।"
+                            val fallback = say + "\n\nवेब स्रोत मिल गए हैं, लेकिन उनका सार तैयार नहीं हो पाया। नीचे स्रोतों की जानकारी देखें।"
                             hist.add("model" to fallback)
                             JarvisMemory.addTurn(app, assistantId, prompt, fallback)
                             main.post { done(shown, fallback) }
