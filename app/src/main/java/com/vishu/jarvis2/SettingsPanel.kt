@@ -411,8 +411,8 @@ class SettingsPanel(
                     toast("पहले JARVIS account में sign in करो")
                 } else {
                     livePrefs.edit().putBoolean("realtime_voice", enabled).apply()
-                    if (Brain.on) { Brain.stop(); if (enabled) Brain.start() }
-                    toast(if (enabled) "GPT-Live real-time voice अगली बार चालू होगा" else "Turn-based voice वापस चालू")
+                    if (Brain.on) Brain.stop()
+                    toast(if (enabled) "GPT-Live अगली बार Start करने पर चालू होगा" else "Turn-based voice अगली बार Start करने पर चालू होगा")
                     rebuild()
                 }
             }
