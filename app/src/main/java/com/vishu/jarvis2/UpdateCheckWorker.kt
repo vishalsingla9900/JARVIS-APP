@@ -34,9 +34,11 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
                 applicationContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 return Result.success()
             }
-            val openApp = PendingIntent.getActivity(
+            val openUpdatePrompt = PendingIntent.getActivity(
                 applicationContext, 804,
-                Intent(applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                Intent(applicationContext, UpdatePromptActivity::class.java)
+                    .putExtra(UpdatePromptActivity.EXTRA_VERSION, Updater.newVersion)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val notification = if (Build.VERSION.SDK_INT >= 26) {
@@ -45,9 +47,9 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
                 @Suppress("DEPRECATION") Notification.Builder(applicationContext)
             }.setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle("JARVIS update is ready")
-                .setContentText("Build ${Updater.newVersion} is available. Tap to open JARVIS and install.")
+                .setContentText("Build ${Updater.newVersion} is available. Tap to update or cancel.")
                 .setAutoCancel(true)
-                .setContentIntent(openApp)
+                .setContentIntent(openUpdatePrompt)
                 .build()
             manager.notify(804, notification)
             Result.success()
