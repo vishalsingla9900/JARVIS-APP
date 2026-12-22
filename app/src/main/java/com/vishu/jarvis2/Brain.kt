@@ -42,6 +42,8 @@ object Brain {
     private var sm: SensorManager? = null
     // The visible chat is session-scoped; full snapshots are synced to the authenticated Cloudflare archive.
     private val hist = ArrayList<Pair<String, String>>()
+    private val histSequences = ArrayList<Int>()
+    private var remoteMessageSequence = 0
     private var historyProfileId = ""
     private var remoteChatSessionId = java.util.UUID.randomUUID().toString()
     private fun historyKey(id: String) = "conversation_history_" + id
@@ -53,21 +55,35 @@ object Brain {
     }
     private fun loadHistory(id: String) {
         hist.clear()
+        histSequences.clear()
+        remoteMessageSequence = 0
         historyProfileId = id
         val saved = try { JSONArray(p().getString(historyKey(id), "[]")) } catch (_: Exception) { JSONArray() }
         for (i in 0 until saved.length()) {
             val item = saved.optJSONObject(i) ?: continue
             val role = item.optString("role")
             val text = item.optString("text")
-            if (role in listOf("user", "model") && text.isNotBlank()) hist.add(role to text)
+            if (role in listOf("user", "model") && text.isNotBlank()) {
+                hist.add(role to text)
+                remoteMessageSequence++
+                histSequences.add(remoteMessageSequence)
+            }
         }
-        while (hist.size > 40) hist.removeAt(0)
+        while (hist.size > 40) {
+            hist.removeAt(0)
+            histSequences.removeAt(0)
+        }
     }
     private fun ensureHistoryProfile(id: String) { if (historyProfileId != id) loadHistory(id) }
     private fun addHistory(role: String, text: String) {
         if (text.isBlank()) return
         hist.add(role to text.take(8000))
-        while (hist.size > 40) hist.removeAt(0)
+        remoteMessageSequence++
+        histSequences.add(remoteMessageSequence)
+        while (hist.size > 40) {
+            hist.removeAt(0)
+            histSequences.removeAt(0)
+        }
         saveHistory()
         syncRemoteHistory()
     }
@@ -85,8 +101,13 @@ object Brain {
         if (token.isBlank()) return
         val sessionId = remoteChatSessionId
         val messages = JSONArray()
-        hist.takeLast(40).forEach { (role, text) ->
-            messages.put(JSONObject().put("role", role).put("text", text.take(8000)))
+        hist.forEachIndexed { index, pair ->
+            val (role, text) = pair
+            messages.put(JSONObject()
+                .put("sequence", histSequences.getOrElse(index) { index + 1 })
+                .put("role", role)
+                .put("text", text.take(8000))
+                .put("created_at", System.currentTimeMillis()))
         }
         val payload = JSONObject().put("session_id", sessionId).put("messages", messages).toString()
         app.getSharedPreferences("j", Context.MODE_PRIVATE).edit()
@@ -134,6 +155,8 @@ object Brain {
         if (profile.isNotBlank()) p().edit().remove(historyKey(profile)).apply()
         historyProfileId = profile
         remoteChatSessionId = java.util.UUID.randomUUID().toString()
+        remoteMessageSequence = 0
+        histSequences.clear()
         lastU = ""
         lastA = ""
         pending = ""
