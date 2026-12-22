@@ -78,9 +78,11 @@ object Llm {
         val pr = byId(id)
         val k = savedKey(pr.id).ifBlank { legacyKey }
         val storedModel = p.getString("model", "") ?: ""
-        val m = if (pr.id == "openai" && storedModel == "gpt-4o-mini") {
-            p.edit().putString("model", pr.model).apply()
-            pr.model
+        val migrateGptDefault = pr.id == "openai" && !p.getBoolean("gpt63_default_migrated", false)
+        val m = if (migrateGptDefault) {
+            val upgraded = if (storedModel.isBlank() || storedModel in listOf("gpt-4o-mini", "gpt-6.2-sol")) pr.model else storedModel
+            p.edit().putBoolean("gpt63_default_migrated", true).putString("model", upgraded).apply()
+            upgraded
         } else storedModel
         val b = p.getString("base", "") ?: ""
         return Cfg(pr, k, if (m.isEmpty()) pr.model else m, if (b.isEmpty()) pr.base else b)
