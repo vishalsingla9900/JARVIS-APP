@@ -317,13 +317,21 @@ object Brain {
                     ensureHistoryProfile(assistantId)
                     val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
                     val memory = JarvisMemory.promptContext(app, assistantId, "(voice message)") + "\n" + connectorPromptContext()
-                    val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId)
-                    val j = Llm.parse(raw)
-                    val h = j?.optString("heard", "") ?: ""
-                    val say = j?.optString("say", "") ?: ""
-                    val display = j?.optString("display", "")?.ifBlank { say } ?: say
-                    val acts = j?.optJSONArray("actions")
-                    main.post { onHeard(h, say, display, acts, assistantId) }
+                    try {
+                        val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId)
+                        val j = Llm.parse(raw)
+                        val h = j?.optString("heard", "") ?: ""
+                        val say = j?.optString("say", "") ?: ""
+                        val display = j?.optString("display", "")?.ifBlank { say } ?: say
+                        val acts = j?.optJSONArray("actions")
+                        main.post { onHeard(h, say, display, acts, assistantId) }
+                    } catch (e: Exception) {
+                        val status = (e as? HttpErr)?.code ?: 0
+                        if (plan.prov?.id == "openai" && Llm.load().model == "gpt-6.3-astra" && status in listOf(400, 404, 422)) {
+                            val transcript = Llm.transcribe(plan.prov, plan.key, plan.base, wav)
+                            main.post { if (transcript.isBlank()) idle() else spoken(transcript) }
+                        } else throw e
+                    }
                 } else {
                     val text = if (plan.kind == "gemini-tx") Llm.geminiTranscribe(plan.key, wav) else Llm.transcribe(plan.prov ?: Llm.byId("openai"), plan.key, plan.base, wav)
                     main.post { if (text.isBlank()) idle() else spoken(text) }
