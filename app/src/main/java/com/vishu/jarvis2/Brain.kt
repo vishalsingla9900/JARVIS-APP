@@ -369,7 +369,7 @@ object Brain {
                     replaceLastModel(agentReply)
                     JarvisMemory.addTurn(app, assistantId, t, agentReply)
                 }
-                done(t, finalReply, reply)
+                done(t, finalReply, if (agentReply != null) agentReply else reply)
             }
         }
     }
