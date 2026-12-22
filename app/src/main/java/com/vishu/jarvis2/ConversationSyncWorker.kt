@@ -39,7 +39,7 @@ class ConversationSyncWorker(context: Context, params: WorkerParameters) : Corou
             if (status in 200..299) {
                 if (prefs.getString(payloadKey, null) == payload) prefs.edit().remove(payloadKey).apply()
                 Result.success()
-            } else if (status >= 500 || status == 429 || status == 401) {
+            } else if (status >= 500 || status == 429 || status == 401 || status == 404) {
                 Result.retry()
             } else {
                 Result.failure()
