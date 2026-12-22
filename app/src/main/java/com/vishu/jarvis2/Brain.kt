@@ -313,7 +313,10 @@ object Brain {
         val reply = say.ifBlank { "Okay" }
         hist.add("user" to t); hist.add("model" to reply)
         JarvisMemory.addTurn(app, assistantId, t, reply)
-        runActs(acts) { results -> main.post { done(t, reply + if (results.isBlank()) "" else "\n\n" + results) } }
+        runActs(acts) { results, agentReply ->
+            val finalReply = agentReply ?: (reply + if (results.isBlank()) "" else "\n\n" + results)
+            main.post { done(t, finalReply) }
+        }
     }
 
     /** null = ignore this sentence, "" = already handled, otherwise the text to act on. */
@@ -437,8 +440,12 @@ object Brain {
                 val raw = Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
                 val j = Llm.parse(raw)
                 val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
-                runActs(j?.optJSONArray("actions")) { results ->
-                    if (results.isBlank()) {
+                runActs(j?.optJSONArray("actions")) { results, agentReply ->
+                    if (agentReply != null) {
+                        hist.add("model" to agentReply)
+                        JarvisMemory.addTurn(app, assistantId, prompt, agentReply)
+                        main.post { done(shown, agentReply) }
+                    } else if (results.isBlank()) {
                         hist.add("model" to say)
                         JarvisMemory.addTurn(app, assistantId, prompt, say)
                         main.post { done(shown, say) }
@@ -466,11 +473,12 @@ object Brain {
         }.start()
     }
 
-    private fun runActs(acts: JSONArray?, onFinished: (String) -> Unit = {}) {
-        if (acts == null || acts.length() == 0) { onFinished(""); return }
+    private fun runActs(acts: JSONArray?, onFinished: (String, String?) -> Unit = { _, _ -> }) {
+        if (acts == null || acts.length() == 0) { onFinished("", null); return }
         Thread {
             val seen = HashSet<String>()
             val webResults = ArrayList<String>()
+            var agentReply: String? = null
             val limit = minOf(acts.length(), 8)
             if (acts.length() > limit) notice("इस command chain को सुरक्षा के लिए 8 actions तक सीमित किया गया।")
             for (i in 0 until limit) {
@@ -485,6 +493,9 @@ object Brain {
                     if (type == "web_search") {
                         val found = WebsiteSearch.search(arg) { event -> publishResearch(event) }
                         if (found.isNotBlank()) webResults.add(found)
+                    } else if (type == "agent") {
+                        agentReply = Agent.run(arg)
+                        break
                     } else act(type, arg)
                 } catch (e: Exception) {
                     if (type == "web_search") {
@@ -494,7 +505,7 @@ object Brain {
                 }
                 if (type == "agent") break
             }
-            onFinished(webResults.joinToString("\n\n"))
+            onFinished(webResults.joinToString("\n\n"), agentReply)
         }.start()
     }
 
