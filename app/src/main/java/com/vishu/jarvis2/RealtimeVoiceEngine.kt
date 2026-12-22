@@ -445,9 +445,10 @@ object RealtimeVoiceEngine {
     private fun finishLiveToolBatch(key: String) {
         val ready = synchronized(liveToolLock) {
             val batch = liveToolBatches[key] ?: return
-            if (!batch.completed || batch.calls.isEmpty() || batch.calls.values.any { it.output == null }) return
+            if (!batch.completed || batch.calls.values.any { it.output == null }) return
             liveToolBatches.remove(key)
             if (batch.responseId.isNotBlank()) liveResponseDelegations.remove(batch.responseId)
+            if (batch.calls.isEmpty()) return
             batch.calls.values.toList()
         }
         val dc = channel
@@ -517,6 +518,10 @@ object RealtimeVoiceEngine {
     }
 
     @Synchronized private fun cleanup() {
+        synchronized(liveToolLock) {
+            liveToolBatches.clear()
+            liveResponseDelegations.clear()
+        }
         main.removeCallbacks(flushUser)
         main.removeCallbacks(flushAssistant)
         flushTranscript("user")
