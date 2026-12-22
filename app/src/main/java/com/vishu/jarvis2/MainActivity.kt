@@ -111,6 +111,9 @@ class MainActivity : Activity() {
         pushChatToWeb()
         fillChat()
     }
+    private val researchUi: (String) -> Unit = { payload ->
+        homeWeb?.evaluateJavascript("window.jarvisSetResearch && window.jarvisSetResearch(" + JSONObject.quote(payload) + ")", null)
+    }
 
     // ---------- small UI helpers ----------
     private fun dp(i: Int) = (i * resources.displayMetrics.density).toInt()
@@ -303,6 +306,7 @@ class MainActivity : Activity() {
             }
         }
         Brain.listeners.remove(ui); Brain.listeners.add(ui)
+        Brain.researchListeners.remove(researchUi); Brain.researchListeners.add(researchUi)
         if (content != null) {
             show(tab)
             checkUpdates()
@@ -312,7 +316,7 @@ class MainActivity : Activity() {
     }
     override fun onPause() {
         remoteRefreshHandler.removeCallbacks(remoteRefreshTask)
-        super.onPause(); Brain.listeners.remove(ui)
+        super.onPause(); Brain.listeners.remove(ui); Brain.researchListeners.remove(researchUi)
     }
 
     // Android edge-back from any in-app page returns to the JARVIS home screen.
@@ -781,6 +785,11 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun pushResearchToWeb() {
+        val payload = Brain.researchSnapshot
+        if (payload.isNotBlank()) homeWeb?.evaluateJavascript("window.jarvisSetResearch && window.jarvisSetResearch(" + JSONObject.quote(payload) + ")", null)
+    }
+
     private fun pushChatToWeb() {
         val web = homeWeb ?: return
         val all = Brain.arr("act")
@@ -811,6 +820,7 @@ class MainActivity : Activity() {
                 super.onPageFinished(view, url)
                 view?.evaluateJavascript("window.jarvisSetWake && window.jarvisSetWake(" + Brain.flag("wake", false) + ")", null)
                 pushChatToWeb()
+                pushResearchToWeb()
             }
         }
         return web
