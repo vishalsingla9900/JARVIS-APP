@@ -24,6 +24,7 @@ object AiRouter {
             .putString("key_$p", ApiKeyVault.protect(key.trim()))
             .putString("model", model.trim())
             .apply()
+        syncActiveLlm(ctx, p, key.trim(), model)
     }
 
     fun provider(ctx: Context): String = sp(ctx).getString("provider", "claude") ?: "claude"
@@ -54,13 +55,37 @@ object AiRouter {
     fun setProvider(ctx: Context, p: String): Boolean {
         if (!hasKeyFor(ctx, p)) return false
         sp(ctx).edit().putString("provider", p).putString("model", "").apply()
+        syncActiveLlm(ctx, p, keyFor(ctx, p), "")
         return true
     }
 
     private fun defaultModel(p: String): String = when (p) {
-        "openai" -> "gpt-4o-mini"
-        "gemini" -> "gemini-2.0-flash"
-        else -> "claude-haiku-5-5"
+        "openai" -> "gpt-6.2-sol"
+        "gemini" -> Llm.byId("gemini").model
+        else -> Llm.byId("anthropic").model
+    }
+
+    /** Keep the settings editor and the live conversation engine on the same provider, model and encrypted keys. */
+    private fun syncActiveLlm(ctx: Context, active: String, activeKey: String, selectedModel: String) {
+        val prefs = ctx.applicationContext.getSharedPreferences("j", Context.MODE_PRIVATE)
+        val activeId = if (active == "claude") "anthropic" else active
+        val activeProvider = Llm.byId(activeId)
+        val edit = prefs.edit()
+            .putString("prov", activeId)
+            .putString("base", activeProvider.base)
+            .putString("model", selectedModel.trim().ifBlank { defaultModel(active) })
+        for (oldId in listOf("gemini", "openai", "claude")) {
+            val saved = if (oldId == active) activeKey else keyFor(ctx, oldId)
+            if (saved.isNotBlank()) {
+                val id = if (oldId == "claude") "anthropic" else oldId
+                edit.putString("key_$id", ApiKeyVault.protect(saved))
+            }
+        }
+        if (activeKey.isNotBlank()) {
+            val protected = ApiKeyVault.protect(activeKey)
+            edit.putString("key", protected).putString("key_$activeId", protected)
+        }
+        edit.apply()
     }
 
     /** A stronger (slower) model for the "smart AI" command, or null if none is set for this AI. */
@@ -76,7 +101,9 @@ object AiRouter {
     }
 
     fun setModel(ctx: Context, m: String) {
+        val active = provider(ctx)
         sp(ctx).edit().putString("model", m.trim()).apply()
+        syncActiveLlm(ctx, active, keyFor(ctx, active), m)
     }
 
     fun webSearch(ctx: Context): Boolean = sp(ctx).getBoolean("web", false)
