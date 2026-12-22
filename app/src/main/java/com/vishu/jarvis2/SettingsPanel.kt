@@ -406,6 +406,17 @@ class SettingsPanel(
         card("आवाज़") { b ->
             val v = JarvisVoice
             val livePrefs = act.getSharedPreferences("j", Context.MODE_PRIVATE)
+            switchRow(b, "GPT-Live 1.2 · Full-duplex real-time voice", livePrefs.getBoolean("realtime_voice", false)) { enabled ->
+                if (enabled && !GoogleOAuth.hasSession(ctx)) {
+                    toast("पहले JARVIS account में sign in करो")
+                } else {
+                    livePrefs.edit().putBoolean("realtime_voice", enabled).apply()
+                    if (Brain.on) { Brain.stop(); if (enabled) Brain.start() }
+                    toast(if (enabled) "GPT-Live real-time voice अगली बार चालू होगा" else "Turn-based voice वापस चालू")
+                    rebuild()
+                }
+            }
+            note(b, "यह live WebRTC audio, natural turn-taking और बीच में बोलकर रोकने के लिए है। इसे चलाने के लिए JARVIS sign-in और Cloudflare Worker में OPENAI_API_KEY secret चाहिए।")
             switchRow(b, "ऐप खोलते ही Live Conversation चालू करो", livePrefs.getBoolean("auto_live", false)) { enabled ->
                 livePrefs.edit().putBoolean("auto_live", enabled).apply()
                 toast(if (enabled) "अगली बार JARVIS खोलने पर Live Conversation अपने आप शुरू होगा" else "Auto Live बंद कर दिया")
