@@ -558,7 +558,7 @@ object Brain {
                     } else {
                         try {
                             val synthesisPrompt = "SYNTHESIS ONLY: Do not run another web search or perform actions. The user asked: $prompt\n\nUse the following live search results and page text to answer the user's request. Prefer information from pages marked as actually read, distinguish unavailable pages, compare evidence where useful, and include the exact source URLs as citations for factual claims. Do not repeat raw page dumps.\n\n$results"
-                            val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
+                            val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, allowTools = false)
                             val finalJson = Llm.parse(finalRaw)
                             val finalSay = if (finalJson == null) finalRaw else finalJson.optString("say", "").ifBlank { say }
                             val finalDisplay = finalJson?.optString("display", "")?.ifBlank { finalSay } ?: finalSay
