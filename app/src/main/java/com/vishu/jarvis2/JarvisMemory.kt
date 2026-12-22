@@ -148,7 +148,7 @@ object JarvisMemory {
         }
         val turns = conversationTurns(ctx, assistantId)
         if (turns.isNotEmpty()) {
-            val recentStart = maxOf(0, turns.size - 24)
+            val recentStart = maxOf(0, turns.size - 72)
             val recent = turns.subList(recentStart, turns.size)
             val terms = Regex("[\\p{L}\\p{N}]{3,}").findAll(query.lowercase()).map { it.value }.toSet()
             val relevant = if (terms.isEmpty() || recentStart == 0) emptyList() else
@@ -157,7 +157,7 @@ object JarvisMemory {
                     val score = terms.count { hay.contains(it) }
                     if (score > 0) Triple(score, index, pair) else null
                 }.sortedWith(compareByDescending<Triple<Int, Int, Pair<String, String>>> { it.first }.thenByDescending { it.second })
-                    .take(8).sortedBy { it.second }.map { it.third }
+                    .take(24).sortedBy { it.second }.map { it.third }
             if (relevant.isNotEmpty()) {
                 sb.append("Relevant older conversation memories (matched to the current request):\n")
                 relevant.forEach { (u, a) -> sb.append("User: ").append(u).append('\n').append(AssistantProfiles.displayName(assistantId)).append(": ").append(a).append('\n') }
