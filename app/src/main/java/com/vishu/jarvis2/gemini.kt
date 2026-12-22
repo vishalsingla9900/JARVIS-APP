@@ -292,11 +292,11 @@ You may get SCREEN text of the current app; use it to answer questions about the
         return out.ifEmpty { listOf(primary) }
     }
 
-    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app)): String {
+    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app), allowTools: Boolean = true): String {
         val sys = system(known, friendly, autosend, assistantId)
         var last: Exception? = null
         for (candidate in routedConfigs(c, wav != null)) {
-            try { return retry(candidate) { m -> run(candidate, m, sys, hist, screen, wav) } }
+            try { return retry(candidate) { m -> run(candidate, m, sys, hist, screen, wav, allowTools = allowTools) } }
             catch (e: Exception) { last = e }
         }
         throw last ?: Exception("No connected AI provider is available")
@@ -306,7 +306,7 @@ You may get SCREEN text of the current app; use it to answer questions about the
     fun askWith(c: Cfg, sys: String, text: String): String {
         var last: Exception? = null
         for (candidate in routedConfigs(c)) {
-            try { return retry(candidate) { m -> run(candidate, m, sys, listOf("user" to text), null, null) } }
+            try { return retry(candidate) { m -> run(candidate, m, sys, listOf("user" to text), null, null, allowTools = false) } }
             catch (e: Exception) { last = e }
         }
         throw last ?: Exception("No connected AI provider is available")
@@ -455,7 +455,7 @@ You may get SCREEN text of the current app; use it to answer questions about the
         throw last ?: Exception("No connected AI provider is available")
     }
 
-    private fun run(c: Cfg, model: String, sys: String, hist: List<Pair<String, String>>, screen: String?, wav: ByteArray?, image: ByteArray? = null): String {
+    private fun run(c: Cfg, model: String, sys: String, hist: List<Pair<String, String>>, screen: String?, wav: ByteArray?, image: ByteArray? = null, allowTools: Boolean = true): String {
         when (c.prov.kind) {
             "gemini" -> {
                 val t = turns(hist, screen, "model"); val contents = JSONArray()
@@ -521,7 +521,7 @@ You may get SCREEN text of the current app; use it to answer questions about the
                     }
                     // Text turns use hosted web search and the bounded app-side tool loop.
                     // Keep audio/image turns on their existing multimodal request path.
-                    if (wav == null && image == null) return runResponsesAgent(c, model, sys, input, hist)
+                    if (wav == null && image == null && allowTools) return runResponsesAgent(c, model, sys, input, hist)
                     val body = JSONObject().put("model", model).put("instructions", sys).put("input", input)
                         .put("reasoning", JSONObject().put("effort", reasoningEffort(hist)))
                         .put("text", JSONObject().put("verbosity", "medium")).put("max_output_tokens", 2400)
