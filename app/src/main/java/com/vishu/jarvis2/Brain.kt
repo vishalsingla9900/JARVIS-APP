@@ -322,7 +322,10 @@ object Brain {
         changeState("Standby")
     }
     fun pause(): String { on = false; RealtimeVoiceEngine.stop(); beeps(false); Ear.stop(); main.post { sr?.cancel(); changeState("Paused") }; return "Paused" }
-    fun interrupt() { main.post { tts?.stop(); finishSpeak() } }
+    fun interrupt() {
+        if (flag("realtime_voice", false)) return
+        main.post { tts?.stop(); finishSpeak() }
+    }
 
     private fun idle() { busy = false; if (on) changeState("Listening") }
     private fun resume() { if (earMode()) idle() else listen() }
