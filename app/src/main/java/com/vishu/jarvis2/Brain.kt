@@ -40,9 +40,10 @@ object Brain {
     private var sr: SpeechRecognizer? = null
     @Volatile private var forceAndroidStt = false
     private var sm: SensorManager? = null
-    // Conversation history is stored locally per assistant profile and survives app restarts.
+    // The visible chat is session-scoped; full snapshots are synced to the authenticated Cloudflare archive.
     private val hist = ArrayList<Pair<String, String>>()
     private var historyProfileId = ""
+    private var remoteChatSessionId = java.util.UUID.randomUUID().toString()
     private fun historyKey(id: String) = "conversation_history_" + id
     private fun saveHistory() {
         if (historyProfileId.isBlank()) return
@@ -68,10 +69,29 @@ object Brain {
         hist.add(role to text.take(8000))
         while (hist.size > 40) hist.removeAt(0)
         saveHistory()
+        syncRemoteHistory()
     }
     private fun replaceLastModel(text: String) {
-        if (hist.lastOrNull()?.first == "model") { hist[hist.lastIndex] = "model" to text.take(8000); saveHistory() }
-        else addHistory("model", text)
+        if (hist.lastOrNull()?.first == "model") {
+            hist[hist.lastIndex] = "model" to text.take(8000)
+            saveHistory()
+            syncRemoteHistory()
+        } else addHistory("model", text)
+    }
+
+    private fun syncRemoteHistory() {
+        if (!::app.isInitialized) return
+        val token = GoogleOAuth.sessionToken(app)
+        if (token.isBlank()) return
+        val sessionId = remoteChatSessionId
+        val messages = JSONArray()
+        hist.takeLast(40).forEach { (role, text) ->
+            messages.put(JSONObject().put("role", role).put("text", text.take(8000)))
+        }
+        val payload = JSONObject().put("session_id", sessionId).put("messages", messages).toString()
+        app.getSharedPreferences("j", Context.MODE_PRIVATE).edit()
+            .putString("chat_sync_payload_" + sessionId, payload).apply()
+        ConversationSyncWorker.enqueue(app, sessionId)
     }
     // Serialize incoming requests so rapid follow-ups are never run against a half-updated context.
     private val requestQueue = java.util.ArrayDeque<String>()
@@ -113,6 +133,7 @@ object Brain {
         val profile = if (::app.isInitialized) AssistantProfiles.activeId(app) else ""
         if (profile.isNotBlank()) p().edit().remove(historyKey(profile)).apply()
         historyProfileId = profile
+        remoteChatSessionId = java.util.UUID.randomUUID().toString()
         lastU = ""
         lastA = ""
         pending = ""
