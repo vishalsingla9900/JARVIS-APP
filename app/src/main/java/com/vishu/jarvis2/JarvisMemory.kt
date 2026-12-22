@@ -12,7 +12,7 @@ object JarvisMemory {
     private const val LEGACY_PREF = "jarvis_memory"
     private const val FACTS = "facts"
     private const val TURNS = "turns"
-    private const val MAX_TURNS = 12
+    private const val MAX_TURNS = 200
     private const val MAX_FACTS = 60
     private const val ENABLED = "memory_enabled"
 
@@ -115,7 +115,7 @@ object JarvisMemory {
         val old = try { JSONArray(ApiKeyVault.reveal(prefs.getString(TURNS, "") ?: "").ifBlank { "[]" }) } catch (_: Exception) { JSONArray() }
         val all = ArrayList<JSONObject>()
         for (i in 0 until old.length()) old.optJSONObject(i)?.let { all.add(it) }
-        all.add(JSONObject().put("u", user.take(300)).put("a", ai.take(300)))
+        all.add(JSONObject().put("u", user.take(12000)).put("a", ai.take(12000)))
         val arr = JSONArray()
         all.takeLast(MAX_TURNS).forEach { arr.put(it) }
         prefs.edit().putString(TURNS, ApiKeyVault.protect(arr.toString())).apply()
