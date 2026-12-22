@@ -74,8 +74,12 @@ object PhoneCommands {
         val t = norm(raw)
         if (t.isEmpty()) return null
 
-        // Handle an explicit app-launch request before checking payment-related words.
-        // Opening the Google Pay app is allowed; this does not perform a payment.
+        // Parse compound app + task commands before generic app-name resolution.
+        // Example: "व्हाट्सएप खोलो और उदय दोस्त को लिखकर भेजो कि क्या कर रहे हो".
+        whatsappCompoundMessage(app, t)?.let { return it }
+
+        // Only treat a sentence as an app launch when it is actually an app-launch-only
+        // command. Never pass the remaining recipient/message text to the app resolver.
         openByName(app, t)?.let { return it }
 
         // JARVIS intentionally has no payment/transfer execution feature.
@@ -775,14 +779,66 @@ object PhoneCommands {
 
     // ---------------------------------------------------------------- open apps by name
 
-    private fun openByName(ctx: Context, t: String): String? {
-        if (!has(t, "open ", "open app", "kholo", "khol", "khol do", "kholna", "खोल", "खोलो", "खोल दो", "खोलना", "launch", "start ", "चालू करो", "chalu karo")) return null
-        val name = strip(
-            t,
-            setOf("open", "kholo", "khol", "kholna", "do", "karo", "launch", "start", "app", "ऐप", "एप", "खोलो", "खोल", "खोलना", "दो",
-                "करो", "चालू", "chalu", "ko", "को", "please")
+    /**
+     * Understands one natural compound WhatsApp command containing app, recipient,
+     * message body and an explicit send instruction. Keeps message text intact.
+     */
+    private fun whatsappCompoundMessage(ctx: Context, t: String): String? {
+        val pattern = Regex(
+            "^(?:whatsapp|व्हाट्सएप|वाट्सएप|व्हाट्सऐप|वॉट्सऐप|वॉट्सएप)\\s+(?:open|launch|खोलो|खोल|खोल दो|ओपन)?\\s*(?:और|and)?\\s+(.+?)\\s+(?:को|ko)\\s+(?:लिखकर भेजो|लिख कर भेजो|लिखकर भेज|लिखो|मैसेज भेजो|मैसेज लिखो|message bhejo|message likho|text|write)\\s+(?:कि\\s+|that\\s+)?(.+?)$",
+            RegexOption.IGNORE_CASE
         )
-        if (name.isEmpty()) return null
+        val match = pattern.find(t) ?: return null
+        val recipientText = match.groupValues[1].trim()
+        var body = match.groupValues[2].trim()
+        val explicitSend = Regex("(?:\\s+और)?\\s*(?:send दबा दो|सेंड दबा दो|send दबाओ|सेंड दबाओ|send कर दो|भेज दो|send it)$", RegexOption.IGNORE_CASE)
+            .containsMatchIn(body)
+        body = body.replace(
+            Regex("(?:\\s+और)?\\s*(?:send दबा दो|सेंड दबा दो|send दबाओ|सेंड दबाओ|send कर दो|भेज दो|send it)$", RegexOption.IGNORE_CASE),
+            ""
+        ).trim()
+        if (recipientText.isBlank() || body.isBlank()) return "किसको और क्या मैसेज भेजना है, यह साफ़ नहीं हुआ।"
+        if (!ContactResolver.hasPermission(ctx)) return "Contacts की permission दो, तभी उदय/नाम ढूँढकर मैसेज भेज पाऊँगा।"
+        val matches = ContactResolver.findAll(ctx, recipientText, min = 0.55)
+        val best = matches.firstOrNull { it.score >= 0.72 }
+            ?: return "'$recipientText' नाम का contact नहीं मिला। Contacts में सेव नाम एक बार जाँच लो।"
+        val tied = matches.dropWhile { it != best }.drop(1).firstOrNull { best.score - it.score < 0.08 }
+        if (tied != null) return "इस नाम से एक से ज़्यादा contact मिले: ${best.name} और ${tied.name}। किसको भेजना है?"
+        val intent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://wa.me/" + waNumber(best.number) + "?text=" + Uri.encode(body))
+        ).setPackage("com.whatsapp")
+        if (!start(ctx, intent)) return "WhatsApp नहीं खुल पाया।"
+        if (explicitSend) {
+            Thread {
+                try {
+                    Thread.sleep(3200)
+                    val service = JarvisService.i
+                    val tapped = service?.tapAny(listOf("Send", "भेजें", "सेंड")) == true
+                    Thread.sleep(900)
+                    val visible = service?.snapshot()?.text.orEmpty()
+                    val verified = tapped && visible.contains(body, ignoreCase = true)
+                    Brain.notice(
+                        if (verified) "${best.name} को WhatsApp पर मैसेज भेज दिया।"
+                        else if (tapped) "Send दबा दिया है, लेकिन मैसेज भेजे जाने की स्क्रीन पर पुष्टि नहीं मिली।"
+                        else "WhatsApp चैट खुल गई है और मैसेज तैयार है, लेकिन Send बटन नहीं मिला।"
+                    )
+                } catch (_: Exception) {
+                    Brain.notice("WhatsApp खुल गया है और मैसेज तैयार है, लेकिन Send की पुष्टि नहीं हो पाई।")
+                }
+            }.start()
+            return "${best.name} की WhatsApp चैट खोलकर मैसेज भेजने की कोशिश कर रहा हूँ।"
+        }
+        return "${best.name} की WhatsApp चैट खुल गई है और मैसेज तैयार है।"
+    }
+
+    private fun openByName(ctx: Context, t: String): String? {
+        val match = Regex(
+            "^(?:please\\s+)?(?:open|launch|start|kholo|khol|khol do|kholna|खोलो|खोल|खोल दो|खोलना|ओपन|चालू करो|chalu karo)\\s+(.+?)(?:\\s+(?:app|application|ऐप|एप))?$",
+            RegexOption.IGNORE_CASE
+        ).find(t) ?: return null
+        val name = match.groupValues[1].trim()
+        if (name.isEmpty() || name.split(Regex("\\s+")).size > 4) return null
         return openByNameText(ctx, name)
     }
 
