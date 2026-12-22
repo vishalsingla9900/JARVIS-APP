@@ -436,7 +436,7 @@ You may get SCREEN text of the current app; use it to answer questions about the
             }
             val responseId = response.optString("id")
             if (responseId.isBlank()) throw Exception("Tool call response did not include a continuation ID.")
-            response = request(JSONObject().put("model", model).put("previous_response_id", responseId)
+            response = request(JSONObject().put("model", model).put("instructions", sys).put("previous_response_id", responseId)
                 .put("input", toolOutputs).put("reasoning", JSONObject().put("effort", effort))
                 .put("text", JSONObject().put("verbosity", "medium")).put("max_output_tokens", 3000)
                 .put("tools", responseTools()).put("tool_choice", "auto").put("max_tool_calls", 6))
