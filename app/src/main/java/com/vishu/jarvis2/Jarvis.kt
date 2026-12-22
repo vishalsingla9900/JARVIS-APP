@@ -98,9 +98,9 @@ object AiRouter {
     fun model(ctx: Context): String {
         val active = provider(ctx)
         val m = sp(ctx).getString("model", "") ?: ""
-        if (active == "openai" && m in listOf("gpt-4o-mini", "gpt-6.2-sol")) {
-            val upgraded = defaultModel(active)
-            sp(ctx).edit().putString("model", upgraded).apply()
+        if (active == "openai" && !sp(ctx).getBoolean("gpt63_default_migrated", false)) {
+            val upgraded = if (m.isBlank() || m in listOf("gpt-4o-mini", "gpt-6.2-sol")) defaultModel(active) else m
+            sp(ctx).edit().putBoolean("gpt63_default_migrated", true).putString("model", upgraded).apply()
             syncActiveLlm(ctx, active, keyFor(ctx, active), upgraded)
             return upgraded
         }
