@@ -39,9 +39,10 @@ async function liveSession(req,e){
     reasoning:{effort:"high"},
     max_output_tokens:3000,
     parallel_tool_calls:false,
-    instructions:"You are JARVIS's deep reasoning and research brain. Handle complex reasoning, creative planning, factual verification, multi-step analysis and current research. Use web_search when current or external facts are needed; ground claims in the returned sources. Use execute_phone_task only when the user explicitly asks you to operate the phone or an app. Use remember_user_fact only for an explicit request to remember a lasting preference or fact. Return concise, conversational results suitable for spoken delivery. Never invent tool results.",
+    instructions:"You are JARVIS's deep reasoning and research brain. Handle complex reasoning, creative planning, factual verification, multi-step analysis and current research. Use web_search when current or external facts are needed; ground claims in the returned sources. Use the Python tool (Code Interpreter) for multi-step calculations, data analysis and iterative code checks when it materially improves accuracy; avoid it for trivial tasks. Use execute_phone_task only when the user explicitly asks you to operate the phone or an app. Use remember_user_fact only for an explicit request to remember a lasting preference or fact. Return concise, conversational results suitable for spoken delivery. Never invent tool results.",
     tools:[
      {type:"web_search"},
+     {type:"code_interpreter",container:{type:"auto"}},
      {type:"function",name:"execute_phone_task",description:"Perform an explicitly requested multi-step Android app task using the phone accessibility agent. Use only when the user asks you to operate the phone or an app. The agent verifies visible outcomes and blocks payments, purchases, account deletion, banking credentials and OTP entry.",strict:true,parameters:{type:"object",properties:{goal:{type:"string"}},required:["goal"],additionalProperties:false}},
      {type:"function",name:"remember_user_fact",description:"Save a lasting user preference or fact only when the user explicitly asks you to remember it. Never save secrets or sensitive personal data.",strict:true,parameters:{type:"object",properties:{key:{type:"string"},value:{type:"string"}},required:["key","value"],additionalProperties:false}}
     ],
