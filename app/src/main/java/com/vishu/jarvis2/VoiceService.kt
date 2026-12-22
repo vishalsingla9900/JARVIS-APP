@@ -17,6 +17,10 @@ import android.view.MotionEvent
 import android.view.WindowManager
 
 class VoiceService : Service() {
+    companion object {
+        const val ACTION_STOP = "com.vishu.jarvis2.VOICE_STOP"
+    }
+
     private var wm: WindowManager? = null
     private var orb: OrbView? = null
     private var wl: PowerManager.WakeLock? = null
@@ -25,12 +29,23 @@ class VoiceService : Service() {
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
+        if (i?.action == ACTION_STOP) {
+            Brain.stop()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         Brain.init(this)
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel("jarvis", "JARVIS", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, "jarvis").setContentTitle("JARVIS is on").setContentText("Tap to open")
-            .setSmallIcon(R.drawable.ic_launcher).setContentIntent(open).setOngoing(true).build()
+        val stop = PendingIntent.getService(this, 1,
+            Intent(this, VoiceService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = Notification.Builder(this, "jarvis").setContentTitle("JARVIS Live Conversation")
+            .setContentText("Listening for your next command · Tap Stop to end")
+            .setSmallIcon(R.drawable.ic_launcher).setContentIntent(open).setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Stop", stop).build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(1, n)
         if (wl == null) { wl = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jarvis:live"); wl?.acquire() }
         Brain.start()
