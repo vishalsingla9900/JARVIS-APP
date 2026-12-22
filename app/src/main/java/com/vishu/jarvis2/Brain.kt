@@ -252,10 +252,59 @@ object Brain {
         }
     }
 
+    private fun realtimeContext(): String = buildString {
+        append(mem())
+        hist.takeLast(12).forEach { (role, text) ->
+            append("\\n").append(if (role == "user") "User" else "JARVIS").append(": ").append(text.take(1200))
+        }
+    }.take(6000)
+
+    fun realtimeState(value: String) { main.post { changeState(value) } }
+
+    fun realtimeTranscript(role: String, text: String) {
+        val clean = text.trim()
+        if (clean.isBlank()) return
+        main.post {
+            ensureHistoryProfile(AssistantProfiles.activeId(app))
+            if (role == "user") {
+                lastU = clean
+                addHistory("user", clean)
+            } else {
+                lastA = clean
+                addHistory("model", clean)
+            }
+            notifyUi()
+        }
+    }
+
+    fun realtimeFailure(message: String) {
+        main.post {
+            on = false
+            busy = false
+            lastA = message
+            changeState("Standby")
+            RealtimeVoiceEngine.stop()
+        }
+    }
+
     fun start() {
         if (on) return
         forceAndroidStt = false
         on = true; errs = 0; busy = false
+        if (flag("realtime_voice", false)) {
+            if (!GoogleOAuth.hasSession(app)) {
+                on = false
+                lastA = "GPT-Live के लिए पहले JARVIS account में sign in करो।"
+                changeState("Standby")
+                return
+            }
+            changeState("Connecting to GPT-Live…")
+            RealtimeVoiceEngine.start(app, realtimeContext(),
+                state = { realtimeState(it) },
+                transcript = { role, text -> realtimeTranscript(role, text) },
+                error = { realtimeFailure(it) })
+            return
+        }
         if (earMode()) {
             val src = if (flag("talkover", false)) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
             Ear.start(app, src, { on && !busy && !(speaking && !flag("talkover", false)) && !(flag("media_guard", true) && MediaPlaybackGuard.isActive(app)) }, { pcm -> onUtterance(pcm) },
@@ -266,12 +315,13 @@ object Brain {
         main.removeCallbacks(dog); main.postDelayed(dog, 5000)
     }
     fun stop() {
+        RealtimeVoiceEngine.stop()
         main.removeCallbacks(dog); Agent.stop(); on = false; speaking = false; busy = false; main.removeCallbacks(watch); unreg(); ElevenLabsSpeaker.stop(); tts?.stop(); beeps(false); Ear.stop()
         main.post { sr?.destroy(); sr = null }
         forceAndroidStt = false
         changeState("Standby")
     }
-    fun pause(): String { on = false; beeps(false); Ear.stop(); main.post { sr?.cancel() }; return "Paused" }
+    fun pause(): String { on = false; RealtimeVoiceEngine.stop(); beeps(false); Ear.stop(); main.post { sr?.cancel(); changeState("Paused") }; return "Paused" }
     fun interrupt() { main.post { tts?.stop(); finishSpeak() } }
 
     private fun idle() { busy = false; if (on) changeState("Listening") }
