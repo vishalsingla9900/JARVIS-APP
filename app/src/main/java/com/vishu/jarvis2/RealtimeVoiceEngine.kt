@@ -36,6 +36,8 @@ object RealtimeVoiceEngine {
     private val transcriptLock = Any()
     private val userTranscript = StringBuilder()
     private val assistantTranscript = StringBuilder()
+    @Volatile private var lastFinalUserTranscript = ""
+    @Volatile private var lastFinalAssistantTranscript = ""
     private val flushUser = Runnable { flushTranscript("user") }
     private val flushAssistant = Runnable { flushTranscript("model") }
     @Volatile private var peer: PeerConnection? = null
@@ -283,6 +285,9 @@ object RealtimeVoiceEngine {
         val snapshot: String
         synchronized(transcriptLock) {
             val buffer = if (role == "user") userTranscript else assistantTranscript
+            if (buffer.isEmpty()) {
+                if (role == "user") lastFinalUserTranscript = "" else lastFinalAssistantTranscript = ""
+            }
             buffer.append(delta)
             snapshot = buffer.toString()
             val flush = if (role == "user") flushUser else flushAssistant
@@ -292,15 +297,29 @@ object RealtimeVoiceEngine {
         main.post { onTranscript?.invoke(role, snapshot, false) }
     }
 
-    private fun flushTranscript(role: String) {
+    /** Prefer the provider's completed transcript and suppress duplicate delta/final events. */
+    private fun finishTranscript(role: String, authoritativeText: String = "") {
+        val flush = if (role == "user") flushUser else flushAssistant
+        main.removeCallbacks(flush)
         val value = synchronized(transcriptLock) {
             val buffer = if (role == "user") userTranscript else assistantTranscript
-            val text = buffer.toString()
+            val fallback = buffer.toString()
             buffer.setLength(0)
-            text
+            authoritativeText.trim().ifBlank { fallback }.trim()
         }
-        if (value.isNotBlank()) main.post { onTranscript?.invoke(role, value, true) }
+        if (value.isBlank()) return
+        val duplicate = synchronized(transcriptLock) {
+            val previous = if (role == "user") lastFinalUserTranscript else lastFinalAssistantTranscript
+            if (previous == value) true
+            else {
+                if (role == "user") lastFinalUserTranscript = value else lastFinalAssistantTranscript = value
+                false
+            }
+        }
+        if (!duplicate) main.post { onTranscript?.invoke(role, value, true) }
     }
+
+    private fun flushTranscript(role: String) = finishTranscript(role)
 
     private fun handleEvent(raw: String) {
         try {
@@ -320,14 +339,10 @@ object RealtimeVoiceEngine {
                 "session.input_transcript.delta" -> appendTranscript("user", event.optString("delta"))
                 "session.output_transcript.delta" -> appendTranscript("model", event.optString("delta"))
                 "conversation.item.input_audio_transcription.completed" -> {
-                    flushTranscript("user")
-                    val text = event.optString("transcript").trim()
-                    if (text.isNotBlank()) main.post { onTranscript?.invoke("user", text, true) }
+                    finishTranscript("user", event.optString("transcript"))
                 }
                 "response.output_audio_transcript.done", "response.output_text.done" -> {
-                    flushTranscript("model")
-                    val text = event.optString("transcript").ifBlank { event.optString("text") }.trim()
-                    if (text.isNotBlank()) main.post { onTranscript?.invoke("model", text, true) }
+                    finishTranscript("model", event.optString("transcript").ifBlank { event.optString("text") })
                 }
                 "response.event" -> {
                     val nested = event.optJSONObject("event")
