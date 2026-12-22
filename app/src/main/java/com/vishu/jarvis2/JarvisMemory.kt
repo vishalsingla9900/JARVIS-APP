@@ -132,8 +132,8 @@ object JarvisMemory {
         }
         val arr = try { JSONArray(ApiKeyVault.reveal(sp(ctx, assistantId).getString(TURNS, "") ?: "").ifBlank { "[]" }) } catch (_: Exception) { JSONArray() }
         if (arr.length() > 0) {
-            sb.append("Recent turns for this assistant only:\n")
-            for (i in maxOf(0, arr.length() - 6) until arr.length()) {
+            sb.append("Recent turns for this assistant only (use them to resolve short follow-ups and references):\n")
+            for (i in maxOf(0, arr.length() - MAX_TURNS) until arr.length()) {
                 val t = arr.optJSONObject(i) ?: continue
                 sb.append("User: ").append(t.optString("u")).append('\n')
                 sb.append(AssistantProfiles.displayName(assistantId)).append(": ").append(t.optString("a")).append('\n')
