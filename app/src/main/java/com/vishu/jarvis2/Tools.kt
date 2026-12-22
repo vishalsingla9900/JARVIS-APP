@@ -87,6 +87,20 @@ object Tools {
         return s
     }
 
+    /** Prefer an alternate ASR hypothesis when it clearly preserves an app/action command. */
+    fun bestVoiceTranscript(candidates: List<String>): String? {
+        if (candidates.isEmpty()) return null
+        fun score(candidate: String): Int {
+            val s = normalizeVoiceCommand(candidate)
+            var points = 0
+            if (Regex("\\b(whatsapp|youtube|instagram|facebook|telegram|chrome|maps|gmail)\\b").containsMatchIn(s)) points += 5
+            if (Regex("\\b(open|launch|start|khol|kholo|kar|karo|ghar|navigate|go to)\\b|खोल|खोलो|कर|घर").containsMatchIn(s)) points += 4
+            if (Regex("\\b(group|chat|website|site|browser)\\b|ग्रुप|चैट").containsMatchIn(s)) points += 2
+            return points
+        }
+        return candidates.withIndex().maxWithOrNull(compareBy<IndexedValue<String>> { score(it.value) }.thenBy { -it.index })?.value
+    }
+
     private fun normalizeWebsiteUrl(value: String): String? {
         val v = value.trim().removeSuffix("/")
         if (v.matches(Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE))) return v
