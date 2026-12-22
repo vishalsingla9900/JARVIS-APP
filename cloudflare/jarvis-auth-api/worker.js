@@ -51,9 +51,11 @@ async function liveSession(req,e){
   }
  };
  if(inputHistory.length)session.input=inputHistory;
+ const openaiKey=String(e.OPENAI_API_KEY||x.openai_api_key||"").trim();
+ if(!openaiKey||openaiKey.length>512)return json({success:false,error:"OpenAI API key missing or invalid. Save an OpenAI API key in JARVIS Settings > AI Engine."},503);
  const response=await fetch("https://api.openai.com/v1/live/sessions",{
   method:"POST",
-  headers:{"Authorization":"Bearer "+e.OPENAI_API_KEY,"Content-Type":"application/json","OpenAI-Safety-Identifier":await digest(user.id)},
+  headers:{"Authorization":"Bearer "+openaiKey,"Content-Type":"application/json","OpenAI-Safety-Identifier":await digest(user.id)},
   body:JSON.stringify({session,transport:{type:"webrtc",sdp}})
  });
  const data=await response.json().catch(()=>({}));
