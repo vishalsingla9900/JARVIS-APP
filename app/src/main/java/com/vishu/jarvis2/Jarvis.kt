@@ -60,7 +60,7 @@ object AiRouter {
     }
 
     private fun defaultModel(p: String): String = when (p) {
-        "openai" -> "gpt-6.2-sol"
+        "openai" -> "gpt-6.3-astra"
         "gemini" -> Llm.byId("gemini").model
         else -> Llm.byId("anthropic").model
     }
@@ -91,14 +91,14 @@ object AiRouter {
     /** A stronger (slower) model for the "smart AI" command, or null if none is set for this AI. */
     fun smartModel(p: String): String? = when (p) {
         "claude" -> "claude-sonnet-5-5"
-        "openai" -> "gpt-4o"
+        "openai" -> "gpt-6.3-astra"
         else -> null
     }
 
     fun model(ctx: Context): String {
         val active = provider(ctx)
         val m = sp(ctx).getString("model", "") ?: ""
-        if (active == "openai" && m == "gpt-4o-mini") {
+        if (active == "openai" && m in listOf("gpt-4o-mini", "gpt-6.2-sol")) {
             val upgraded = defaultModel(active)
             sp(ctx).edit().putString("model", upgraded).apply()
             syncActiveLlm(ctx, active, keyFor(ctx, active), upgraded)
