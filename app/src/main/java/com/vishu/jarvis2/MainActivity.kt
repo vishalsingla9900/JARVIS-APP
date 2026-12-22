@@ -34,6 +34,9 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.text.SpannableStringBuilder
 import android.text.style.StyleSpan
+import android.text.style.ClickableSpan
+import android.text.method.LinkMovementMethod
+import android.text.TextPaint
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -675,6 +678,26 @@ class MainActivity : Activity() {
             if (end > 0) styled.setSpan(StyleSpan(Typeface.BOLD), 0, end, 0)
             view.text = styled
             view.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            val urlPattern = Regex("https?://[^\\s<>]+", RegexOption.IGNORE_CASE)
+            val links = urlPattern.findAll(clean).toList()
+            if (links.isNotEmpty()) {
+                val linked = SpannableStringBuilder(styled)
+                for (m in links) {
+                    val raw = m.value.trimEnd('.', ',', '!', '?', ';', ':', ')', ']')
+                    if (raw.isBlank()) continue
+                    val end = m.range.first + raw.length
+                    linked.setSpan(object : ClickableSpan() {
+                        override fun onClick(widget: View) { openInAppBrowser(raw) }
+                        override fun updateDrawState(ds: TextPaint) {
+                            ds.color = 0xFF8AB4FF.toInt()
+                            ds.isUnderlineText = true
+                        }
+                    }, m.range.first, end, 0)
+                }
+                view.text = linked
+                view.movementMethod = LinkMovementMethod.getInstance()
+                view.highlightColor = Color.TRANSPARENT
+            }
         }
         return view
     }
@@ -705,6 +728,7 @@ class MainActivity : Activity() {
 
     // ---------- HOME: transparent JARVIS live-conversation landing screen ----------
     private inner class HomeBridge {
+        @JavascriptInterface fun openWebsite(url: String) { runOnUiThread { openInAppBrowser(url) } }
         @JavascriptInterface fun toggleLive() { runOnUiThread { this@MainActivity.toggleLive() } }
         @JavascriptInterface fun sendMessage(message: String) {
             runOnUiThread {
