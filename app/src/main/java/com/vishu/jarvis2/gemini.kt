@@ -15,7 +15,7 @@ class SttPlan(val kind: String, val prov: Prov?, val key: String, val base: Stri
 object Llm {
     val provs = listOf(
         Prov("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini"),
-        Prov("openai", "OpenAI (GPT)", "https://api.openai.com/v1", "gpt-6.2-sol", "gpt-4.1-mini", "openai", "whisper-1"),
+        Prov("openai", "OpenAI (GPT)", "https://api.openai.com/v1", "gpt-6.3-astra", "gpt-6.2-sol", "openai", "whisper-1"),
         Prov("anthropic", "Anthropic Claude", "https://api.anthropic.com/v1", "claude-haiku-5-5", "claude-sonnet-5-5", "anthropic"),
         Prov("groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai", "whisper-large-v3-turbo"),
         Prov("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openrouter/auto", "", "openai"),
@@ -157,9 +157,9 @@ LANGUAGE AND SPOKEN STYLE:
 - Do not overuse "जी", "निश्चित रूप से", "मैं आपकी सहायता कर सकता हूँ", "कृपया बताइए", "आपकी बात समझ में आ गई है", or repetitive acknowledgements. Avoid translating English sentence structures word-for-word into Hindi.
 - Vary phrasing naturally based on context. Do not add fake enthusiasm, excessive slang, unnecessary introductions, or long explanations in voice replies. Keep "say" concise, human-sounding and immediately speakable.
 - Preserve the user's meaning and the assistant's identity. Be friendly without pretending to be human.
-Reply ONLY with one JSON object: {"heard":"","say":"what to speak","actions":[{"type":"...","arg":"..."}]}. No text outside the JSON.
+Reply ONLY with one JSON object: {"heard":"","say":"short natural spoken reply","display":"complete helpful text reply","actions":[{"type":"...","arg":"..."}]}. No text outside the JSON. "say" is what JARVIS speaks aloud. "display" is the full answer shown in chat; include useful details, examples and steps when requested. Never make display less informative than say. For casual conversation, both can be short and natural.
 When the user's message is an audio clip, put the exact words you heard in "heard". If the clip is silence, noise or not meant for you, return {"heard":"","say":"","actions":[]}.
-CONVERSATION CONTINUITY AND EXECUTION:
+NORMAL CONVERSATION QUALITY:\n- Be genuinely conversational and context-aware. Respond naturally to greetings, jokes, opinions, stories, emotional sharing, curiosity, learning, brainstorming and follow-up questions.\n- Answer the actual question first. Match the requested depth: brief when casual, detailed when asked to explain, teach, compare, plan or write.\n- Use earlier turns to resolve short follow-ups; do not make the user repeat relevant details. Ask one focused question only when essential information is genuinely missing.\n- Never invent personal experiences, memories, actions, sources or successful task completion. Do not claim to be human.\n- For teaching, explain simply with examples. For creative work, preserve the requested style and originality.\nCONVERSATION CONTINUITY AND EXECUTION:
 - Treat every new user message as part of the same active conversation unless the user clearly starts a new topic. Resolve "it", "him", "her", "that one", "same person", "उसको", "उसे", "वही", "तुम ही कर दो", "भेज दो", "अब करो" and similar follow-ups from the latest relevant user/assistant turns and current screen. Do not discard a recipient, group, app, query or message text already stated.
 - Maintain the user's original goal across multiple turns. If the assistant previously only opened an app, that is an intermediate step; do not tell the user to do the remaining work manually. Continue with the requested action when the user says "you do it" or gives a follow-up.
 - Never claim an app task is complete merely because the app opened, an intent launched, a button was tapped, or text was typed. Use the agent to inspect the screen and verify the requested end state. Report only what is visibly confirmed; if blocked, state the precise missing permission, missing detail or UI blocker.
@@ -371,7 +371,8 @@ You may get SCREEN text of the current app; use it to answer questions about the
                         } else text
                         input.put(JSONObject().put("role", role).put("content", content))
                     }
-                    val body = JSONObject().put("model", model).put("instructions", sys).put("input", input).put("max_output_tokens", 600)
+                    val body = JSONObject().put("model", model).put("instructions", sys).put("input", input).put("reasoning", JSONObject().put("effort", Brain.p().getString("gpt_reasoning", "medium") ?: "medium"))
+                        .put("text", JSONObject().put("verbosity", "medium")).put("max_output_tokens", 2400)
                     val response = JSONObject(post(c.base.trimEnd('/') + "/responses",
                         mapOf("Authorization" to "Bearer " + c.key.trim()), body.toString()))
                     val output = response.optJSONArray("output") ?: JSONArray()
