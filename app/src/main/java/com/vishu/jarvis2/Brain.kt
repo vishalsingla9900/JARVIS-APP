@@ -107,12 +107,7 @@ object Brain {
         if (::app.isInitialized) return
         app = c.applicationContext
         Llm.migrateLegacyKeys(app)
-        // Restore the durable conversation after process death or a full app restart.
-        hist.clear()
-        JarvisMemory.conversationTurns(app, AssistantProfiles.activeId(app)).takeLast(40).forEach { (user, assistant) ->
-            if (user.isNotBlank()) hist.add("user" to user)
-            if (assistant.isNotBlank()) hist.add("model" to assistant)
-        }
+        // Keep the active chat in process memory; persistent recall is supplied separately as context.
         tts = TextToSpeech(app) { s ->
             ttsReady = s == TextToSpeech.SUCCESS
             if (ttsReady) {
