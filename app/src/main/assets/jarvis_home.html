@@ -49,6 +49,28 @@ header{height:58px;flex:none;display:flex;align-items:center;justify-content:spa
 .orb.listening{box-shadow:0 0 48px 12px #54dfff66,inset -8px -9px 18px #0007,inset 6px 6px 16px #fff6}
 @keyframes float{50%{transform:translateY(-5px) scale(1.035)}}@keyframes pulse{0%{transform:scale(.9);opacity:.8}100%{transform:scale(1.65);opacity:0}}
 .messages{width:100%;max-width:790px;margin:0 auto;padding:12px 22px 24px;display:none;flex-direction:column;gap:22px}
+.research-panel{display:none;width:100%;max-width:790px;margin:8px auto 0;padding:0 22px;color:var(--text)}
+.research-head{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line);border-radius:13px;background:#191919}
+.research-spinner{width:15px;height:15px;border:2px solid #555;border-top-color:#8ab4ff;border-radius:50%;animation:researchSpin .8s linear infinite;flex:none}
+.research-panel.done .research-spinner{animation:none;border-color:#55c98b;background:#55c98b;box-shadow:inset 0 0 0 3px #191919}
+@keyframes researchSpin{to{transform:rotate(360deg)}}
+.research-head-copy{min-width:0;flex:1}.research-head-copy b{display:block;font-size:12px;font-weight:650}.research-head-copy small{display:block;color:var(--muted);font-size:11px;overflow-wrap:anywhere;margin-top:2px}
+.research-toggle{width:27px;height:27px;border-radius:50%;color:var(--muted);font-size:18px;line-height:1}.research-toggle:hover,.research-more:hover{background:var(--hover);color:var(--text)}
+.research-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:8px}
+.research-card{min-width:0;border:1px solid var(--line);border-radius:12px;background:#191919;padding:10px}
+.research-card-top{display:flex;align-items:center;gap:9px;min-width:0}
+.research-favicon{width:25px;height:25px;border-radius:7px;background:#303030;object-fit:contain;flex:none;padding:3px}
+.research-source-copy{min-width:0;flex:1}
+.research-source-copy a{display:block;color:#e8e8e8;text-decoration:none;font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.research-source-copy a:active{color:#8ab4ff}
+.research-source-copy small{display:block;color:var(--muted);font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.research-status{font-size:9px;color:#a8b5c8;border:1px solid #424b5b;border-radius:10px;padding:3px 6px;white-space:nowrap}
+.research-status.analyzed,.research-status.read{color:#8fe0ae;border-color:#315b43}
+.research-desc{font-size:11px;color:#c4c4c4;line-height:1.45;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.research-details{display:none;margin-top:7px;padding-top:7px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+.research-card.expanded .research-details{display:block}
+.research-more{display:block;margin:5px auto 0;color:var(--muted);font-size:11px;padding:3px 10px;border-radius:12px}
+@media(max-width:760px){.research-panel{padding:0 14px}.research-list{grid-template-columns:1fr 1fr}.research-card{padding:9px}}
 .message{display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
 .message.user{justify-content:flex-end}
 .bubble{max-width:78%;padding:10px 16px;background:var(--input);border-radius:20px}
@@ -101,7 +123,7 @@ header{height:58px;flex:none;display:flex;align-items:center;justify-content:spa
 <div class="scrim" id="scrim"></div>
 <main>
  <header><div class="header-left"><button class="icon-btn" id="openSide" aria-label="मेन्यू खोलें"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button><button class="model-btn" onclick="openTab(0)">Jarvis <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div><div class="header-right"><span class="status" id="status">Online</span><button class="icon-btn" onclick="openTab(4)" aria-label="सेटिंग्स"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 13.5a7 7 0 000-3l2-1.5-2-3.4-2.4 1a7 7 0 00-2.6-1.5L13.6 3h-3.2L10 5.1a7 7 0 00-2.6 1.5l-2.4-1L3 9l2 1.5a7 7 0 000 3L3 15l2 3.4 2.4-1a7 7 0 002.6 1.5l.4 2.1h3.2l.4-2.1a7 7 0 002.6-1.5l2.4 1 2-3.4z"/></svg></button></div></header>
- <div class="chat" id="chat"><div class="welcome" id="welcome"><div class="orb-wrap"><div class="orb" id="orb" role="button" aria-label="Live conversation शुरू करें"></div></div>आज मैं आपकी क्या मदद करूँ?<small id="sub">बात करने के लिए orb दबाएँ या नीचे लिखें</small></div><div class="messages" id="messages"></div></div>
+ <div class="chat" id="chat"><div class="welcome" id="welcome"><div class="orb-wrap"><div class="orb" id="orb" role="button" aria-label="Live conversation शुरू करें"></div></div>आज मैं आपकी क्या मदद करूँ?<small id="sub">बात करने के लिए orb दबाएँ या नीचे लिखें</small></div><div class="research-panel" id="researchPanel" aria-live="polite"></div><div class="messages" id="messages"></div></div>
  <div class="composer-wrap"><div class="composer"><textarea id="input" rows="1" placeholder="JARVIS से कुछ भी पूछें…"></textarea><button class="icon-btn mic" id="mic" aria-label="Live conversation"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button><button class="icon-btn send" id="send" disabled aria-label="भेजें"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div><div class="foot">JARVIS से गलती हो सकती है। ज़रूरी जानकारी दोबारा जाँच लें।</div></div>
 </main>
 </div>
@@ -120,6 +142,43 @@ function googleConnect(){if(window.JarvisNative&&JarvisNative.connectGoogle)Jarv
 function openGooglePanel(){const connected=$('googleDot').classList.contains('on');const msg=connected?'Connected · '+$('googleEmail').textContent:'Google account not connected';const actions=connected?['Open Gmail','Open Google Drive','Disconnect Google','Close']:['Connect Google','Close'];const panel=document.createElement('div');panel.className='google-sheet-backdrop';panel.innerHTML='<div class="google-sheet"><div class="google-sheet-head"><b>Google account</b><button type="button" aria-label="Close">×</button></div><div class="google-sheet-info">'+msg+'</div><div class="google-sheet-actions">'+actions.map((x,i)=>'<button type="button" data-action="'+i+'">'+x+'</button>').join('')+'</div></div>';document.body.appendChild(panel);const close=()=>panel.remove();panel.querySelector('.google-sheet-head button').onclick=close;panel.onclick=e=>{if(e.target===panel)close()};panel.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.action);if(connected){if(i===0&&window.JarvisNative&&JarvisNative.openGoogleService)JarvisNative.openGoogleService('gmail');else if(i===1&&window.JarvisNative&&JarvisNative.openGoogleService)JarvisNative.openGoogleService('drive');else if(i===2){if(window.JarvisNative&&JarvisNative.disconnectGoogle)JarvisNative.disconnectGoogle();close()}else close()}else{if(i===0)googleConnect();close()}})}
 function jarvisSetGoogleProfile(raw){let p={};try{p=typeof raw==='string'?JSON.parse(raw):raw||{}}catch(e){}const connected=!!p.connected;const name=connected?(p.name||p.email||'Google account'):'Connect Google';const email=connected?(p.email||'Google connected'):'Gmail and Drive';$('googleName').textContent=name;$('googleEmail').textContent=email;$('googleDot').classList.toggle('on',connected);const av=$('googleAvatar');av.textContent=connected?(name.trim()[0]||'G'):'G';av.classList.toggle('google-photo',connected&&!!p.picture);av.style.backgroundImage=connected&&p.picture?'url("'+String(p.picture).replace(/["\\]/g,'')+'")':''}
 
+function jarvisSetResearch(raw){
+ let data={};try{data=typeof raw==='string'?JSON.parse(raw):raw||{}}catch(e){}
+ const panel=$('researchPanel');if(!panel)return;
+ const status=String(data.status||'');const sources=Array.isArray(data.sources)?data.sources:[];
+ if(!status){panel.style.display='none';panel.innerHTML='';return}
+ panel.style.display='block';panel.classList.toggle('done',status==='done');
+ const analyzed=Number(data.analyzed||0);
+ const label=status==='searching'?'Searching the web':status==='reading'?'Opening and analyzing pages':status==='done'?'Searched '+sources.length+' sites · '+analyzed+' pages analyzed':status==='error'?'Web search unavailable':'Preparing web research';
+ panel.innerHTML='';
+ const head=document.createElement('div');head.className='research-head';
+ const spinner=document.createElement('span');spinner.className='research-spinner';
+ const copy=document.createElement('div');copy.className='research-head-copy';
+ const strong=document.createElement('b');strong.textContent=label;
+ const small=document.createElement('small');small.textContent=String(data.query||'Live web research');
+ copy.append(strong,small);
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='research-toggle';toggle.textContent='−';toggle.setAttribute('aria-label','Collapse research sources');
+ head.append(spinner,copy,toggle);panel.appendChild(head);
+ const list=document.createElement('div');list.className='research-list';panel.appendChild(list);
+ let collapsed=false;toggle.onclick=()=>{collapsed=!collapsed;list.style.display=collapsed?'none':'';toggle.textContent=collapsed?'+':'−';toggle.setAttribute('aria-label',collapsed?'Expand research sources':'Collapse research sources')};
+ sources.slice(0,5).forEach((source,index)=>{
+  const card=document.createElement('div');card.className='research-card';
+  const top=document.createElement('div');top.className='research-card-top';
+  const img=document.createElement('img');img.className='research-favicon';img.alt='';img.src='https://www.google.com/s2/favicons?domain='+encodeURIComponent(source.domain||'')+'&sz=64';
+  img.onerror=()=>{const fallback=document.createElement('span');fallback.className='research-favicon';fallback.textContent=(source.domain||source.title||'?').trim().charAt(0).toUpperCase();img.replaceWith(fallback)};
+  const info=document.createElement('div');info.className='research-source-copy';
+  const link=document.createElement('a');link.href=source.url||'#';link.textContent=source.title||source.domain||'Website';link.addEventListener('click',e=>{e.preventDefault();if(source.url)openJarvisLink(source.url)});
+  const domain=document.createElement('small');domain.textContent=source.domain||'Website';
+  info.append(link,domain);
+  const badge=document.createElement('span');badge.className='research-status '+String(source.status||'found');badge.textContent=source.status==='analyzed'?'Analyzed':source.status==='read'?'Read':source.status==='reading'?'Reading…':source.status==='unavailable'?'Not reachable':'Found';
+  top.append(img,info,badge);
+  const desc=document.createElement('div');desc.className='research-desc';desc.textContent=source.description||'Search result found.';
+  const details=document.createElement('div');details.className='research-details';details.textContent=source.excerpt||'No page text was retrieved for this result.';
+  const more=document.createElement('button');more.type='button';more.className='research-more';more.textContent='−';more.setAttribute('aria-label','Show page details');
+  more.onclick=()=>{const expanded=card.classList.toggle('expanded');more.textContent=expanded?'+':'−';more.setAttribute('aria-label',expanded?'Hide page details':'Show page details')};
+  card.append(top,desc,details,more);list.appendChild(card);
+ });
+}
 function jarvisSetState(s){listening=s==='Listening';$('orb').classList.toggle('listening',listening);$('mic').classList.toggle('on',listening);$('status').textContent=s==='Listening'?'Listening':s==='Speaking'?'Speaking':s==='Thinking'?'Thinking':'Online';$('sub').textContent=s==='Listening'?'मैं सुन रहा हूँ…':s==='Speaking'?'JARVIS जवाब दे रहा है…':s==='Thinking'?'सोच रहा हूँ…':'बात करने के लिए orb दबाएँ या नीचे लिखें'}
 function openJarvisLink(url){if(window.JarvisNative&&typeof JarvisNative.openWebsite==='function'){JarvisNative.openWebsite(url);return}window.location.href=url}
 function renderAnswerText(target,raw){
