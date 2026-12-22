@@ -44,8 +44,8 @@ object WebsiteSearch {
                 }
             }.toList()
             if (results.isEmpty()) return "मुझे इस खोज के लिए कोई भरोसेमंद वेबसाइट परिणाम नहीं मिला।"
-            return results.joinToString("\\n\\n") { (title, link, snippet) ->
-                "SITE: $title\\nURL: $link\\nDESC: $snippet"
+            return results.joinToString("\n\n") { (title, link, snippet) ->
+                "SITE: $title\nURL: $link\nDESC: $snippet"
             }
         } finally {
             connection.disconnect()
