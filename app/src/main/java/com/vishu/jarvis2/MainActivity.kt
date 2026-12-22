@@ -87,6 +87,7 @@ class MainActivity : Activity() {
     private fun tapBeep() { try { tapTone.startTone(ToneGenerator.TONE_PROP_BEEP2, 65) } catch (_: Exception) {} }
     private val navs = ArrayList<TextView>()
     private var pendingLive = false
+    private var autoLiveAttempted = false
     private var chatRenderKey = ""
     private val remoteRefreshHandler = Handler(Looper.getMainLooper())
     private val remoteRefreshTask = object : Runnable {
@@ -313,6 +314,7 @@ class MainActivity : Activity() {
             remoteRefreshHandler.removeCallbacks(remoteRefreshTask)
             remoteRefreshHandler.postDelayed(remoteRefreshTask, 90 * 1000L)
         }
+        maybeAutoStartLive()
     }
     override fun onPause() {
         remoteRefreshHandler.removeCallbacks(remoteRefreshTask)
@@ -471,6 +473,13 @@ class MainActivity : Activity() {
     }
 
     // ---------- live voice ----------
+    private fun maybeAutoStartLive() {
+        if (autoLiveAttempted || content == null || !GoogleOAuth.hasSession(this) || Brain.key().isEmpty()) return
+        autoLiveAttempted = true
+        if (Brain.p().getBoolean("auto_live", false) && !Brain.on) {
+            window.decorView.post { if (!isFinishing && !Brain.on) startVoice() }
+        }
+    }
     private fun toggleLive() { if (Brain.on) { stopVoice(); return }; startVoice() }
     private fun startVoice() {
         val need = ArrayList<String>()
