@@ -198,7 +198,8 @@ object Brain {
         sr = SpeechRecognizer.createSpeechRecognizer(app)
         sr?.setRecognitionListener(object : RecognitionListener {
             override fun onResults(b: Bundle?) {
-                val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                val candidates = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: emptyList<String>()
+                val t = Tools.bestVoiceTranscript(candidates) ?: candidates.firstOrNull()
                 if (flag("media_guard", true) && MediaPlaybackGuard.isActive(app)) {
                     main.postDelayed({ listen() }, 900)
                 } else if (t.isNullOrBlank()) main.postDelayed({ listen() }, 250) else { errs = 0; spoken(t) }
