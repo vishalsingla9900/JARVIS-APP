@@ -356,6 +356,34 @@ You may get SCREEN text of the current app; use it to answer questions about the
             .put("parameters", JSONObject().put("type", "object")
                 .put("properties", JSONObject().put("goal", JSONObject().put("type", "string")))
                 .put("required", JSONArray().put("goal")).put("additionalProperties", false)))
+        .put(JSONObject().put("type", "function").put("name", "search_gmail")
+            .put("description", "Search the connected user's Gmail messages. Use only when the user explicitly asks to search or inspect their email. This tool is read-only.")
+            .put("strict", true)
+            .put("parameters", JSONObject().put("type", "object")
+                .put("properties", JSONObject().put("query", JSONObject().put("type", "string")))
+                .put("required", JSONArray().put("query")).put("additionalProperties", false)))
+        .put(JSONObject().put("type", "function").put("name", "search_drive_files")
+            .put("description", "Search the connected user's Google Drive files. Use only when the user explicitly asks to find or inspect their files. This tool is read-only.")
+            .put("strict", true)
+            .put("parameters", JSONObject().put("type", "object")
+                .put("properties", JSONObject().put("query", JSONObject().put("type", "string")))
+                .put("required", JSONArray().put("query")).put("additionalProperties", false)))
+        .put(JSONObject().put("type", "function").put("name", "list_calendar_events")
+            .put("description", "Read upcoming events from the connected user's Google Calendar. Use only when explicitly asked. This tool is read-only.")
+            .put("strict", true)
+            .put("parameters", JSONObject().put("type", "object").put("properties", JSONObject())
+                .put("required", JSONArray()).put("additionalProperties", false)))
+        .put(JSONObject().put("type", "function").put("name", "list_github_repositories")
+            .put("description", "List repositories accessible to the connected GitHub account. Use only when explicitly asked. This tool is read-only.")
+            .put("strict", true)
+            .put("parameters", JSONObject().put("type", "object").put("properties", JSONObject())
+                .put("required", JSONArray()).put("additionalProperties", false)))
+        .put(JSONObject().put("type", "function").put("name", "list_github_issues")
+            .put("description", "List open issues in a repository accessible to the connected GitHub account. Use only when explicitly asked. This tool is read-only.")
+            .put("strict", true)
+            .put("parameters", JSONObject().put("type", "object")
+                .put("properties", JSONObject().put("repository", JSONObject().put("type", "string")))
+                .put("required", JSONArray().put("repository")).put("additionalProperties", false)))
         .put(JSONObject().put("type", "function").put("name", "remember_user_fact")
             .put("description", "Save a lasting user preference or fact only when the user explicitly asks you to remember it. Never save secrets or sensitive personal data.")
             .put("strict", true)
@@ -418,6 +446,9 @@ You may get SCREEN text of the current app; use it to answer questions about the
                     "The explicitly requested fact was saved to this assistant profile's private memory."
                 }
             }
+            "search_gmail", "search_drive_files", "list_calendar_events",
+            "list_github_repositories", "list_github_issues" ->
+                Brain.executeConnectorReadTool(name, arguments)
             else -> "Unsupported tool."
         }
     }
