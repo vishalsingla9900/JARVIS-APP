@@ -409,6 +409,7 @@ class SettingsPanel(
             switchRow(b, "GPT-Live 1.2 · Full-duplex real-time voice", livePrefs.getBoolean("realtime_voice", false)) { enabled ->
                 if (enabled && !GoogleOAuth.hasSession(ctx)) {
                     toast("पहले JARVIS account में sign in करो")
+                    rebuild()
                 } else {
                     livePrefs.edit().putBoolean("realtime_voice", enabled).apply()
                     if (Brain.on) Brain.stop()
