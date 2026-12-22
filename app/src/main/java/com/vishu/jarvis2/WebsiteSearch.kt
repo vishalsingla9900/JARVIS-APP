@@ -15,7 +15,7 @@ import java.net.URLEncoder
  */
 object WebsiteSearch {
     private data class Source(
-        val title: String,
+        var title: String,
         val url: String,
         var description: String,
         var excerpt: String = "",
