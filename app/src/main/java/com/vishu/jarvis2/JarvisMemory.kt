@@ -13,7 +13,7 @@ object JarvisMemory {
     private const val FACTS = "facts"
     private const val TURNS = "turns"
     private const val MAX_TURNS = 2000
-    private const val MAX_TURN_CHARS = 2400
+    private const val MAX_TURN_CHARS = 1600
     private const val MAX_FACTS = 60
     private const val ENABLED = "memory_enabled"
 
