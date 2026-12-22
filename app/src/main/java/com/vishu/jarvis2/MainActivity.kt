@@ -839,11 +839,67 @@ class MainActivity : Activity() {
             addView(body)
         }
         root.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
+        // Connector websites stay inside JARVIS. The page can be closed or collapsed
+        // into a compact bottom panel without leaving the Plugins screen.
+        val host = FrameLayout(this)
+        host.addView(root, FrameLayout.LayoutParams(-1, -1))
+        fun openInlinePage(pageTitle: String, pageUrl: String) {
+            if (pageUrl.isBlank()) return
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(0xFF10131B.toInt())
+                elevation = dp(18).toFloat()
+            }
+            val bar = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(4), dp(10), dp(4))
+                setBackgroundColor(0xFF191E29.toInt())
+            }
+            val label = tv(pageTitle, 14f, Color.WHITE).apply {
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            bar.addView(label, LinearLayout.LayoutParams(0, dp(48), 1f))
+            val web = WebView(this).apply {
+                setBackgroundColor(Color.WHITE)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.loadsImagesAutomatically = true
+                webViewClient = WebViewClient()
+            }
+            fun actionButton(symbol: String, description: String, action: () -> Unit): TextView =
+                tv(symbol, 25f, Color.WHITE).apply {
+                    gravity = Gravity.CENTER
+                    contentDescription = description
+                    isClickable = true
+                    setPadding(dp(8), 0, dp(8), 0)
+                    setOnClickListener { action() }
+                }
+            bar.addView(actionButton("×", "Close connector page") {
+                web.stopLoading()
+                web.destroy()
+                host.removeView(panel)
+            }, LinearLayout.LayoutParams(dp(44), dp(48)))
+            val panelParams = FrameLayout.LayoutParams(-1, -1)
+            panel.addView(bar, LinearLayout.LayoutParams(-1, dp(52)))
+            panel.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+            bar.addView(actionButton("→", "Minimize or restore connector page") {
+                val params = panel.layoutParams as FrameLayout.LayoutParams
+                val minimized = params.height == dp(300)
+                params.height = if (minimized) -1 else dp(300)
+                params.gravity = if (minimized) Gravity.TOP else Gravity.BOTTOM
+                panel.layoutParams = params
+                label.text = if (minimized) pageTitle else "$pageTitle · minimized"
+            }, LinearLayout.LayoutParams(dp(44), dp(48)))
+            host.addView(panel, panelParams)
+            web.loadUrl(pageUrl)
+        }
 
         fun icon(name: String): String = when (name.lowercase()) {
             "google workspace" -> "G"
             "github" -> "●"
-            "openai / chatgpt api" -> ""
+            "openai / chatgpt api" -> "◎"
             "google gemini" -> "✦"
             "anthropic claude" -> "✳"
             "openrouter" -> "◈"
@@ -989,7 +1045,7 @@ class MainActivity : Activity() {
                                 } else Tools.toast("Valid API key डालो")
                             }.setNegativeButton("Cancel", null).show()
                     } else if (item.setupUrl.isNotBlank()) {
-                        open(Intent(Intent.ACTION_VIEW, Uri.parse(item.setupUrl)))
+                        openInlinePage(item.name, item.setupUrl)
                     }
                 }
             }
@@ -1106,7 +1162,7 @@ class MainActivity : Activity() {
             override fun afterTextChanged(s: Editable?) {}
         })
         root.addView(search, lp(-1, -2, 18, 8, 18, 10))
-        return root
+        return host
     }
 
     // ---------- SETTINGS ----------
