@@ -19,13 +19,12 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
 
     private val money = Regex("(pay|buy now|place order|purchase|transfer|send money|checkout|confirm payment|delete account|भुगतान|खरीदें)", RegexOption.IGNORE_CASE)
 
-    fun run(goal: String) {
+    fun run(goal: String): String {
         if (!Brain.flag("privacy_screen_context", true)) {
-            Brain.say("Screen context sharing is disabled. Turn it on in Settings → Privacy & Security before using phone automation.")
-            return
+            return "Screen context sharing is disabled. Turn it on in Settings → Privacy & Security before using phone automation."
         }
-        if (running) { Brain.notice("Already working on a task."); return }
-        if (JarvisService.i == null) { Brain.say("Please turn on Phone control in Settings so I can work inside apps."); return }
+        if (running) return "Already working on a task."
+        if (JarvisService.i == null) return "Please turn on Phone control in Settings so I can work inside apps."
         running = true; cancelled = false; Brain.busy = true
         var result = "I stopped after a few steps. Please check the screen."
         try {
@@ -96,7 +95,7 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
             }
         } catch (e: Exception) { result = "I could not finish: " + (e.message ?: "unknown error") }
         finally { running = false }
-        Brain.say(result)
+        return result
     }
 }
 
