@@ -2,6 +2,10 @@ package com.vishu.jarvis2
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
+import android.webkit.WebResourceRequest
+import android.webkit.SslErrorHandler
+import android.net.http.SslError
 import android.app.NotificationManager
 import android.content.Context
 import android.content.res.ColorStateList
@@ -55,6 +59,15 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class MainActivity : Activity() {
+    companion object {
+        @Volatile private var active: MainActivity? = null
+        fun openWebsite(url: String): Boolean {
+            val activity = active ?: return false
+            activity.runOnUiThread { activity.openInAppBrowser(url) }
+            return true
+        }
+    }
+
     private val screenShareRequest = 9201
     private val backupExportRequest = 9301
     private val backupImportRequest = 9302
@@ -232,7 +245,7 @@ class MainActivity : Activity() {
 
     // ---------- lifecycle ----------
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); Brain.init(this); applyRemoteUi(); Brain.unmuteBeeps()
+        super.onCreate(b); active = this; Brain.init(this); applyRemoteUi(); Brain.unmuteBeeps()
         UpdateCheckWorker.schedule(this)
         window.statusBarColor = BG; window.navigationBarColor = BG
         if (!GoogleOAuth.hasSession(this)) googleLoginScreen() else if (Brain.key().isEmpty()) onboarding() else {
@@ -551,9 +564,92 @@ class MainActivity : Activity() {
         } catch (e: Exception) { Tools.toast("Restore failed: " + (e.message ?: "unknown error")) }
     }
 
+
+    private fun openInAppBrowser(rawUrl: String) {
+        val uri = try { Uri.parse(rawUrl.trim()) } catch (_: Exception) { null }
+        if (uri == null || uri.scheme !in listOf("https", "http") || uri.host.isNullOrBlank() || uri.userInfo != null) {
+            Tools.toast("यह सुरक्षित वेबसाइट लिंक नहीं है।"); return
+        }
+        val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
+        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(6)); setBackgroundColor(0xFF111722.toInt()) }
+        val back = tv("‹", 30f, Color.WHITE).apply { gravity = Gravity.CENTER }
+        val title = tv(uri.host ?: "Website", 14f, Color.WHITE).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        val web = WebView(this).apply {
+            setBackgroundColor(Color.WHITE)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.loadsImagesAutomatically = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            if (Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val next = request?.url ?: return true
+                    if (next.scheme !in listOf("https", "http") || next.host.isNullOrBlank() || next.userInfo != null) {
+                        Tools.toast("यह लिंक JARVIS browser में समर्थित नहीं है।"); return true
+                    }
+                    return false
+                }
+                override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
+                    handler?.cancel(); Tools.toast("सुरक्षित कनेक्शन सत्यापित नहीं हुआ।")
+                }
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    title.text = try { Uri.parse(url).host ?: "Website" } catch (_: Exception) { "Website" }
+                }
+            }
+        }
+        back.setOnClickListener { if (web.canGoBack()) web.goBack() else dialog.dismiss() }
+        bar.addView(back, LinearLayout.LayoutParams(dp(44), dp(46)))
+        bar.addView(title, LinearLayout.LayoutParams(0, dp(46), 1f))
+        bar.addView(tv("↻", 23f, Color.WHITE).apply { gravity = Gravity.CENTER; setOnClickListener { web.reload() } }, LinearLayout.LayoutParams(dp(42), dp(46)))
+        bar.addView(tv("×", 25f, Color.WHITE).apply { gravity = Gravity.CENTER; setOnClickListener { web.stopLoading(); dialog.dismiss() } }, LinearLayout.LayoutParams(dp(42), dp(46)))
+        root.addView(bar); root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        dialog.setContentView(root)
+        dialog.setOnDismissListener { try { web.stopLoading(); web.destroy() } catch (_: Exception) {} }
+        dialog.show(); dialog.window?.setLayout(-1, -1)
+        web.loadUrl(uri.toString())
+    }
+
+    override fun onDestroy() {
+        if (active === this) active = null
+        super.onDestroy()
+    }
+
 // ---------- HOME: orb + chat ----------
     private fun bubble(text: String, mine: Boolean): View {
         val clean = text.trimEnd()
+        if (!mine && clean.contains("URL:", true)) {
+            val urlMatch = Regex("(?im)^URL:\\s*(https?://[^\\s<>]+)").find(clean)
+            if (urlMatch != null) {
+                val title = Regex("(?im)^(?:SITE|WEBSITE|OFFICIAL SITE):\\s*(.+)$").find(clean)?.groupValues?.get(1)?.trim()
+                    ?: runCatching { Uri.parse(urlMatch.groupValues[1]).host ?: "Open website" }.getOrDefault("Open website")
+                val desc = Regex("(?im)^DESC:\\s*(.+(?:\\n(?!URL:|SITE:|WEBSITE:).+)?)").find(clean)?.groupValues?.get(1)?.trim().orEmpty()
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = GradientDrawable().apply {
+                        setColor(0xFF101722.toInt()); cornerRadius = dp(16).toFloat()
+                        setStroke(dp(1), 0x665EE7FF)
+                    }
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(2), dp(7), dp(12), dp(7)) }
+                }
+                card.addView(tv("−  " + title, 15f, CY).apply {
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    isClickable = true
+                    setOnClickListener { openInAppBrowser(urlMatch.groupValues[1]) }
+                })
+                card.addView(tv(urlMatch.groupValues[1], 11f, 0xFF9BA9BC.toInt()).apply {
+                    setPadding(dp(22), dp(3), 0, dp(4)); isClickable = true
+                    setOnClickListener { openInAppBrowser(urlMatch.groupValues[1]) }
+                })
+                if (desc.isNotBlank()) card.addView(tv(desc, 12f, 0xFFD0D8E4.toInt()).apply {
+                    maxLines = 2; setPadding(dp(22), dp(3), 0, 0)
+                })
+                return card
+            }
+        }
         val view = tv(clean, if (mine) 15f else 16f, Color.WHITE).apply {
             setTextColor(Color.WHITE); setLineSpacing(dp(5).toFloat(), 1.0f)
             setPadding(if (mine) dp(14) else dp(2), dp(10), if (mine) dp(14) else dp(2), dp(10))
