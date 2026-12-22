@@ -38,6 +38,15 @@ object RealtimeVoiceEngine {
     private val assistantTranscript = StringBuilder()
     @Volatile private var lastFinalUserTranscript = ""
     @Volatile private var lastFinalAssistantTranscript = ""
+    private data class LiveFunctionCall(val callId: String, val name: String, val arguments: String, var output: String? = null)
+    private data class LiveToolBatch(
+        var responseId: String = "",
+        var completed: Boolean = false,
+        val calls: LinkedHashMap<String, LiveFunctionCall> = LinkedHashMap()
+    )
+    private val liveToolLock = Any()
+    private val liveToolBatches = HashMap<String, LiveToolBatch>()
+    private val liveResponseDelegations = HashMap<String, String>()
     private val flushUser = Runnable { flushTranscript("user") }
     private val flushAssistant = Runnable { flushTranscript("model") }
     @Volatile private var peer: PeerConnection? = null
@@ -330,7 +339,7 @@ object RealtimeVoiceEngine {
 
     private fun flushTranscript(role: String) = finishTranscript(role)
 
-    private fun handleEvent(raw: String) {
+    private fun handleEvent(raw: String, delegationId: String = "") {
         try {
             val event = JSONObject(raw)
             val type = event.optString("type")
@@ -355,14 +364,140 @@ object RealtimeVoiceEngine {
                 }
                 "response.event" -> {
                     val nested = event.optJSONObject("event")
-                    if (nested != null) handleEvent(nested.toString())
+                    if (nested != null) handleEvent(nested.toString(), event.optString("delegation_id"))
                 }
+                "response.created" -> registerLiveResponse(delegationId, event)
+                "response.output_item.done" -> registerLiveFunctionCall(delegationId, event)
+                "response.completed", "response.done" -> completeLiveResponse(delegationId, event)
                 "error" -> {
                     val message = event.optJSONObject("error")?.optString("message").orEmpty()
                     if (message.isNotBlank()) notifyState("Live warning: $message")
                 }
             }
         } catch (_: Exception) {}
+    }
+
+    private fun registerLiveResponse(delegationId: String, event: JSONObject) {
+        val responseId = event.optJSONObject("response")?.optString("id").orEmpty()
+        if (responseId.isBlank()) return
+        synchronized(liveToolLock) {
+            val key = delegationId.ifBlank { responseId }
+            liveResponseDelegations[responseId] = key
+            val batch = liveToolBatches.getOrPut(key) { LiveToolBatch() }
+            batch.responseId = responseId
+        }
+    }
+
+    private fun registerLiveFunctionCall(delegationId: String, event: JSONObject) {
+        val item = event.optJSONObject("item") ?: return
+        if (item.optString("type") != "function_call") return
+        val callId = item.optString("call_id").trim()
+        val name = item.optString("name").trim()
+        if (callId.isBlank() || name.isBlank()) return
+        val responseId = event.optString("response_id").ifBlank {
+            event.optJSONObject("response")?.optString("id").orEmpty()
+        }
+        val key = synchronized(liveToolLock) {
+            val mapped = liveResponseDelegations[responseId].orEmpty()
+            delegationId.ifBlank { mapped.ifBlank { responseId } }
+        }
+        if (key.isBlank()) {
+            notifyState("Live tool call arrived without a response ID.")
+            return
+        }
+        val call = LiveFunctionCall(callId, name, item.optString("arguments", "{}"))
+        val accepted = synchronized(liveToolLock) {
+            val batch = liveToolBatches.getOrPut(key) { LiveToolBatch(responseId = responseId) }
+            if (batch.calls.containsKey(callId)) false else {
+                batch.calls[callId] = call
+                true
+            }
+        }
+        if (!accepted) return
+        Thread({
+            val result = try {
+                executeLiveFunction(call.name, call.arguments)
+            } catch (e: Exception) {
+                "Tool failed safely: " + (e.message ?: "unknown error")
+            }
+            synchronized(liveToolLock) {
+                liveToolBatches[key]?.calls?.get(callId)?.output = result.take(12000)
+            }
+            finishLiveToolBatch(key)
+        }, "Jarvis-live-tool").start()
+    }
+
+    private fun completeLiveResponse(delegationId: String, event: JSONObject) {
+        val responseId = event.optJSONObject("response")?.optString("id")
+            ?.takeIf { it.isNotBlank() } ?: event.optString("response_id")
+        val key = synchronized(liveToolLock) {
+            delegationId.ifBlank { liveResponseDelegations[responseId].orEmpty().ifBlank { responseId } }
+        }
+        if (key.isBlank()) return
+        synchronized(liveToolLock) {
+            val batch = liveToolBatches.getOrPut(key) { LiveToolBatch(responseId = responseId) }
+            batch.completed = true
+        }
+        finishLiveToolBatch(key)
+    }
+
+    /** Return every local function result before asking the delegated Responses model to continue. */
+    private fun finishLiveToolBatch(key: String) {
+        val ready = synchronized(liveToolLock) {
+            val batch = liveToolBatches[key] ?: return
+            if (!batch.completed || batch.calls.isEmpty() || batch.calls.values.any { it.output == null }) return
+            liveToolBatches.remove(key)
+            if (batch.responseId.isNotBlank()) liveResponseDelegations.remove(batch.responseId)
+            batch.calls.values.toList()
+        }
+        val dc = channel
+        if (dc == null || dc.state() != DataChannel.State.OPEN) {
+            notifyState("Live tool completed, but its result could not be returned to the backend.")
+            return
+        }
+        try {
+            for (call in ready) {
+                val resultEvent = JSONObject()
+                    .put("type", "response.item.create")
+                    .put("event_id", "jarvis_tool_result_" + System.nanoTime())
+                    .put("item", JSONObject()
+                        .put("type", "function_call_output")
+                        .put("call_id", call.callId)
+                        .put("output", call.output.orEmpty()))
+                if (!dc.send(DataChannel.Buffer(ByteBuffer.wrap(resultEvent.toString().toByteArray(Charsets.UTF_8)), false))) {
+                    throw IllegalStateException("Could not send a live tool result.")
+                }
+            }
+            val continueEvent = JSONObject()
+                .put("type", "response.create")
+                .put("event_id", "jarvis_continue_" + System.nanoTime())
+            if (!dc.send(DataChannel.Buffer(ByteBuffer.wrap(continueEvent.toString().toByteArray(Charsets.UTF_8)), false))) {
+                throw IllegalStateException("Could not continue the delegated response.")
+            }
+        } catch (e: Exception) {
+            notifyState("Live tool result delivery failed: " + (e.message ?: "unknown error"))
+        }
+    }
+
+    private fun executeLiveFunction(name: String, rawArguments: String): String {
+        val args = try { JSONObject(rawArguments) } catch (_: Exception) { JSONObject() }
+        return when (name) {
+            "execute_phone_task" -> {
+                val goal = args.optString("goal").trim()
+                if (goal.isBlank()) "No phone task was supplied."
+                else Agent.run(goal)
+            }
+            "remember_user_fact" -> {
+                val key = args.optString("key").trim()
+                val value = args.optString("value").trim()
+                if (key.isBlank() || value.isBlank()) "Memory was not saved: both key and value are required."
+                else {
+                    JarvisMemory.remember(app ?: throw IllegalStateException("App context unavailable."), key, value)
+                    "Saved the requested memory fact."
+                }
+            }
+            else -> "Unsupported live function: $name"
+        }
     }
 
     fun stop() {
