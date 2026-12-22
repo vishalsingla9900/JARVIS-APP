@@ -107,6 +107,12 @@ object Brain {
         if (::app.isInitialized) return
         app = c.applicationContext
         Llm.migrateLegacyKeys(app)
+        // Restore the durable conversation after process death or a full app restart.
+        hist.clear()
+        JarvisMemory.conversationTurns(app, AssistantProfiles.activeId(app)).takeLast(40).forEach { (user, assistant) ->
+            if (user.isNotBlank()) hist.add("user" to user)
+            if (assistant.isNotBlank()) hist.add("model" to assistant)
+        }
         tts = TextToSpeech(app) { s ->
             ttsReady = s == TextToSpeech.SUCCESS
             if (ttsReady) {
@@ -272,7 +278,7 @@ object Brain {
                 if (plan.kind == "chat") {
                     val assistantId = AssistantProfiles.activeId(app)
                     val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
-                    val memory = JarvisMemory.promptContext(app, assistantId) + "\n" + connectorPromptContext()
+                    val memory = JarvisMemory.promptContext(app, assistantId, h) + "\n" + connectorPromptContext()
                     val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId)
                     val j = Llm.parse(raw)
                     val h = j?.optString("heard", "") ?: ""; val say = j?.optString("say", "") ?: ""; val acts = j?.optJSONArray("actions")
@@ -409,7 +415,7 @@ object Brain {
             try {
                 hist.add("user" to prompt)
                 val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
-                val memory = JarvisMemory.promptContext(app, assistantId) + "\n" + connectorPromptContext()
+                val memory = JarvisMemory.promptContext(app, assistantId, prompt) + "\n" + connectorPromptContext()
                 val raw = Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
                 val j = Llm.parse(raw)
                 val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
