@@ -328,7 +328,7 @@ object Brain {
                     } catch (e: Exception) {
                         val status = (e as? HttpErr)?.code ?: 0
                         val audioProvider = plan.prov
-                        if (audioProvider?.id == "openai" && Llm.load().model == "gpt-6.3-astra" && status in listOf(400, 404, 422)) {
+                        if (audioProvider?.id == "openai" && Llm.load().model == "gpt-6.3-astra" && status !in listOf(401, 403)) {
                             val transcript = Llm.transcribe(audioProvider, plan.key, plan.base, wav)
                             main.post { if (transcript.isBlank()) idle() else spoken(transcript) }
                         } else throw e
