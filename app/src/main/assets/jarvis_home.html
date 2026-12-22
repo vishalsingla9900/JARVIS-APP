@@ -189,7 +189,7 @@ function renderAnswerText(target,raw){
   if(match.index>last)target.appendChild(document.createTextNode(text.slice(last,match.index)));
   let label=match[1]||match[3],url=match[2]||match[3];
   url=url.replace(/[.,!?;:]+$/,'');
-  if(!/^https?:\\/\\//i.test(url)){target.appendChild(document.createTextNode(match[0]));last=pattern.lastIndex;continue}
+  if(!/^https?:\/\//i.test(url)){target.appendChild(document.createTextNode(match[0]));last=pattern.lastIndex;continue}
   const card=document.createElement('div');card.className='chat-link';
   const link=document.createElement('a');link.className='chat-link-anchor';link.href=url;link.textContent=label;link.setAttribute('role','link');link.setAttribute('aria-label','Open website '+label);
   link.addEventListener('click',e=>{e.preventDefault();openJarvisLink(url)});
