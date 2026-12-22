@@ -23,8 +23,8 @@ async function chatSync(req,e){
  const batch=[];
  const seen=new Set();
  for(let i=0;i<messages.length;i++){
-  const m=messages[i],sequence=Number(m.sequence);
-  if(!Number.isSafeInteger(sequence)||sequence<1||sequence>2147483647||seen.has(sequence))return json({success:false,error:"Invalid or duplicate message sequence."},400);
+  const m=messages[i],sequence=m.sequence===undefined?i:Number(m.sequence);
+  if(!Number.isSafeInteger(sequence)||sequence<0||sequence>2147483647||seen.has(sequence))return json({success:false,error:"Invalid or duplicate message sequence."},400);
   seen.add(sequence);
   batch.push(e.USERS_DB.prepare("INSERT INTO conversation_messages(id,session_id,user_id,sequence,role,content,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET role=excluded.role,content=excluded.content,created_at=excluded.created_at WHERE conversation_messages.user_id=excluded.user_id").bind(sid+":"+sequence,sid,user.id,sequence,m.role,m.text,Number(m.created_at)||now+i));
  }
