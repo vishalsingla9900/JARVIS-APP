@@ -124,7 +124,7 @@ function jarvisSetState(s){listening=s==='Listening';$('orb').classList.toggle('
 function openJarvisLink(url){if(window.JarvisNative&&typeof JarvisNative.openWebsite==='function'){JarvisNative.openWebsite(url);return}window.location.href=url}
 function renderAnswerText(target,raw){
  const text=String(raw||'');
- const pattern=new RegExp(String.raw`\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)|(https?:\\/\\/[^\\s<>{}\\[\\]]+)`,'gi');
+ const pattern=new RegExp(String.raw`\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>{}\[\]]+)`,'gi');
  let last=0,match; 
  while((match=pattern.exec(text))!==null){
   if(match.index>last)target.appendChild(document.createTextNode(text.slice(last,match.index)));
