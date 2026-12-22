@@ -388,6 +388,12 @@ class SettingsPanel(
         // ---- voice
         card("आवाज़") { b ->
             val v = JarvisVoice
+            val livePrefs = act.getSharedPreferences("j", Context.MODE_PRIVATE)
+            switchRow(b, "ऐप खोलते ही Live Conversation चालू करो", livePrefs.getBoolean("auto_live", false)) { enabled ->
+                livePrefs.edit().putBoolean("auto_live", enabled).apply()
+                toast(if (enabled) "अगली बार JARVIS खोलने पर Live Conversation अपने आप शुरू होगा" else "Auto Live बंद कर दिया")
+            }
+            note(b, "चालू होने पर JARVIS माइक्रोफोन और चलती हुई foreground notification के साथ सुनता रहेगा। notification से Stop कर सकते हो।")
             switchRow(b, "बोलकर जवाब दो", v.replyOn) { v.replyOn = it; v.save(act) }
             switchRow(b, "छोटे जवाब", v.shortReplies) { v.shortReplies = it; v.save(act) }
             slider(b, "बोलने की गति", v.rate, 0.5f, 2.0f) { v.rate = it; v.save(act) }
