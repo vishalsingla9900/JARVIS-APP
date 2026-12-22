@@ -221,6 +221,8 @@ class JarvisAgent(
             append("N is the number from the screen list. For done, write the message in the user's language.\n")
             append("Never enter passwords, OTPs, card or banking details, and never make payments. ")
             append("Only say done after the visible screen confirms the result. Never claim success from an attempted action alone.\n")
+            append("CONVERSATION CONTINUITY: Treat the latest user task and recent turns in memory as one ongoing conversation. Resolve words like it, that group, same group, usme, usko, aur, phir, and the next step using the most recent unambiguous target. Do not ask the user to repeat a group/app/name already stated in recent turns. If the exact target is genuinely ambiguous, ask one concise clarification instead of guessing.\n")
+            append("MULTI-TASK EXECUTION: If the task contains multiple requested actions, keep an internal checklist, complete them in the requested order, and do not drop later actions after finishing the first. Re-check the screen after each action, preserve the selected group/contact across steps, and report each item as completed or blocked. Never restart the conversation or silently replace the original task.\n")
             append("If the task is finished or cannot be done, reply: done <short message>.\n")
 
             val mem = JarvisMemory.promptContext(ctx)
