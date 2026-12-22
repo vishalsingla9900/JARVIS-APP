@@ -133,8 +133,11 @@ object Llm {
         return when (pref) {
             "android" -> android
             "gemini" -> { val k = if (sk.isNotEmpty()) sk else if (c.prov.kind == "gemini") c.key else ""; if (k.isEmpty()) android else gem(k) }
-            "openai", "groq" -> { val k = if (sk.isNotEmpty()) sk else if (c.prov.id == pref) c.key else ""; if (k.isEmpty()) android else wh(pref, k) }
+            "openai" -> if (c.prov.id == "openai" && c.model == "gpt-6.3-astra") SttPlan("chat", c.prov, c.key, c.base)
+                else { val k = if (sk.isNotEmpty()) sk else if (c.prov.id == "openai") c.key else ""; if (k.isEmpty()) android else wh("openai", k) }
+            "groq" -> { val k = if (sk.isNotEmpty()) sk else if (c.prov.id == "groq") c.key else ""; if (k.isEmpty()) android else wh("groq", k) }
             else -> when {
+                c.prov.id == "openai" && c.model == "gpt-6.3-astra" -> SttPlan("chat", c.prov, c.key, c.base)
                 c.prov.kind == "gemini" -> gem(c.key)
                 c.prov.stt.isNotEmpty() -> wh(c.prov.id, c.key)
                 sk.isNotEmpty() -> { val gs = guess(sk); if (gs == "gemini") gem(sk) else if (gs == "openai" || gs == "groq") wh(gs, sk) else android }
@@ -272,6 +275,8 @@ You may get SCREEN text of the current app; use it to answer questions about the
      */
     private fun routedConfigs(primary: Cfg, hasAudio: Boolean = false): List<Cfg> {
         if (!ConnectorHub.autoSelect(Brain.app)) return listOf(primary)
+        // GPT-6.3 Astra has native audio understanding; do not reroute its audio to a text-only provider.
+        if (hasAudio && primary.prov.id == "openai" && primary.model == "gpt-6.3-astra") return listOf(primary)
         val ids = (listOf(primary.prov.id) + listOf("gemini", "openai", "openrouter", "anthropic", "groq", "deepseek", "mistral", "xai", "perplexity"))
             .distinct()
         val out = ArrayList<Cfg>()
@@ -354,7 +359,7 @@ You may get SCREEN text of the current app; use it to answer questions about the
                 return sb.toString()
             }
             else -> {
-                if (wav != null) throw Exception("This provider cannot hear audio")
+                if (wav != null && !(c.prov.id == "openai" && model == "gpt-6.3-astra")) throw Exception("This provider cannot hear audio")
                 if (c.base.isEmpty()) throw Exception("Enter the Base URL for this provider in Settings")
                 val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", sys))
                 val ts = turns(hist, screen, "assistant")
@@ -371,11 +376,15 @@ You may get SCREEN text of the current app; use it to answer questions about the
                     val ts = turns(hist, screen, "assistant")
                     for ((idx, pair) in ts.withIndex()) {
                         val (role, text) = pair
-                        val content: Any = if (image != null && idx == ts.lastIndex && role == "user") {
-                            JSONArray()
-                                .put(JSONObject().put("type", "input_text").put("text", text))
-                                .put(JSONObject().put("type", "input_image").put("image_url",
-                                    "data:image/jpeg;base64," + Base64.encodeToString(image, Base64.NO_WRAP)))
+                        val content: Any = if ((image != null || wav != null) && idx == ts.lastIndex && role == "user") {
+                            val parts = JSONArray().put(JSONObject().put("type", "input_text").put("text",
+                                if (wav != null) "Listen to the user's audio and transcribe the exact words into the heard field. Then answer naturally." else text))
+                            if (wav != null) parts.put(JSONObject().put("type", "input_audio")
+                                .put("audio_url", "data:audio/wav;base64," + Base64.encodeToString(wav, Base64.NO_WRAP))
+                                .put("format", JSONObject().put("type", "audio/wav")))
+                            if (image != null) parts.put(JSONObject().put("type", "input_image").put("image_url",
+                                "data:image/jpeg;base64," + Base64.encodeToString(image, Base64.NO_WRAP)))
+                            parts
                         } else text
                         input.put(JSONObject().put("role", role).put("content", content))
                     }
