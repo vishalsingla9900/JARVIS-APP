@@ -621,7 +621,7 @@ class MainActivity : Activity() {
     private fun bubble(text: String, mine: Boolean): View {
         val clean = text.trimEnd()
         if (!mine && clean.contains("URL:", true)) {
-            val resultPattern = Regex("(?ms)^SITE:\\s*(.+?)\\nURL:\\s*(https?://[^\\s<>]+)\\nDESC:\\s*(.*?)(?=\\nSITE:|\\\\z)")
+            val resultPattern = Regex("(?ms)^SITE:\\s*(.+?)\\nURL:\\s*(https?://[^\\s<>]+)\\nDESC:\\s*(.*?)(?=\\nSITE:|$)")
             val results = resultPattern.findAll(clean).take(5).toList()
             if (results.isNotEmpty()) {
                 val stack = LinearLayout(this).apply {
