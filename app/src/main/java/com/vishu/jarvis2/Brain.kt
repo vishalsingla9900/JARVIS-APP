@@ -633,27 +633,49 @@ Use these actions only for explicit requests to access the user's Google account
 
     fun speak(t: String) {
         main.post {
-            speaking = true; changeState("Speaking")
-            val e = tts
-            if (!ttsReady || e == null) {
-                lastA = t + "\n(Voice engine not ready. Install Google Speech Services.)"; finishSpeak(); return@post
-            }
-            val loc = if (Regex("[\\u0900-\\u097F]").containsMatchIn(t)) Locale("hi", "IN") else Locale("en", "IN")
-            val r = e.setLanguage(loc)
-            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) e.setLanguage(Locale.getDefault())
+            speaking = true
+            changeState("Speaking")
             val profileId = AssistantProfiles.activeId(app)
-            e.setSpeechRate(AssistantProfiles.rate(app, profileId)); e.setPitch(AssistantProfiles.pitch(app, profileId))
-            val vn = AssistantProfiles.voice(app, profileId)
-            if (vn.isNotEmpty()) { val v = e.voices?.firstOrNull { it.name == vn && it.locale.language == loc.language }; if (v != null) e.voice = v }
+            val speechRate = AssistantProfiles.rate(app, profileId)
             if (flag("wave", true)) reg()
-            main.removeCallbacks(watch); main.postDelayed(watch, 15000L + t.length * 90L)
-            if (e.speak(t, TextToSpeech.QUEUE_FLUSH, null, "u" + System.nanoTime()) != TextToSpeech.SUCCESS) finishSpeak()
-            // Never keep the microphone active while JARVIS is speaking; this prevents self-hearing.
+            main.removeCallbacks(watch)
+            main.postDelayed(watch, 15000L + t.length * 90L)
+            ElevenLabsSpeaker.speak(
+                app, t, speechRate, 1f,
+                onStarted = {},
+                onUnavailable = { speakWithAndroidTts(t, profileId, speechRate) },
+                onCompleted = { finishSpeak() }
+            )
+            // The microphone stays paused during cloud playback and its Android TTS fallback.
         }
     }
 
+    private fun speakWithAndroidTts(t: String, profileId: String, speechRate: Float) {
+        val e = tts
+        if (!ttsReady || e == null) {
+            lastA = t + "\n(Voice engine not ready. Install Google Speech Services.)"
+            finishSpeak()
+            return
+        }
+        val loc = if (Regex("[\\u0900-\\u097F]").containsMatchIn(t)) Locale("hi", "IN") else Locale("en", "IN")
+        val r = e.setLanguage(loc)
+        if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) e.setLanguage(Locale.getDefault())
+        e.setSpeechRate(speechRate)
+        e.setPitch(AssistantProfiles.pitch(app, profileId))
+        val vn = AssistantProfiles.voice(app, profileId)
+        if (vn.isNotEmpty()) {
+            val v = e.voices?.firstOrNull { it.name == vn && it.locale.language == loc.language }
+            if (v != null) e.voice = v
+        }
+        if (e.speak(t, TextToSpeech.QUEUE_FLUSH, null, "u" + System.nanoTime()) != TextToSpeech.SUCCESS) finishSpeak()
+    }
+
     private fun finishSpeak() {
-        main.removeCallbacks(watch); speaking = false; busy = false; unreg()
+        ElevenLabsSpeaker.stop()
+        main.removeCallbacks(watch)
+        speaking = false
+        busy = false
+        unreg()
         if (on) { changeState("Listening"); listen() } else changeState("Standby")
     }
 
