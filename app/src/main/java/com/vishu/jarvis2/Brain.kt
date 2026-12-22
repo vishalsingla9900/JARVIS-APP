@@ -471,6 +471,9 @@ object Brain {
                         if (found.isNotBlank()) webResults.add(found)
                     } else act(type, arg)
                 } catch (e: Exception) {
+                    if (type == "web_search") {
+                        publishResearch(JSONObject().put("query", arg).put("status", "error").put("sources", JSONArray()).put("analyzed", 0).toString())
+                    }
                     notice("Action failed: " + (e.message ?: "unknown error"))
                 }
                 if (type == "agent") break
