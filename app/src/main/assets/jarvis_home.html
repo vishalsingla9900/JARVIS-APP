@@ -124,7 +124,7 @@ function jarvisSetState(s){listening=s==='Listening';$('orb').classList.toggle('
 function openJarvisLink(url){if(window.JarvisNative&&typeof JarvisNative.openWebsite==='function'){JarvisNative.openWebsite(url);return}window.location.href=url}
 function renderAnswerText(target,raw){
  const text=String(raw||'');
- const pattern=/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)|(https?:\\/\\/[^\\s<>{}\\[\\]]+)/gi;
+ const pattern=new RegExp(String.raw`\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)|(https?:\\/\\/[^\\s<>{}\\[\\]]+)`,'gi');
  let last=0,match; 
  while((match=pattern.exec(text))!==null){
   if(match.index>last)target.appendChild(document.createTextNode(text.slice(last,match.index)));
@@ -136,7 +136,7 @@ function renderAnswerText(target,raw){
   link.addEventListener('click',e=>{e.preventDefault();openJarvisLink(url)});
   const indicator=document.createElement('div');indicator.className='chat-link-indicator';indicator.innerHTML='<span class="chat-link-dot"></span><span class="chat-link-rule"></span>';
   card.append(link,indicator);target.appendChild(card);
-  const trailing=match[0].endsWith(url)?match[0].slice(url.length):'';
+  const trailing=match[3]?match[0].slice(url.length):'';
   if(trailing)target.appendChild(document.createTextNode(trailing));
   last=pattern.lastIndex;
  }
