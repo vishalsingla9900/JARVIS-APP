@@ -592,6 +592,18 @@ object Brain {
         done(shown, msg)
     }
 
+    /** Route clear website/link requests to the app's search pipeline before relying on model intent parsing. */
+    private fun directWebsiteSearchQuery(prompt: String): String? {
+        val text = prompt.trim()
+        if (text.isBlank()) return null
+        val asksForLink = Regex("(?i)\\b(web|website|site|link|url|homepage|official page|download page)\\b|वेबसाइट|वेब|लिंक|साइट|पेज")
+            .containsMatchIn(text)
+        if (!asksForLink) return null
+        return if (Regex("(?i)\\b(download|install)\\b|डाउनलोड|इंस्टॉल").containsMatchIn(text))
+            "$text official download page"
+        else "$text official website"
+    }
+
     private fun ask(shown: String, prompt: String) {
         busy = true; pending = shown; changeState("Thinking")
         val assistantId = AssistantProfiles.activeId(app)
@@ -601,7 +613,14 @@ object Brain {
                 addHistory("user", prompt)
                 val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
                 val memory = JarvisMemory.promptContext(app, assistantId, prompt) + "\n" + connectorPromptContext()
-                val raw = Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
+                val directSearchQuery = directWebsiteSearchQuery(prompt)
+                val raw = if (directSearchQuery != null) {
+                    JSONObject().put("heard", "").put("say", "एक सेकंड, सही वेबसाइट खोजता हूँ।")
+                        .put("display", "वेबसाइट खोज रहा हूँ…")
+                        .put("actions", JSONArray().put(JSONObject().put("type", "web_search").put("arg", directSearchQuery))).toString()
+                } else {
+                    Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
+                }
                 val j = Llm.parse(raw)
                 val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
                 val display = if (j == null) raw else j.optString("display", "").ifBlank { say }
