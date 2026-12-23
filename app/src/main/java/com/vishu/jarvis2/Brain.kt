@@ -684,6 +684,8 @@ object Brain {
                     } else act(type, arg)
                 } catch (e: Exception) {
                     if (type == "web_search") {
+                        val message = e.message ?: "unknown error"
+                        webResults.add("वेब खोज असफल रही: $message")
                         publishResearch(JSONObject().put("query", arg).put("status", "error").put("sources", JSONArray()).put("analyzed", 0).toString())
                     }
                     notice("Action failed: " + (e.message ?: "unknown error"))
