@@ -596,12 +596,30 @@ object Brain {
     private fun directWebsiteSearchQuery(prompt: String): String? {
         val text = prompt.trim()
         if (text.isBlank()) return null
-        val asksForLink = Regex("(?i)\\b(web|website|site|link|url|homepage|official page|download page)\\b|वेबसाइट|वेब|लिंक|साइट|पेज")
+        val asksForLink = Regex("(?i)\\b(website|site|link|url|homepage)\\b|official\\s+page|download\\s+page|वेबसाइट|वेब|लिंक|साइट|पेज")
             .containsMatchIn(text)
         if (!asksForLink) return null
-        return if (Regex("(?i)\\b(download|install)\\b|डाउनलोड|इंस्टॉल").containsMatchIn(text))
-            "$text official download page"
-        else "$text official website"
+
+        // Strip request wording so search receives the subject, not a transcript of the command.
+        // Pronouns such as "iska link" intentionally fall through to the model, which can resolve context.
+        val stopWords = setOf(
+            "please", "plz", "give", "send", "show", "find", "get", "me", "my", "the", "a", "an", "of", "for",
+            "website", "web", "site", "link", "url", "homepage", "page", "official", "download", "install",
+            "mujhe", "mere", "mereko", "isko", "usko", "iska", "uska", "iski", "uski", "ki", "ka", "ke", "ko",
+            "bhejo", "bhej", "do", "batao", "bata", "chahiye", "dikhao", "khol", "kholo", "kar", "karo", "hai",
+            "वेबसाइट", "वेब", "लिंक", "साइट", "पेज", "मुझे", "मेरे", "इसका", "उसका", "इसकी", "उसकी", "की", "का",
+            "के", "को", "भेजो", "भेज", "दो", "बताओ", "चाहिए", "दिखाओ", "खोलो", "करो", "डाउनलोड", "इंस्टॉल"
+        )
+        val subject = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}._-]*")
+            .findAll(text.lowercase())
+            .map { it.value }
+            .filter { it !in stopWords }
+            .joinToString(" ")
+            .trim()
+        if (subject.isBlank()) return null
+
+        val wantsDownload = Regex("(?i)\\b(download|install)\\b|डाउनलोड|इंस्टॉल").containsMatchIn(text)
+        return if (wantsDownload) "$subject official download page" else "$subject official website"
     }
 
     private fun ask(shown: String, prompt: String) {
@@ -622,8 +640,10 @@ object Brain {
                     Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
                 }
                 val j = Llm.parse(raw)
-                val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
-                val display = if (j == null) raw else j.optString("display", "").ifBlank { say }
+                val fallbackText = "इस सवाल का सही जवाब अभी तैयार नहीं हो पाया। कृपया एक बार फिर पूछें।"
+                val say = if (j == null) Llm.readable(raw).ifBlank { fallbackText }
+                    else j.optString("say", "").ifBlank { j.optString("display", "").ifBlank { fallbackText } }
+                val display = if (j == null) say else j.optString("display", "").ifBlank { j.optString("say", "").ifBlank { fallbackText } }
                 runActs(j?.optJSONArray("actions")) { results, agentReply ->
                     if (agentReply != null) {
                         addHistory("model", agentReply)
