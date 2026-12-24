@@ -569,8 +569,10 @@ object Brain {
         if (flag("privacy_activity_log", true)) {
             val l = arr("act")
             l.put(JSONObject().put("t", SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date())).put("u", u).put("a", a))
-            val n = JSONArray(); for (i in maxOf(0, l.length() - 50) until l.length()) n.put(l.get(i))
-            p().edit().putString("act", n.toString()).apply()
+            // Keep the complete activity archive. The active chat uses chat_start_index
+            // to show only the current session; trimming this array breaks that index
+            // once it reaches 50 and makes new turns replace/disappear from the screen.
+            p().edit().putString("act", l.toString()).apply()
         }
         if (on && speech.isNotBlank()) {
             speak(speech)
