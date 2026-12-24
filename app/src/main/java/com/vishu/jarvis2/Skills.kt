@@ -172,17 +172,6 @@ object Skills {
         }
         add("Open", "Settings", "\"Settings kholo\"", "^(open )?settings( kholo)?$|सेटिंग खोलो") { _, _ -> settings(Settings.ACTION_SETTINGS, "Settings") }
         // ---- apps ----
-        add("Apps", "Uninstall app", "\"Remove an installed app\"", "^(uninstall|delete app|remove app)\\s+(.+)$") { _, m ->
-            val n = m.groupValues[2].trim(); val pm = ctx().packageManager
-            val a = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).firstOrNull { it.loadLabel(pm).toString().contains(n, true) }
-            if (a == null) "I could not find $n" else { Tools.launch(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.activityInfo.packageName))); "Confirm the uninstall on screen" }
-        }
-        add("Apps", "App info", "\"Installed app details\"", "(.+?) (ki |ka )?app info|app info (of )?(.+)") { _, m ->
-            val n = (if (m.groupValues[1].isNotBlank()) m.groupValues[1] else m.groupValues[4]).trim(); val pm = ctx().packageManager
-            val a = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).firstOrNull { it.loadLabel(pm).toString().contains(n, true) }
-            if (a == null) null else { Tools.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.activityInfo.packageName))); "App info" }
-        }
-        add("Apps", "Install from Play Store", "\"Find an app in Play Store\"", "^(install|download)\\s+(.+)$") { _, m -> Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(m.groupValues[2].trim())))); "Opening the Play Store" }
         // ---- info ----
         add("Info", "Storage", "\"Kitni storage bachi hai\"", "storage|memory space|स्टोरेज|कितनी जगह") { _, _ ->
             val st = StatFs(Environment.getDataDirectory().path); "Free storage is " + gb(st.availableBytes) + " out of " + gb(st.totalBytes)
