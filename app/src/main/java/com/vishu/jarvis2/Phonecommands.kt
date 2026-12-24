@@ -59,8 +59,9 @@ object PhoneCommands {
     /** Called with the final result of routines that run in the background. Set it to your speak() function. */
     @Volatile var onAsyncReply: ((String) -> Unit)? = null
 
-    /** Controls whether explicitly authorized SMS actions may be submitted automatically. */
-    @Volatile var autoSend = false
+    /** Shared opt-in setting; defaults to confirmation-required across all message routes. */
+    val autoSend: Boolean
+        get() = AgentSafetyPolicy.autoSendEnabled(Brain.flag("autosend", false))
 
     private var ringtone: Ringtone? = null
 
