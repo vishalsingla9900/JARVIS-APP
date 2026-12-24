@@ -142,7 +142,7 @@ Never execute payments, purchases, money transfers, account deletion, or other c
 
     /** Require an independent, evidence-based check of the final visible state. */
     private fun verifyCompletion(
-        cfg: Llm.Cfg,
+        cfg: Cfg,
         goal: String,
         steps: List<String>,
         service: JarvisService
