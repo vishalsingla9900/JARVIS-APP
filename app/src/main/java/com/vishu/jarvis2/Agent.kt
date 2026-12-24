@@ -87,7 +87,7 @@ Never execute payments, purchases, money transfers, account deletion, or other c
                     "type" -> {
                         val label = (node?.text ?: node?.contentDescription ?: "").toString()
                         if (node == null) log.add("type $id failed")
-                        else if (node.isPassword || sensitiveField.containsMatchIn(label)) {
+                        else if (node.isPassword || sensitiveField.containsMatchIn(label) || sensitiveScreen.containsMatchIn(screen)) {
                             result = "For security, I stopped before entering a password, PIN, OTP or card detail."
                             break
                         } else if (s.setNodeText(node, text)) log.add("typed into $id") else log.add("type $id failed")
@@ -95,7 +95,7 @@ Never execute payments, purchases, money transfers, account deletion, or other c
                     "enter" -> {
                         val label = (node?.text ?: node?.contentDescription ?: "").toString()
                         if (node == null) log.add("enter failed")
-                        else if (node.isPassword || sensitiveField.containsMatchIn(label)) {
+                        else if (node.isPassword || sensitiveField.containsMatchIn(label) || sensitiveScreen.containsMatchIn(screen)) {
                             result = "For security, I stopped before submitting a password, PIN, OTP or card detail."
                             break
                         } else if (s.pressEnter(node)) log.add("pressed enter") else log.add("enter failed")
