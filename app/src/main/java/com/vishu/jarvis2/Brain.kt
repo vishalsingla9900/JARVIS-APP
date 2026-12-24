@@ -641,7 +641,7 @@ object Brain {
                 }
                 val j = Llm.parse(raw)
                 val fallbackText = "इस सवाल का सही जवाब अभी तैयार नहीं हो पाया। कृपया एक बार फिर पूछें।"
-                val say = if (j == null) Llm.readable(raw).ifBlank { fallbackText }
+                val say = if (j == null) raw.trim().takeIf { it.isNotBlank() && !(it.startsWith("{") && it.endsWith("}")) } ?: fallbackText
                     else j.optString("say", "").ifBlank { j.optString("display", "").ifBlank { fallbackText } }
                 val display = if (j == null) say else j.optString("display", "").ifBlank { j.optString("say", "").ifBlank { fallbackText } }
                 runActs(j?.optJSONArray("actions")) { results, agentReply ->
