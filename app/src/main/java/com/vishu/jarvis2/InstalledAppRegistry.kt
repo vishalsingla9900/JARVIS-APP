@@ -95,12 +95,17 @@ object InstalledAppRegistry {
         return apps.maxOfOrNull { score(query, it) } ?: 0.0
     }
 
-    fun promptContext(context: Context, limit: Int = 160): String {
+    fun promptContext(context: Context, limit: Int = 160, query: String? = null): String {
         val apps = installed(context)
         if (apps.isEmpty()) return "Installed app discovery returned no launchable apps."
         val safeLimit = limit.coerceIn(1, 200)
-        val names = apps.take(safeLimit).joinToString(", ") { it.label }
-        val suffix = if (apps.size > safeLimit) ", and " + (apps.size - safeLimit) + " more" else ""
+        val rankedApps = if (query.isNullOrBlank()) apps else
+            apps.sortedWith(
+                compareByDescending<InstalledApp> { score(cleanQuery(query), it) }
+                    .thenBy { it.label.lowercase(Locale.ROOT) }
+            )
+        val names = rankedApps.take(safeLimit).joinToString(", ") { it.label }
+        val suffix = if (rankedApps.size > safeLimit) ", and " + (rankedApps.size - safeLimit) + " more" else ""
         return "Installed launchable apps discovered from this device: " + names + suffix +
             ". Resolve app names from this runtime catalogue; do not assume an app is installed."
     }
