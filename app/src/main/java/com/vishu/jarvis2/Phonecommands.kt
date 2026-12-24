@@ -498,7 +498,7 @@ object PhoneCommands {
             return if (start(ctx, sms)) contact.name + " को SMS तैयार है, Send दबाओ" else "मैसेज ऐप नहीं खुला"
         }
 
-        if (has(t, "call", "कॉल", "dial", "phone kar", "फोन कर", "phone lagao", "फोन लगा", "लगाओ", "lagao")) {
+        if (InstalledAppRegistry.bestMatchScore(InstalledAppRegistry.installed(ctx), t) < 0.62 && has(t, "call", "कॉल", "dial", "phone kar", "फोन कर", "phone lagao", "फोन लगा", "लगाओ", "lagao")) {
             val digits = t.filter { it.isDigit() }
             val number: String
             val label: String
@@ -547,7 +547,7 @@ object PhoneCommands {
             val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://" + site.value))
             return if (start(ctx, i)) "${site.value} खोल रहा हूँ" else "वेबसाइट नहीं खुली"
         }
-        if (has(t, "search", "सर्च", "google", "गूगल", "khojo", "खोजो", "dhundo", "ढूंढो", "ढूँढो")) {
+        if (InstalledAppRegistry.bestMatchScore(InstalledAppRegistry.installed(ctx), t) < 0.62 && has(t, "search", "सर्च", "google", "गूगल", "khojo", "खोजो", "dhundo", "ढूंढो", "ढूँढो")) {
             val q = strip(
                 t,
                 setOf("search", "सर्च", "google", "गूगल", "karo", "करो", "kar", "khojo", "खोजो", "dhundo", "ढूंढो", "ढूँढो",
@@ -569,6 +569,7 @@ object PhoneCommands {
     }
 
     private fun media(ctx: Context, t: String): String? {
+        if (InstalledAppRegistry.bestMatchScore(InstalledAppRegistry.installed(ctx), t) >= 0.62) return null
         if (has(t, "next song", "agla gana", "अगला गाना", "next gana", "next track", "अगला गाने")) {
             mediaKey(ctx, KeyEvent.KEYCODE_MEDIA_NEXT); return "अगला गाना"
         }
