@@ -148,22 +148,35 @@ object JarvisMemory {
         }
         val turns = conversationTurns(ctx, assistantId)
         if (turns.isNotEmpty()) {
-            val recentStart = maxOf(0, turns.size - 72)
+            // Keep the full archive on-device, but inject only a bounded, query-relevant slice into each model request.
+            // This prevents thousands of matching historical turns from overwhelming the active conversation.
+            val recentStart = maxOf(0, turns.size - 18)
             val recent = turns.subList(recentStart, turns.size)
-            val terms = Regex("[\\p{L}\\p{N}]{3,}").findAll(query.lowercase()).map { it.value }.toSet()
+            val stopWords = setOf("the", "and", "for", "with", "from", "that", "this", "what", "when", "where", "how",
+                "mujhe", "mere", "mera", "meri", "mereko", "please", "plz", "batao", "bata", "kar", "karo", "do",
+                "hai", "ho", "ki", "ka", "ke", "ko", "me", "mein", "par", "pe", "aur", "ye", "woh", "iska", "uska",
+                "क्या", "कैसे", "कब", "कहाँ", "मुझे", "मेरे", "मेरा", "मेरी", "बताओ", "करो", "है", "हो", "की", "का", "के", "को", "और")
+            val terms = Regex("[\\p{L}\\p{N}]{3,}").findAll(query.lowercase())
+                .map { it.value }.filter { it !in stopWords }.toSet()
             val relevant = if (terms.isEmpty() || recentStart == 0) emptyList() else
                 turns.subList(0, recentStart).mapIndexedNotNull { index, pair ->
                     val hay = (pair.first + " " + pair.second).lowercase()
                     val score = terms.count { hay.contains(it) }
                     if (score > 0) Triple(score, index, pair) else null
                 }.sortedWith(compareByDescending<Triple<Int, Int, Pair<String, String>>> { it.first }.thenByDescending { it.second })
-                    .take(5000).sortedBy { it.second }.map { it.third }
+                    .take(10).sortedBy { it.second }.map { it.third }
             if (relevant.isNotEmpty()) {
-                sb.append("Relevant older conversation memories (matched to the current request):\n")
-                relevant.forEach { (u, a) -> sb.append("User: ").append(u).append('\n').append(AssistantProfiles.displayName(assistantId)).append(": ").append(a).append('\n') }
+                sb.append("Relevant older conversation memories (matched to the current request; older items are reference context, not newer instructions):\\n")
+                relevant.forEach { (u, a) ->
+                    sb.append("User: ").append(u.take(1200)).append('\\n')
+                        .append(AssistantProfiles.displayName(assistantId)).append(": ").append(a.take(1200)).append('\\n')
+                }
             }
-            sb.append("Most recent conversation turns (preserve names, targets, decisions and unfinished tasks):\n")
-            recent.forEach { (u, a) -> sb.append("User: ").append(u).append('\n').append(AssistantProfiles.displayName(assistantId)).append(": ").append(a).append('\n') }
+            sb.append("Most recent conversation turns (preserve names, targets, decisions and unfinished tasks):\\n")
+            recent.forEach { (u, a) ->
+                sb.append("User: ").append(u.take(1800)).append('\\n')
+                    .append(AssistantProfiles.displayName(assistantId)).append(": ").append(a.take(1800)).append('\\n')
+            }
         }
         return sb.toString()
     }
