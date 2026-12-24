@@ -930,7 +930,7 @@ For any task that requires interacting with an installed app, use the agent acti
             "github_repos" -> githubRepos()
             "github_issues" -> githubIssues(arg)
             "github_create_issue" -> githubCreateIssue(arg)
-            "open_app" -> notice(InstalledAppRegistry.open(app, arg).message)
+            "open_app" -> { Tools.openApp(arg); notice(Tools.note) }
             "installed_apps" -> notice(InstalledAppRegistry.promptContext(app))
             "open_url" -> if (!MainActivity.openWebsite(arg)) notice("JARVIS का in-app browser अभी उपलब्ध नहीं है।")
             "sms" -> { val (a, b) = split2(arg); notice(Tools.sms(a, b)) }
