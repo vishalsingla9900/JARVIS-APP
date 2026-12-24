@@ -747,7 +747,7 @@ object PhoneCommands {
     }
 
     fun openByNameText(ctx: Context, name: String): String? {
-        val result = InstalledAppRegistry.open(ctx, name)
-        return result.message
+        Tools.openApp(name)
+        return Tools.note
     }
 }
