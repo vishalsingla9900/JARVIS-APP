@@ -263,7 +263,7 @@ Do not classify by exact keywords or fixed example phrases. Interpret paraphrase
     /** Handles one spoken/typed message. Safe to call from the main thread. */
     fun handle(ctx: Context, text: String, onReply: (String) -> Unit) {
         val app = ctx.applicationContext
-        if (!Brain::app.isInitialized) Brain.init(app)
+        Brain.init(app)
         Thread {
             val reply = try {
                 process(app, text)
