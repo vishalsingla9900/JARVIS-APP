@@ -14,7 +14,7 @@ Complete the entire requested task when safe and technically possible. Opening a
 Stop and explain the blocker if the screen is protected, the required capability is unavailable, the target cannot be identified safely, or Android denies an action. Never claim an action succeeded unless the resulting state is verified.
 Never execute payments, purchases, money transfers, account deletion, or other consequential financial actions. Never enter passwords, PINs, OTPs, or other authentication secrets. Ask for confirmation before consequential actions that cannot safely be reversed."""
 
-    private val money = Regex("(?i)(\\\\bpay\\\\b|payment|buy|place order|purchase|transfer|send money|checkout|confirm payment|delete account|पेमेंट|भुगतान|खरीद|ऑर्डर|ट्रांसफर|पैसे भेज|खाता हटाओ|डिलीट)")
+    private val money = Regex("(?i)(\\bpay\\b|payment|buy|place order|purchase|transfer|send money|checkout|confirm payment|delete account|पेमेंट|भुगतान|खरीद|ऑर्डर|ट्रांसफर|पैसे भेज|खाता हटाओ|डिलीट)")
     private val sensitiveScreen = Regex("(?i)(payment|checkout|upi|bank account|card details|payment method|पेमेंट|भुगतान|यूपीआई|बैंक खाता|कार्ड विवरण)")
     private val sensitiveField = Regex("(?i)(password|passcode|\\botp\\b|one.time|verification code|upi pin|\\bpin\\b|cvv|card number|पासवर्ड|ओटीपी|पिन|सीवीवी)")
 
