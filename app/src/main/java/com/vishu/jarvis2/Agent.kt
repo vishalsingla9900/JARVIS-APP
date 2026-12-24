@@ -162,7 +162,7 @@ CURRENT APP: ${current.pkg}
 CURRENT SCREEN:
 ${current.text.take(9000)}"""
         return try {
-            val raw = Llm.askWith(cfg, SYS, prompt)
+            val raw = Llm.askWith(cfg, "You are a strict read-only task verifier. Do not plan or execute actions. Judge only the supplied current screen. Return JSON only with verified, evidence, and say fields.", prompt)
             val parsed = Llm.parse(raw) ?: return null
             val evidence = parsed.optString("evidence", "").trim()
             if (parsed.optBoolean("verified", false) && evidence.isNotBlank()) {
