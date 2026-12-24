@@ -11,6 +11,7 @@
 ## Runtime app discovery and control
 - Launchable apps are discovered through Android launcher-intent visibility; JARVIS does not require a maintained package-name list for individual apps.
 - App selection uses the device's current app labels and package metadata. Ambiguous matches must be clarified instead of selecting an arbitrary app.
+- The installed-app catalogue is attached to the AI request only when phone automation is requested; it is not included in ordinary chat prompts.
 - Multi-step workflows use the same capability-based agent for installed apps. Accessibility nodes and, when explicitly enabled, live screen capture provide the current interface context.
 - App behavior is not universal: an app may expose incomplete accessibility information, require sign-in, block automation, or change its interface. JARVIS must report these limitations rather than claiming success.
 - Android permissions, package-visibility rules, background-launch restrictions, protected screens, and app-specific policies remain authoritative.
