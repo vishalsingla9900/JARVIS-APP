@@ -210,12 +210,16 @@ You may get SCREEN text of the current app; use it to answer questions about the
 
     private fun turns(hist: List<Pair<String, String>>, screen: String?, ai: String): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
-        // Preserve the complete active conversation; provider context limits are handled by the model/API.
-        val h = hist
+        // Keep a useful recent window and bound each payload; the durable archive remains untouched.
+        val h = hist.takeLast(24)
         h.forEachIndexed { idx, (role, text) ->
-            val t = if (idx == h.lastIndex && role == "user" && screen != null) "$text\n\nSCREEN:\n$screen" else text
+            val boundedText = text.take(if (idx == h.lastIndex) 6000 else 1800)
+            val t = if (idx == h.lastIndex && role == "user" && screen != null)
+                "$boundedText\\n\\nSCREEN:\\n${screen.take(4000)}" else boundedText
             val r = if (role == "user") "user" else ai
-            if (out.isNotEmpty() && out.last().first == r) out[out.lastIndex] = r to (out.last().second + "\n" + t) else out.add(r to t)
+            if (out.isNotEmpty() && out.last().first == r)
+                out[out.lastIndex] = r to (out.last().second + "\\n" + t)
+            else out.add(r to t)
         }
         if (out.isNotEmpty() && out.first().first != "user") out.removeAt(0)
         return out
