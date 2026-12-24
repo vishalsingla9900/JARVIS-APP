@@ -740,8 +740,7 @@ Google connectors:
 Use these actions only for explicit requests to access the user's Google account. If Google is not connected, tell the user to connect it in Settings > Connectors. Never claim success before the connector action returns.
 
 Universal phone control:
-${InstalledAppRegistry.promptContext(app)}
-For any task that requires interacting with an installed app, use the agent action with the complete task. The agent must discover the app and its current interface at runtime, perform permitted steps, and verify the result. Use open_app only when the user only wants an app launched. Do not rely on app-specific command shortcuts.
+For any task that requires interacting with an installed app, use the agent action with the complete task. The agent discovers the installed-app catalogue only when phone automation is requested, inspects the current interface at runtime, performs permitted steps, and verifies the result. Use open_app only when the user only wants an app launched. Do not rely on app-specific command shortcuts.
 """.trimIndent()
     }
 
