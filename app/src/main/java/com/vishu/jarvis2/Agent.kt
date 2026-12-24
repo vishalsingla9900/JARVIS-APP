@@ -40,7 +40,6 @@ Never execute payments, purchases, money transfers, account deletion, or other c
                 }
                 val screen = if (snap == null) "(screen not available)" else snap.text.ifEmpty { "(no readable controls on this screen)" }
                 val conversation = Brain.mem().take(12000)
-                val appCatalogue = InstalledAppRegistry.promptContext(Brain.app, query = goal)
                 val prompt = "RUNTIME INSTALLED-APP CATALOGUE:\n" + appCatalogue +
                     "\nRECENT CONVERSATION CONTEXT (use this to resolve follow-ups and unfinished tasks):\n" + conversation +
                     "\nCURRENT GOAL: $goal\nPREVIOUS AGENT STEPS: " + log.takeLast(8).joinToString(" | ") +
@@ -75,12 +74,12 @@ Never execute payments, purchases, money transfers, account deletion, or other c
                 when (type) {
                     "click" -> {
                         val label = (node?.text ?: node?.contentDescription ?: "").toString()
-                        if (money.containsMatchIn(label)) { result = "I stopped before \"$label\". Please do that last step yourself."; break }
+                        if (sensitiveScreen.containsMatchIn(screen) || money.containsMatchIn(label)) { result = "I stopped before \"$label\". Please do that last step yourself."; break }
                         if (node == null || !s.clickNode(node)) log.add("click $id failed") else log.add("clicked $label")
                     }
                     "tap_xy" -> {
                         val x = act.optInt("x", -1); val y = act.optInt("y", -1)
-                        if (money.containsMatchIn(text)) { result = "I stopped before \"$text\". Please do that last step yourself."; break }
+                        if (sensitiveScreen.containsMatchIn(screen) || money.containsMatchIn(text)) { result = "I stopped before \"$text\". Please do that last step yourself."; break }
                         if (!ScreenShareService.active || ScreenShareService.latestJpeg == null) log.add("visual tap needs live screen sharing")
                         else if (x !in 0..1000 || y !in 0..1000 || !s.tapNormalized(x, y)) log.add("visual tap failed")
                         else log.add("tapped visual target: " + text.take(60))
