@@ -15,6 +15,7 @@ Stop and explain the blocker if the screen is protected, the required capability
 Never execute payments, purchases, money transfers, account deletion, or other consequential financial actions. Never enter passwords, PINs, OTPs, or other authentication secrets. Ask for confirmation before consequential actions that cannot safely be reversed."""
 
     private val money = Regex("(pay|buy now|place order|purchase|transfer|send money|checkout|confirm payment|delete account|भुगतान|खरीदें)", RegexOption.IGNORE_CASE)
+    private val sensitiveField = Regex("(?i)(password|passcode|\\botp\\b|one.time|verification code|upi pin|\\bpin\\b|cvv|card number|पासवर्ड|ओटीपी|पिन|सीवीवी)")
 
     fun run(goal: String): String {
         if (!Brain.flag("privacy_screen_context", true)) {
@@ -81,8 +82,22 @@ Never execute payments, purchases, money transfers, account deletion, or other c
                         else if (x !in 0..1000 || y !in 0..1000 || !s.tapNormalized(x, y)) log.add("visual tap failed")
                         else log.add("tapped visual target: " + text.take(60))
                     }
-                    "type" -> { if (node != null && s.setNodeText(node, text)) log.add("typed into $id") else log.add("type $id failed") }
-                    "enter" -> { if (node != null && s.pressEnter(node)) log.add("pressed enter") else log.add("enter failed") }
+                    "type" -> {
+                        val label = (node?.text ?: node?.contentDescription ?: "").toString()
+                        if (node == null) log.add("type $id failed")
+                        else if (node.isPassword || sensitiveField.containsMatchIn(label)) {
+                            result = "For security, I stopped before entering a password, PIN, OTP or card detail."
+                            break
+                        } else if (s.setNodeText(node, text)) log.add("typed into $id") else log.add("type $id failed")
+                    }
+                    "enter" -> {
+                        val label = (node?.text ?: node?.contentDescription ?: "").toString()
+                        if (node == null) log.add("enter failed")
+                        else if (node.isPassword || sensitiveField.containsMatchIn(label)) {
+                            result = "For security, I stopped before submitting a password, PIN, OTP or card detail."
+                            break
+                        } else if (s.pressEnter(node)) log.add("pressed enter") else log.add("enter failed")
+                    }
                     "scroll" -> { val sc = fresh.nodes.firstOrNull { it.isScrollable }; if (sc != null && s.scrollNode(sc)) log.add("scrolled") else log.add("scroll failed") }
                     "swipe" -> { if (s.swipe(text)) log.add("swiped $text") else log.add("swipe failed") }
                     "long_press" -> { if (text.isNotBlank() && s.longPress(listOf(text))) log.add("long pressed $text") else log.add("long press failed") }
