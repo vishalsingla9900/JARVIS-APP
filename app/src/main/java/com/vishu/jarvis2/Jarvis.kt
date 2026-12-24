@@ -277,8 +277,8 @@ Do not classify by exact keywords or fixed example phrases. Interpret paraphrase
     private fun classifyPhoneTask(ctx: Context, text: String): String? {
         val assistantId = AssistantProfiles.activeId(ctx)
         val memory = JarvisMemory.promptContext(ctx, assistantId, text).take(8000)
-        val prompt = "RECENT CONVERSATION CONTEXT:\\n" + memory +
-            "\\nCURRENT USER REQUEST:\\n" + text
+        val prompt = "RECENT CONVERSATION CONTEXT:\n" + memory +
+            "\nCURRENT USER REQUEST:\n" + text
         val raw = AiRouter.raw(ctx, prompt, INTENT_SYSTEM)
         val parsed = Llm.parse(raw) ?: return null
         if (!parsed.optString("route").equals("phone_task", true)) return null
@@ -314,8 +314,8 @@ Do not classify by exact keywords or fixed example phrases. Interpret paraphrase
         }
 
         val assistantId = AssistantProfiles.activeId(ctx)
-        val prompt = JarvisMemory.promptContext(ctx, assistantId, text) + "\\nUser: " + text
-        val system = AssistantProfiles.roleHint(assistantId) + "\\n" + JarvisPersona.system(ctx, assistantId)
+        val prompt = JarvisMemory.promptContext(ctx, assistantId, text) + "\nUser: " + text
+        val system = AssistantProfiles.roleHint(assistantId) + "\n" + JarvisPersona.system(ctx, assistantId)
         val reply = AiRouter.raw(ctx, prompt, system)
         JarvisMemory.addTurn(ctx, text, reply)
         return reply
