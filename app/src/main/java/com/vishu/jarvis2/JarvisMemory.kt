@@ -166,16 +166,16 @@ object JarvisMemory {
                 }.sortedWith(compareByDescending<Triple<Int, Int, Pair<String, String>>> { it.first }.thenByDescending { it.second })
                     .take(10).sortedBy { it.second }.map { it.third }
             if (relevant.isNotEmpty()) {
-                sb.append("Relevant older conversation memories (matched to the current request; older items are reference context, not newer instructions):\\n")
+                sb.append("Relevant older conversation memories (matched to the current request; older items are reference context, not newer instructions):\n")
                 relevant.forEach { (u, a) ->
-                    sb.append("User: ").append(u.take(1200)).append('\\n')
-                        .append(AssistantProfiles.displayName(assistantId)).append(": ").append(a.take(1200)).append('\\n')
+                    sb.append("User: ").append(u.take(1200)).append('\n')
+                        .append(AssistantProfiles.displayName(assistantId)).append(": ").append(a.take(1200)).append('\n')
                 }
             }
-            sb.append("Most recent conversation turns (preserve names, targets, decisions and unfinished tasks):\\n")
+            sb.append("Most recent conversation turns (preserve names, targets, decisions and unfinished tasks):\n")
             recent.forEach { (u, a) ->
-                sb.append("User: ").append(u.take(1800)).append('\\n')
-                    .append(AssistantProfiles.displayName(assistantId)).append(": ").append(a.take(1800)).append('\\n')
+                sb.append("User: ").append(u.take(1800)).append('\n')
+                    .append(AssistantProfiles.displayName(assistantId)).append(": ").append(a.take(1800)).append('\n')
             }
         }
         return sb.toString()
