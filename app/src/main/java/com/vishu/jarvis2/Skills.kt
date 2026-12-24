@@ -215,7 +215,7 @@ object Skills {
             Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(p)))); "Navigating to $p"
         }
         add("Web", "Nearby places", "\"Nearby petrol pump\"", "^(nearby|near me|paas (me|mein)|nearest)\\s+(.+)$") { _, m -> Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(m.groupValues[3].trim())))); "Showing " + m.groupValues[3].trim() + " near you" }
-        add("Web", "Search Google", "\"Google search AI news\"", "^(google|search|search for)\\s+(.+)$") { _, m -> Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(m.groupValues[2])))); "Searching" }
+        add("Web", "Search Google", "\"Google search AI news\"", "^(google|search (?:the )?(?:web|internet|online)(?: for)?|search for (?:the )?(?:web|internet|online))\\s+(.+)$") { _, m -> Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(m.groupValues[2])))); "Searching" }
         add("Web", "Open website", "\"Open github.com\"", "^(open|visit|go to)\\s+((https?://)?[a-z0-9-]+\\.(com|in|org|net|io|co|app|dev)\\S*)$") { _, m ->
             val u = m.groupValues[2]; Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse(if (u.startsWith("http")) u else "https://$u"))); "Opening $u"
         }
