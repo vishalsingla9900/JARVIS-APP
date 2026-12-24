@@ -606,11 +606,11 @@ object Brain {
             "please", "plz", "give", "send", "show", "find", "get", "me", "my", "the", "a", "an", "of", "for",
             "website", "web", "site", "link", "url", "homepage", "page", "official", "download", "install",
             "mujhe", "mere", "mereko", "isko", "usko", "iska", "uska", "iski", "uski", "ki", "ka", "ke", "ko",
-            "bhejo", "bhej", "do", "batao", "bata", "chahiye", "dikhao", "khol", "kholo", "kar", "karo", "hai",
+            "bhejo", "bhej", "do", "batao", "bata", "chahiye", "dikhao", "khol", "kholo", "kar", "karo", "karna", "hai",
             "वेबसाइट", "वेब", "लिंक", "साइट", "पेज", "मुझे", "मेरे", "इसका", "उसका", "इसकी", "उसकी", "की", "का",
-            "के", "को", "भेजो", "भेज", "दो", "बताओ", "चाहिए", "दिखाओ", "खोलो", "करो", "डाउनलोड", "इंस्टॉल"
+            "के", "को", "भेजो", "भेज", "दो", "बताओ", "चाहिए", "दिखाओ", "खोलो", "करो", "करना", "डाउनलोड", "इंस्टॉल"
         )
-        val subject = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}._-]*")
+        val subject = Regex("[\\p{L}\\p{M}\\p{N}][\\p{L}\\p{M}\\p{N}._-]*")
             .findAll(text.lowercase())
             .map { it.value }
             .filter { it !in stopWords }
