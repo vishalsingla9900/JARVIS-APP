@@ -420,7 +420,7 @@ object Brain {
                     val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
                     val memory = JarvisMemory.promptContext(app, assistantId, "(voice message)") + "\n" + connectorPromptContext()
                     try {
-                        val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId)
+                        val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", false), wav, assistantId)
                         val j = Llm.parse(raw)
                         val h = j?.optString("heard", "") ?: ""
                         val say = j?.optString("say", "") ?: ""
@@ -637,7 +637,7 @@ object Brain {
                         .put("display", "वेबसाइट खोज रहा हूँ…")
                         .put("actions", JSONArray().put(JSONObject().put("type", "web_search").put("arg", directSearchQuery))).toString()
                 } else {
-                    Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
+                    Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", false), assistantId = assistantId)
                 }
                 val j = Llm.parse(raw)
                 val fallbackText = "इस सवाल का सही जवाब अभी तैयार नहीं हो पाया। कृपया एक बार फिर पूछें।"
@@ -656,7 +656,7 @@ object Brain {
                     } else {
                         try {
                             val synthesisPrompt = "SYNTHESIS ONLY: Do not run another web search or perform actions. The user asked: $prompt\n\nUse the following live search results and page text to answer the user's request. Prefer information from pages marked as actually read, distinguish unavailable pages, compare evidence where useful, and include the exact source URLs as citations for factual claims. Do not repeat raw page dumps.\n\n$results"
-                            val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, allowTools = false)
+                            val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", false), assistantId = assistantId, allowTools = false)
                             val finalJson = Llm.parse(finalRaw)
                             val finalSay = if (finalJson == null) finalRaw else finalJson.optString("say", "").ifBlank { say }
                             val finalDisplay = finalJson?.optString("display", "")?.ifBlank { finalSay } ?: finalSay
