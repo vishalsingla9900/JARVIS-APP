@@ -95,10 +95,10 @@ object InstalledAppRegistry {
         return apps.maxOfOrNull { score(query, it) } ?: 0.0
     }
 
-    fun promptContext(context: Context, limit: Int = 70): String {
+    fun promptContext(context: Context, limit: Int = 160): String {
         val apps = installed(context)
         if (apps.isEmpty()) return "Installed app discovery returned no launchable apps."
-        val safeLimit = limit.coerceIn(1, 100)
+        val safeLimit = limit.coerceIn(1, 200)
         val names = apps.take(safeLimit).joinToString(", ") { it.label }
         val suffix = if (apps.size > safeLimit) ", and " + (apps.size - safeLimit) + " more" else ""
         return "Installed launchable apps discovered from this device: " + names + suffix +
