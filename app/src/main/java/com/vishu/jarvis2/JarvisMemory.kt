@@ -156,7 +156,7 @@ object JarvisMemory {
                 "mujhe", "mere", "mera", "meri", "mereko", "please", "plz", "batao", "bata", "kar", "karo", "do",
                 "hai", "ho", "ki", "ka", "ke", "ko", "me", "mein", "par", "pe", "aur", "ye", "woh", "iska", "uska",
                 "क्या", "कैसे", "कब", "कहाँ", "मुझे", "मेरे", "मेरा", "मेरी", "बताओ", "करो", "है", "हो", "की", "का", "के", "को", "और")
-            val terms = Regex("[\\p{L}\\p{N}]{3,}").findAll(query.lowercase())
+            val terms = Regex("[\\p{L}\\p{M}\\p{N}]{3,}").findAll(query.lowercase())
                 .map { it.value }.filter { it !in stopWords }.toSet()
             val relevant = if (terms.isEmpty() || recentStart == 0) emptyList() else
                 turns.subList(0, recentStart).mapIndexedNotNull { index, pair ->
