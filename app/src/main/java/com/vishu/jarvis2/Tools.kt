@@ -46,13 +46,15 @@ object Tools {
         if (short && has(l, "^(bas|stop|never ?mind|ruk|ruko|chup|बस|रुको|रुक|चुप)(\\s|$)")) { Agent.stop(); return "" }
         if (has(l, "torch|flashlight|टॉर्च|फ्लैशलाइट|टार्च")) return torch(l)
         if (has(l, "volume|वॉल्यूम|आवाज|awaaz|mute|म्यूट|silent|साइलेंट")) volume(l)?.let { return it }
-        if (has(l, "music|gaana|gana|song|गाना|गाने|म्यूजिक") && !has(l, "youtube|spotify|saavn|wynk") && has(l, "pause|resume|next|skip|agla|previous|pichla|रोक|अगला|पिछला|बंद|band|stop|^play (the )?(music|song|gaana)|(music|gaana|गाना) (play|chalu|चला)")) return music(l)
+        val installedApps = InstalledAppRegistry.installed(ctx())
+        val appMentioned = InstalledAppRegistry.bestMatchScore(installedApps, l) >= 0.62
+        if (has(l, "music|gaana|gana|song|गाना|गाने|म्यूजिक") && !appMentioned && has(l, "pause|resume|next|skip|agla|previous|pichla|रोक|अगला|पिछला|बंद|band|stop|^play (the )?(music|song|gaana)|(music|gaana|गाना) (play|chalu|चला)")) return music(l)
         if (has(l, "timer|टाइमर")) timerText(l)?.let { return it }
         if (has(l, "alarm|अलार्म")) alarmText(l)?.let { return it }
         if (short && has(l, "battery|बैटरी")) return battery()
         if (short && has(l, "kitne baje|कितने बजे|^time(\\s|\\?|$)|what time|what's the time|samay|समय|टाइम क्या|टाइम बताओ") && !has(l, "timer|alarm")) return "It's " + SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
         if (short && has(l, "\\bdate\\b|tarikh|तारीख|aaj ka din|which day|कौन सा दिन")) return "Today is " + SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(Date())
-        callLocal(l)?.let { return it }
+        if (!appMentioned) callLocal(l)?.let { return it }
         Skills.match(l)?.let { return it }
         // Resolve short app-launch commands locally before asking the AI. Accept
         // both English/Hinglish word order and common Hindi speech-recognition variants.
@@ -93,20 +95,6 @@ object Tools {
         )?.value
     }
 
-    /** Prefer an alternate ASR hypothesis when it clearly preserves an app/action command. */
-    fun bestVoiceTranscript(candidates: List<String>): String? {
-        if (candidates.isEmpty()) return null
-        fun score(candidate: String): Int {
-            val s = normalizeVoiceCommand(candidate)
-            var points = 0
-            if (Regex("\\b(whatsapp|youtube|instagram|facebook|telegram|chrome|maps|gmail)\\b").containsMatchIn(s)) points += 5
-            if (Regex("\\b(open|launch|start|khol|kholo|kar|karo|ghar|navigate|go to)\\b|खोल|खोलो|कर|घर").containsMatchIn(s)) points += 4
-            if (Regex("\\b(group|chat|website|site|browser)\\b|ग्रुप|चैट").containsMatchIn(s)) points += 2
-            return points
-        }
-        return candidates.withIndex().maxWithOrNull(compareBy<IndexedValue<String>> { score(it.value) }.thenBy { -it.index })?.value
-    }
-
     private fun normalizeWebsiteUrl(value: String): String? {
         val v = value.trim().removeSuffix("/")
         if (v.matches(Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE))) return v
@@ -119,36 +107,6 @@ object Tools {
         Regex("^(.+?)\\s+(?:ko|को)\\s+(?:call|phone|कॉल|फोन|फ़ोन)\\s*(?:karo|kar do|kardo|lagao|laga do|करो|कर दो|लगाओ|लगा दो)?$")
     )
 
-
-    private val waCallRe = listOf(
-        Regex("^(?:whatsapp|व्हाट्सएप|वाट्सएप|व्हाट्सऐप|वॉट्सऐप|वॉट्सएप)\\s+(video\\s+|वीडियो\\s+)?(?:call|कॉल)\\s+(.+)$"),
-        Regex("^(?:call|कॉल)\\s+(.+?)\\s+(?:on|par|pe|पर|से)\\s+(?:whatsapp|व्हाट्सएप|वाट्सएप)$"),
-        Regex("^(.+?)\\s+(?:ko|को)\\s+(?:whatsapp|व्हाट्सएप|वाट्सएप|व्हाट्सऐप)\\s*(?:par|pe|पर|से)?\\s+(video\\s+|वीडियो\\s+)?(?:call|कॉल)\\s*(?:karo|kar do|lagao|laga do|करो|कर दो|लगाओ|लगा दो)?$")
-    )
-    private fun waCallLocal(l: String): String? {
-        for ((idx, re) in waCallRe.withIndex()) {
-            val m = re.find(l) ?: continue
-            val video: Boolean; val who: String
-            if (idx == 0) { video = m.groupValues[1].isNotBlank(); who = m.groupValues[2].trim() }
-            else if (idx == 1) { video = false; who = m.groupValues[1].trim() }
-            else { who = m.groupValues[1].trim(); video = m.groupValues[2].isNotBlank() }
-            if (who.isEmpty() || who.split(" ").size > 3 || Regex("[\\u0900-\\u097F]").containsMatchIn(who)) continue
-            Thread { Brain.notice(whatsappCall(who, video)) }.start()
-            return (if (video) "Video calling " else "Calling ") + who + " on WhatsApp"
-        }
-        return null
-    }
-
-    private fun waLocal(l: String): String? {
-        for (re in waRe) {
-            val m = re.find(l) ?: continue
-            val who = m.groupValues[1].trim(); val msg = m.groupValues[2].trim()
-            if (who.isEmpty() || msg.isEmpty() || who.split(" ").size > 3 || Regex("[\\u0900-\\u097F]").containsMatchIn(who)) continue
-            Thread { Brain.notice(whatsapp(who, msg)) }.start()
-            return "Okay, sending to $who"
-        }
-        return null
-    }
 
     private fun callLocal(l: String): String? {
         for (re in callRe) {
