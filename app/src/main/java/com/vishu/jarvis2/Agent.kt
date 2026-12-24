@@ -37,7 +37,7 @@ Never execute payments, purchases, money transfers, account deletion, or other c
                 }
                 val screen = if (snap == null) "(screen not available)" else snap.text.ifEmpty { "(no readable controls on this screen)" }
                 val conversation = Brain.mem().take(12000)
-                val appCatalogue = InstalledAppRegistry.promptContext(Brain.app)
+                val appCatalogue = InstalledAppRegistry.promptContext(Brain.app, query = goal)
                 val prompt = "RUNTIME INSTALLED-APP CATALOGUE:\n" + appCatalogue +
                     "\nRECENT CONVERSATION CONTEXT (use this to resolve follow-ups and unfinished tasks):\n" + conversation +
                     "\nCURRENT GOAL: $goal\nPREVIOUS AGENT STEPS: " + log.takeLast(8).joinToString(" | ") +
