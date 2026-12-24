@@ -29,7 +29,7 @@ Never execute payments, purchases, money transfers, account deletion, or other c
         try {
             val cfg = Llm.load()
             val log = ArrayList<String>()
-            val appCatalogue = InstalledAppRegistry.promptContext(Brain.app)
+            val appCatalogue = InstalledAppRegistry.promptContext(Brain.app, query = goal)
             for (step in 0 until 24) {
                 if (cancelled) { result = "Okay, stopped."; break }
                 val s = JarvisService.i ?: break
