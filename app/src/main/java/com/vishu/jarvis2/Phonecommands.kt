@@ -547,7 +547,7 @@ object PhoneCommands {
             val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://" + site.value))
             return if (start(ctx, i)) "${site.value} खोल रहा हूँ" else "वेबसाइट नहीं खुली"
         }
-        if (InstalledAppRegistry.bestMatchScore(InstalledAppRegistry.installed(ctx), t) < 0.62 && has(t, "search", "सर्च", "google", "गूगल", "khojo", "खोजो", "dhundo", "ढूंढो", "ढूँढो")) {
+        if (has(t, "google", "गूगल", "web", "website", "internet", "browser", "वेब", "वेबसाइट", "इंटरनेट", "ब्राउज़र", "online", "ऑनलाइन")) {
             val q = strip(
                 t,
                 setOf("search", "सर्च", "google", "गूगल", "karo", "करो", "kar", "khojo", "खोजो", "dhundo", "ढूंढो", "ढूँढो",
@@ -747,7 +747,6 @@ object PhoneCommands {
     }
 
     fun openByNameText(ctx: Context, name: String): String? {
-        Tools.openApp(name)
-        return Tools.note
+        return if (Tools.openApp(name)) Tools.note else null
     }
 }
