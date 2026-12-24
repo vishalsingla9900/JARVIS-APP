@@ -193,9 +193,27 @@ object Tools {
     }
 
     fun openApp(name: String): Boolean {
-        val result = InstalledAppRegistry.open(ctx(), name)
-        if (!result.opened) note = result.message
-        return result.opened
+        return when (val match = InstalledAppRegistry.resolve(ctx(), name)) {
+            is InstalledAppRegistry.Match.Found -> {
+                val intent = ctx().packageManager.getLaunchIntentForPackage(match.app.packageName)
+                if (intent == null) {
+                    note = "This app has no launchable activity."
+                    false
+                } else {
+                    launch(intent)
+                    note = "Opening " + match.app.label + "."
+                    true
+                }
+            }
+            is InstalledAppRegistry.Match.Ambiguous -> {
+                note = "More than one installed app matches: " + match.apps.joinToString(", ") { it.label } + "."
+                false
+            }
+            InstalledAppRegistry.Match.NotFound -> {
+                note = "No matching launchable app was found on this device."
+                false
+            }
+        }
     }
 
     // ---------- contacts, calls, messages ----------
