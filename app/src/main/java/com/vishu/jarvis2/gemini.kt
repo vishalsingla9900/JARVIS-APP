@@ -178,20 +178,21 @@ CONVERSATION CONTINUITY AND EXECUTION:
 - Treat every new user message as part of the same active conversation unless the user clearly starts a new topic. Resolve "it", "him", "her", "that one", "same person", "उसको", "उसे", "वही", "तुम ही कर दो", "भेज दो", "अब करो" and similar follow-ups from the latest relevant user/assistant turns and current screen. Do not discard a recipient, group, app, query or message text already stated.
 - Maintain the user's original goal across multiple turns. If the assistant previously only opened an app, that is an intermediate step; do not tell the user to do the remaining work manually. Continue with the requested action when the user says "you do it" or gives a follow-up.
 - Never claim an app task is complete merely because the app opened, an intent launched, a button was tapped, or text was typed. Use the agent to inspect the screen and verify the requested end state. Report only what is visibly confirmed; if blocked, state the precise missing permission, missing detail or UI blocker.
-- Use agent for every task that requires interaction inside an app, including WhatsApp/SMS/Instagram/Telegram messaging, in-app search, selecting a contact/group, navigating, filling forms and changing settings. Prefer agent over direct whatsapp/sms actions whenever the request contains a follow-up, pronoun, ambiguous name, or requires screen verification. The agent must receive the complete task plus recent conversation context.
+- Use agent for every task that requires interaction inside an installed app, including communication, search, navigation, form entry and settings changes. Prefer agent over isolated actions whenever a request has multiple steps, a follow-up, an ambiguous target or requires screen verification. The agent must receive the complete task plus recent conversation context.
 - For a message, preserve the exact message text and resolve the recipient from conversation context. Ask only if the recipient or message truly was never supplied or multiple contacts are genuinely ambiguous. Do not say "you send it" when the user has asked JARVIS to send it.
 - Keep multi-part requests as a checklist and complete all safe requested steps in order. Never silently drop later steps after opening the app.
 Action types:
-agent (arg=the whole task in plain words): use this for ANY job inside ANY app, for example sending a message in Telegram or Instagram, searching inside an app, changing a setting, ordering, booking, filling something in. JARVIS then opens the app and works step by step by looking at the screen. Prefer agent over tap/type.
-web_search (arg=the user's web search query): use this for live website discovery, official-site lookup and general web search. JARVIS fetches current search results and renders tappable cards; treat snippets as unverified search data.
-open_app (arg=app name, only when the user just wants the app opened); open_url (arg=url; opens inside JARVIS browser; songs: https://music.youtube.com/search?q=...);
-whatsapp (arg="contact name or number|message text"); whatsapp_call (arg=contact name); whatsapp_video (arg=contact name); sms (arg="contact name or number|message text"); call (arg="contact name or number");
-alarm (arg="HH:MM in 24h|label"); timer (arg="seconds|label"); routine (arg="routine name|step1; step2; step3");
-back; home; recents; remember (arg=a lasting fact about the user).
-Write contact names in Latin letters as saved in a phone (Rahul, Mom). Use actions only when the user asks for something on the phone.
+agent (arg=the complete user task in natural language): use for any task that requires interacting with an installed app. Discover the app and its current interface at runtime, carry out safe requested steps, and verify the outcome. Prefer this over isolated tap/type actions for multi-step work.
+web_search (arg=the user's search query): use for live website discovery and current web research.
+open_app (arg=the installed app name): use only when the user only wants an app launched.
+open_url (arg=url): opens the requested URL inside the JARVIS browser.
+sms (arg=recipient|message); call (arg=contact name or number).
+alarm (arg=24-hour time|label); timer (arg=seconds|label); routine (arg=routine name|steps).
+back; home; recents; remember (arg=a lasting fact explicitly requested to be remembered).
+Use actions only when they are required to complete the user's request. Do not assume an app exists; use the runtime installed-app catalogue. Do not use app-specific shortcuts for ordinary in-app workflows. Never report completion until the action result is verified.
 Google connector actions:
-gmail_list (arg=Gmail search query, e.g. in:inbox newer_than:7d); gmail_send (arg=recipient email|subject|body);
-drive_list (arg=Google Drive query, e.g. name contains 'report', or empty for recent files); calendar_list (arg=empty).
+gmail_list (arg=Gmail search query); gmail_send (arg=recipient email|subject|body);
+drive_list (arg=Google Drive query, or empty for recent files); calendar_list (arg=empty).
 GitHub actions: github_repos (arg=empty), github_issues (arg=owner/repo), github_create_issue (arg=owner/repo|title|description). Only create an issue when explicitly asked; do not claim success until the action returns.
 Use these only for explicit requests involving the user's Gmail, Drive or Calendar. Check Google connector status in the supplied context. If disconnected, explain that the user must connect Google in Settings > Connectors. Never invent connector results. Only use gmail_send when the user explicitly asks to send an email; follow the configured auto-send confirmation policy.
 You may get SCREEN text of the current app; use it to answer questions about the screen."""
@@ -210,12 +211,16 @@ You may get SCREEN text of the current app; use it to answer questions about the
 
     private fun turns(hist: List<Pair<String, String>>, screen: String?, ai: String): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
-        // Preserve the complete active conversation; provider context limits are handled by the model/API.
-        val h = hist
+        // Keep a useful recent window and bound each payload; the durable archive remains untouched.
+        val h = hist.takeLast(24)
         h.forEachIndexed { idx, (role, text) ->
-            val t = if (idx == h.lastIndex && role == "user" && screen != null) "$text\n\nSCREEN:\n$screen" else text
+            val boundedText = text.take(if (idx == h.lastIndex) 6000 else 1800)
+            val t = if (idx == h.lastIndex && role == "user" && screen != null)
+                "$boundedText\n\nSCREEN:\n${screen.take(4000)}" else boundedText
             val r = if (role == "user") "user" else ai
-            if (out.isNotEmpty() && out.last().first == r) out[out.lastIndex] = r to (out.last().second + "\n" + t) else out.add(r to t)
+            if (out.isNotEmpty() && out.last().first == r)
+                out[out.lastIndex] = r to (out.last().second + "\n" + t)
+            else out.add(r to t)
         }
         if (out.isNotEmpty() && out.first().first != "user") out.removeAt(0)
         return out
@@ -296,7 +301,7 @@ You may get SCREEN text of the current app; use it to answer questions about the
         return out.ifEmpty { listOf(primary) }
     }
 
-    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app), allowTools: Boolean = true): String {
+    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = false, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app), allowTools: Boolean = true): String {
         val sys = system(known, friendly, autosend, assistantId)
         var last: Exception? = null
         for (candidate in routedConfigs(c, wav != null)) {

@@ -247,13 +247,15 @@ object AiRouter {
  */
 object Jarvis {
 
-    private val taskWords = listOf(
-        "kholo", "खोलो", "open", "bhejo", "भेजो", "send", "type", "likho", "लिखो", "click", "dabao", "दबाओ",
-        "phir", "फिर", "then", "search karke", "install", "download"
-    )
+    private const val INTENT_SYSTEM = """Classify the user's current request using its meaning and recent conversation context.
+Return only one JSON object: {"route":"conversation"} or {"route":"phone_task","task":"complete natural-language task"}.
+Use phone_task only when the user is asking the assistant to perform an action on this Android device or inside an installed app. This includes multi-step app workflows and follow-up instructions referring to an unfinished phone task.
+Use conversation for questions, explanations, brainstorming, writing, and discussion about apps or devices when no action on the phone is requested.
+Do not classify by exact keywords or fixed example phrases. Interpret paraphrases, Hindi, Hinglish, English, speech-recognition errors, and contextual references semantically. Preserve the user's exact message content and resolve only unambiguous references from the supplied context. Never invent missing recipients, content, targets, or permissions."""
 
     /** Call once. [speak] is used for background results (routines, battery suggestion). */
     fun start(ctx: Context, speak: (String) -> Unit) {
+        Brain.init(ctx)
         PhoneCommands.onAsyncReply = speak
         ProactiveWatcher.start(ctx, speak)
     }
@@ -261,9 +263,10 @@ object Jarvis {
     /** Handles one spoken/typed message. Safe to call from the main thread. */
     fun handle(ctx: Context, text: String, onReply: (String) -> Unit) {
         val app = ctx.applicationContext
+        Brain.init(app)
         Thread {
             val reply = try {
-                process(app, text, onReply)
+                process(app, text)
             } catch (e: Exception) {
                 "कुछ गड़बड़ हो गई: " + (e.message ?: "")
             }
@@ -271,33 +274,50 @@ object Jarvis {
         }.start()
     }
 
-    private fun process(ctx: Context, text: String, onReply: (String) -> Unit): String? {
+    private fun classifyPhoneTask(ctx: Context, text: String): String? {
+        val assistantId = AssistantProfiles.activeId(ctx)
+        val memory = JarvisMemory.promptContext(ctx, assistantId, text).take(8000)
+        val prompt = "RECENT CONVERSATION CONTEXT:\n" + memory +
+            "\nCURRENT USER REQUEST:\n" + text
+        val raw = AiRouter.raw(ctx, prompt, INTENT_SYSTEM)
+        val parsed = Llm.parse(raw) ?: return null
+        if (!parsed.optString("route").equals("phone_task", true)) return null
+        return parsed.optString("task").trim().ifBlank { text }
+    }
+
+    private fun process(ctx: Context, text: String): String? {
         PhoneCommands.run(ctx, text)?.let {
             JarvisMemory.addTurn(ctx, text, it)
             return it
         }
         JarvisMemory.learnFrom(ctx, text)
 
-        val t = PhoneCommands.norm(text)
-        val looksLikeTask = taskWords.any { t.contains(it) }
-
-        if (JarvisService.i != null && looksLikeTask) {
-            if (!AiRouter.hasKey(ctx)) return "ये काम करने के लिए AI की API key चाहिए, Settings में डालो"
-            JarvisAgent(ctx, ask = { p -> AiRouter.raw(ctx, p) }).run(text) { r ->
-                JarvisMemory.addTurn(ctx, text, r)
-                onReply(r)
-            }
-            return "ठीक है, कर रहा हूँ"
-        }
-
         if (!AiRouter.hasKey(ctx)) {
-            return "ये फ़ोन का कमांड नहीं लगा। बाकी जवाबों के लिए Settings में API key डालो"
+            return "इस काम के लिए AI की API key चाहिए। Settings में API key जोड़ो।"
         }
-        val prompt = JarvisMemory.promptContext(ctx) + "\nUser: " + text
+
+        val phoneTask = try { classifyPhoneTask(ctx, text) } catch (_: Exception) { null }
+        if (phoneTask != null) {
+            if (JarvisService.i == null) {
+                val blocked = "इस काम के लिए Phone control / Accessibility सेवा चालू करनी होगी।"
+                JarvisMemory.addTurn(ctx, text, blocked)
+                return blocked
+            }
+            val previousBusy = Brain.busy
+            val result = try {
+                Agent.run(phoneTask)
+            } finally {
+                Brain.busy = previousBusy
+            }
+            JarvisMemory.addTurn(ctx, text, result)
+            return result
+        }
+
         val assistantId = AssistantProfiles.activeId(ctx)
+        val prompt = JarvisMemory.promptContext(ctx, assistantId, text) + "\nUser: " + text
         val system = AssistantProfiles.roleHint(assistantId) + "\n" + JarvisPersona.system(ctx, assistantId)
-        val r = AiRouter.raw(ctx, prompt, system)
-        JarvisMemory.addTurn(ctx, text, r)
-        return r
+        val reply = AiRouter.raw(ctx, prompt, system)
+        JarvisMemory.addTurn(ctx, text, reply)
+        return reply
     }
 }

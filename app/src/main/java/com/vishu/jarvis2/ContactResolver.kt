@@ -60,7 +60,7 @@ object ContactResolver {
 
     private val fillers = setOf(
         "call", "kol", "phone", "dial", "ko", "karo", "kar", "do", "number",
-        "contact", "message", "msg", "bhejo", "whatsapp", "please"
+        "contact", "message", "msg", "bhejo", "please"
     )
 
     private fun normalize(s: String, isQuery: Boolean): String {

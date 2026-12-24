@@ -59,8 +59,9 @@ object PhoneCommands {
     /** Called with the final result of routines that run in the background. Set it to your speak() function. */
     @Volatile var onAsyncReply: ((String) -> Unit)? = null
 
-    /** true = after preparing a WhatsApp message JARVIS also taps Send. Off by default for safety. */
-    @Volatile var autoSend = false
+    /** Shared opt-in setting; defaults to confirmation-required across all message routes. */
+    val autoSend: Boolean
+        get() = AgentSafetyPolicy.autoSendEnabled(Brain.flag("autosend", false))
 
     private var ringtone: Ringtone? = null
 
@@ -73,10 +74,6 @@ object PhoneCommands {
         val app = ctx.applicationContext
         val t = norm(raw)
         if (t.isEmpty()) return null
-
-        // Parse compound app + task commands before generic app-name resolution.
-        // Example: "व्हाट्सएप खोलो और उदय दोस्त को लिखकर भेजो कि क्या कर रहे हो".
-        whatsappCompoundMessage(app, t)?.let { return it }
 
         // Only treat a sentence as an app launch when it is actually an app-launch-only
         // command. Never pass the remaining recipient/message text to the app resolver.
@@ -174,7 +171,7 @@ object PhoneCommands {
 
     private val nameNoise = setOf(
         "call", "phone", "dial", "ko", "karo", "kar", "do", "lagao", "laga", "ka", "ki", "ke", "number", "contact",
-        "please", "mujhe", "zara", "jara", "ek", "whatsapp", "message", "msg", "sms", "bhejo", "send",
+        "please", "mujhe", "zara", "jara", "ek", "message", "msg", "sms", "bhejo", "send",
         "कॉल", "फोन", "को", "करो", "कर", "दो", "लगाओ", "लगा", "का", "की", "के", "नंबर", "मुझे", "जरा", "ज़रा", "एक"
     )
 
@@ -470,16 +467,7 @@ object PhoneCommands {
         return start(ctx, i)
     }
 
-    private fun waNumber(n: String): String {
-        var d = n.filter { it.isDigit() }
-        if (d.startsWith("0")) d = d.trimStart('0')
-        if (d.length == 10) d = "91$d"
-        return d
-    }
-
-    private val msgWords = listOf(
-        "message", "msg", "sms", "whatsapp", "व्हाट्सएप", "वाट्सएप", "व्हाट्सऐप", "मैसेज", "मेसेज", "watsapp"
-    )
+    private val msgWords = listOf("message", "msg", "sms", "मैसेज", "मेसेज")
 
     private fun social(ctx: Context, t: String): String? {
         if (has(t, "email", "e-mail", "ईमेल") || (has(t, "mail", "मेल") && has(t, "send", "bhejo", "भेजो"))) {
@@ -489,44 +477,29 @@ object PhoneCommands {
         }
 
         if (msgWords.any { t.contains(it) }) {
-            val m1 = Regex("^(.+?)\\s+(?:ko|को)\\s+(?:.*?)(?:whatsapp|व्हाट्सएप|वाट्सएप|व्हाट्सऐप|message|msg|sms|मैसेज|मेसेज)\\s*(.*)$").find(t)
-            val m2 = Regex("(?:send|text|message|whatsapp|sms)\\s+(?:a\\s+)?(?:message\\s+)?(?:to\\s+)?(\\S+)\\s*(.*)$").find(t)
-            val name: String
-            val body: String
-            if (m1 != null) {
-                name = m1.groupValues[1]
-                body = cleanBody(m1.groupValues[2])
-            } else if (m2 != null) {
-                name = m2.groupValues[1]
-                body = cleanBody(m2.groupValues[2])
-            } else {
-                name = cleanName(t)
-                body = ""
+            if (!has(t, "sms")) return null
+            val m1 = Regex("^(.+?)\\s+(?:ko|को)\\s+(?:message|msg|sms|मैसेज|मेसेज)\\s*(.*)$").find(t)
+            val m2 = Regex("(?:send|text|message|sms)\\s+(?:a\\s+)?(?:message\\s+)?(?:to\\s+)?(\\S+)\\s*(.*)$").find(t)
+            val name = when {
+                m1 != null -> m1.groupValues[1]
+                m2 != null -> m2.groupValues[1]
+                else -> cleanName(t)
             }
-            if (!ContactResolver.hasPermission(ctx)) return "Contacts की permission दो, तभी नाम से ढूँढ पाऊँगा"
-            val c = ContactResolver.find(ctx, cleanName(name)) ?: return "'$name' नाम का contact नहीं मिला"
-
-            if (!has(t, "sms")) {
-                val wa = Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("https://wa.me/" + waNumber(c.number) + "?text=" + Uri.encode(body))
-                ).setPackage("com.whatsapp")
-                if (start(ctx, wa)) {
-                    if (autoSend && body.isNotEmpty() && c.score >= 0.8) {
-                        Thread {
-                            Thread.sleep(2800)
-                            JarvisService.i?.tapAny(listOf("Send", "भेजें"))
-                        }.start()
-                        return "${c.name} को WhatsApp मैसेज भेज रहा हूँ"
-                    }
-                    return "${c.name} का WhatsApp चैट खोल दिया, भेजने के लिए Send दबाओ"
+            val body = cleanBody(
+                when {
+                    m1 != null -> m1.groupValues[2]
+                    m2 != null -> m2.groupValues[2]
+                    else -> ""
                 }
-            }
-            val sms = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + c.number)).putExtra("sms_body", body)
-            return if (start(ctx, sms)) "${c.name} को SMS तैयार है, Send दबाओ" else "मैसेज ऐप नहीं खुला"
+            )
+            if (!ContactResolver.hasPermission(ctx)) return "Contacts की permission दो, तभी नाम से ढूँढ पाऊँगा"
+            val contact = ContactResolver.find(ctx, cleanName(name)) ?: return "'$name' नाम का contact नहीं मिला"
+            val sms = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + contact.number))
+                .putExtra("sms_body", body)
+            return if (start(ctx, sms)) contact.name + " को SMS तैयार है, Send दबाओ" else "मैसेज ऐप नहीं खुला"
         }
 
-        if (has(t, "call", "कॉल", "dial", "phone kar", "फोन कर", "phone lagao", "फोन लगा", "लगाओ", "lagao")) {
+        if (InstalledAppRegistry.bestMatchScore(InstalledAppRegistry.installed(ctx), t) < 0.62 && has(t, "call", "कॉल", "dial", "phone kar", "फोन कर", "phone lagao", "फोन लगा", "लगाओ", "lagao")) {
             val digits = t.filter { it.isDigit() }
             val number: String
             val label: String
@@ -561,37 +534,21 @@ object PhoneCommands {
         val place = strip(t, placeNoise)
         if (place.isEmpty()) return "कहाँ का रास्ता बताऊँ?"
         val uri = if (nav) "google.navigation:q=" + Uri.encode(place) else "geo:0,0?q=" + Uri.encode(place)
-        val i = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage("com.google.android.apps.maps")
-        if (start(ctx, i)) return if (nav) "$place का रास्ता खोल रहा हूँ" else "$place मैप पर दिखा रहा हूँ"
-        val j = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place)))
-        return if (start(ctx, j)) "$place मैप पर दिखा रहा हूँ" else "मैप ऐप नहीं मिला"
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+        return if (start(ctx, i)) {
+            if (nav) "$place का रास्ता खोल रहा हूँ" else "$place मैप पर दिखा रहा हूँ"
+        } else "मैप ऐप नहीं मिला"
     }
 
-    // ---------------------------------------------------------------- web, youtube
+    // ---------------------------------------------------------------- web
 
     private fun web(ctx: Context, t: String): String? {
-        // Normalize common Hindi/English speech-recognition variants before generic web search.
-        val ytText = t.replace("you tube", "youtube").replace("you-tube", "youtube")
-        if (has(ytText, "youtube", "यूट्यूब", "yt", "वाई ट्यूब")) {
-            val q = strip(
-                ytText,
-                setOf("youtube", "यूट्यूब", "you", "tube", "yt", "वाई", "ट्यूब",
-                    "pe", "par", "पर", "पे", "on", "search", "सर्च", "dhundo", "ढूंढो", "ढूँढो",
-                    "play", "chalao", "chala do", "चलाओ", "चला दो", "kholo", "khol", "khol do",
-                    "खोलो", "खोल", "खोल दो", "dikhao", "dikha do", "दिखाओ", "दिखा दो",
-                    "karo", "करो", "ka", "ki", "ke", "ko", "को", "open", "me", "mein", "में",
-                    "channel", "चैनल", "video", "वीडियो")
-            )
-            if (q.isEmpty()) return openByNameText(ctx, "youtube")
-            val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q)))
-            return if (start(ctx, i)) "YouTube पर $q खोज रहा हूँ" else "YouTube नहीं खुला"
-        }
         val site = Regex("([a-z0-9-]+\\.(?:com|in|org|net|co|io|app))").find(t)
         if (site != null) {
             val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://" + site.value))
             return if (start(ctx, i)) "${site.value} खोल रहा हूँ" else "वेबसाइट नहीं खुली"
         }
-        if (has(t, "search", "सर्च", "google", "गूगल", "khojo", "खोजो", "dhundo", "ढूंढो", "ढूँढो")) {
+        if (has(t, "google", "गूगल", "web", "website", "internet", "browser", "वेब", "वेबसाइट", "इंटरनेट", "ब्राउज़र", "online", "ऑनलाइन")) {
             val q = strip(
                 t,
                 setOf("search", "सर्च", "google", "गूगल", "karo", "करो", "kar", "khojo", "खोजो", "dhundo", "ढूंढो", "ढूँढो",
@@ -613,6 +570,7 @@ object PhoneCommands {
     }
 
     private fun media(ctx: Context, t: String): String? {
+        if (InstalledAppRegistry.bestMatchScore(InstalledAppRegistry.installed(ctx), t) >= 0.62) return null
         if (has(t, "next song", "agla gana", "अगला गाना", "next gana", "next track", "अगला गाने")) {
             mediaKey(ctx, KeyEvent.KEYCODE_MEDIA_NEXT); return "अगला गाना"
         }
@@ -779,59 +737,6 @@ object PhoneCommands {
 
     // ---------------------------------------------------------------- open apps by name
 
-    /**
-     * Understands one natural compound WhatsApp command containing app, recipient,
-     * message body and an explicit send instruction. Keeps message text intact.
-     */
-    private fun whatsappCompoundMessage(ctx: Context, t: String): String? {
-        val pattern = Regex(
-            "^(?:whatsapp|व्हाट्सएप|वाट्सएप|व्हाट्सऐप|वॉट्सऐप|वॉट्सएप)\\s+(?:open|launch|खोलो|खोल|खोल दो|ओपन)?\\s*(?:और|and)?\\s+(.+?)\\s+(?:को|ko)\\s+(?:लिखकर भेजो|लिख कर भेजो|लिखकर भेज|लिखो|मैसेज भेजो|मैसेज लिखो|message bhejo|message likho|text|write)\\s+(?:कि\\s+|that\\s+)?(.+?)$",
-            RegexOption.IGNORE_CASE
-        )
-        val match = pattern.find(t) ?: return null
-        val recipientText = match.groupValues[1].trim()
-        var body = match.groupValues[2].trim()
-        val explicitSend = Regex("(?:\\s+और)?\\s*(?:send दबा दो|सेंड दबा दो|send दबाओ|सेंड दबाओ|send कर दो|भेज दो|send it)$", RegexOption.IGNORE_CASE)
-            .containsMatchIn(body)
-        body = body.replace(
-            Regex("(?:\\s+और)?\\s*(?:send दबा दो|सेंड दबा दो|send दबाओ|सेंड दबाओ|send कर दो|भेज दो|send it)$", RegexOption.IGNORE_CASE),
-            ""
-        ).trim()
-        if (recipientText.isBlank() || body.isBlank()) return "किसको और क्या मैसेज भेजना है, यह साफ़ नहीं हुआ।"
-        if (!ContactResolver.hasPermission(ctx)) return "Contacts की permission दो, तभी उदय/नाम ढूँढकर मैसेज भेज पाऊँगा।"
-        val matches = ContactResolver.findAll(ctx, recipientText, min = 0.55)
-        val best = matches.firstOrNull { it.score >= 0.72 }
-            ?: return "'$recipientText' नाम का contact नहीं मिला। Contacts में सेव नाम एक बार जाँच लो।"
-        val tied = matches.dropWhile { it != best }.drop(1).firstOrNull { best.score - it.score < 0.08 }
-        if (tied != null) return "इस नाम से एक से ज़्यादा contact मिले: ${best.name} और ${tied.name}। किसको भेजना है?"
-        val intent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("https://wa.me/" + waNumber(best.number) + "?text=" + Uri.encode(body))
-        ).setPackage("com.whatsapp")
-        if (!start(ctx, intent)) return "WhatsApp नहीं खुल पाया।"
-        if (explicitSend) {
-            Thread {
-                try {
-                    Thread.sleep(3200)
-                    val service = JarvisService.i
-                    val tapped = service?.tapAny(listOf("Send", "भेजें", "सेंड")) == true
-                    Thread.sleep(900)
-                    val visible = service?.snapshot()?.text.orEmpty()
-                    val verified = tapped && visible.contains(body, ignoreCase = true)
-                    Brain.notice(
-                        if (verified) "${best.name} को WhatsApp पर मैसेज भेज दिया।"
-                        else if (tapped) "Send दबा दिया है, लेकिन मैसेज भेजे जाने की स्क्रीन पर पुष्टि नहीं मिली।"
-                        else "WhatsApp चैट खुल गई है और मैसेज तैयार है, लेकिन Send बटन नहीं मिला।"
-                    )
-                } catch (_: Exception) {
-                    Brain.notice("WhatsApp खुल गया है और मैसेज तैयार है, लेकिन Send की पुष्टि नहीं हो पाई।")
-                }
-            }.start()
-            return "${best.name} की WhatsApp चैट खोलकर मैसेज भेजने की कोशिश कर रहा हूँ।"
-        }
-        return "${best.name} की WhatsApp चैट खुल गई है और मैसेज तैयार है।"
-    }
-
     private fun openByName(ctx: Context, t: String): String? {
         val match = Regex(
             "^(?:please\\s+)?(?:open|launch|start|kholo|khol|khol do|kholna|खोलो|खोल|खोल दो|खोलना|ओपन|चालू करो|chalu karo)\\s+(.+?)(?:\\s+(?:app|application|ऐप|एप))?$",
@@ -843,31 +748,6 @@ object PhoneCommands {
     }
 
     fun openByNameText(ctx: Context, name: String): String? {
-        val q = name.trim()
-        if (q.isEmpty()) return null
-        val pm = ctx.packageManager
-        val alias = q.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
-        if (alias in setOf("google pay", "g pay", "gpay")) {
-            val direct = pm.getLaunchIntentForPackage("com.google.android.apps.nbu.paisa.user")
-            if (direct != null && start(ctx, direct)) return "Google Pay खोल रहा हूँ"
-        }
-        val list = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-        var best: android.content.pm.ResolveInfo? = null
-        var bestScore = 0.0
-        var bestLabel = ""
-        for (ri in list) {
-            val label = ri.loadLabel(pm).toString()
-            val s = ContactResolver.similarity(q, label)
-            if (s > bestScore) {
-                best = ri
-                bestScore = s
-                bestLabel = label
-            }
-        }
-        val b = best
-        if (b == null || bestScore < 0.7) return "'$q' नाम का ऐप नहीं मिला"
-        if (noGo.any { bestLabel.lowercase().contains(it) }) return "सुरक्षा के लिए ये ऐप मैं नहीं खोलता"
-        val i = pm.getLaunchIntentForPackage(b.activityInfo.packageName) ?: return "$bestLabel नहीं खुल पाया"
-        return if (start(ctx, i)) "$bestLabel खोल रहा हूँ" else "$bestLabel नहीं खुल पाया"
+        return if (Tools.openApp(name)) Tools.note else null
     }
 }

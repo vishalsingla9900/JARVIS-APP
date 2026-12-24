@@ -420,7 +420,7 @@ object Brain {
                     val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
                     val memory = JarvisMemory.promptContext(app, assistantId, "(voice message)") + "\n" + connectorPromptContext()
                     try {
-                        val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId)
+                        val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", false), wav, assistantId)
                         val j = Llm.parse(raw)
                         val h = j?.optString("heard", "") ?: ""
                         val say = j?.optString("say", "") ?: ""
@@ -596,12 +596,30 @@ object Brain {
     private fun directWebsiteSearchQuery(prompt: String): String? {
         val text = prompt.trim()
         if (text.isBlank()) return null
-        val asksForLink = Regex("(?i)\\b(web|website|site|link|url|homepage|official page|download page)\\b|वेबसाइट|वेब|लिंक|साइट|पेज")
+        val asksForLink = Regex("(?i)\\b(website|site|link|url|homepage|download|install)\\b|official\\s+page|वेबसाइट|वेब|लिंक|साइट|पेज|डाउनलोड|इंस्टॉल")
             .containsMatchIn(text)
         if (!asksForLink) return null
-        return if (Regex("(?i)\\b(download|install)\\b|डाउनलोड|इंस्टॉल").containsMatchIn(text))
-            "$text official download page"
-        else "$text official website"
+
+        // Strip request wording so search receives the subject, not a transcript of the command.
+        // Pronouns such as "iska link" intentionally fall through to the model, which can resolve context.
+        val stopWords = setOf(
+            "please", "plz", "give", "send", "show", "find", "get", "me", "my", "the", "a", "an", "of", "for",
+            "website", "web", "site", "link", "url", "homepage", "page", "official", "download", "install",
+            "mujhe", "mere", "mereko", "isko", "usko", "iska", "uska", "iski", "uski", "ki", "ka", "ke", "ko",
+            "bhejo", "bhej", "do", "batao", "bata", "chahiye", "dikhao", "khol", "kholo", "kar", "karo", "karna", "hai",
+            "वेबसाइट", "वेब", "लिंक", "साइट", "पेज", "मुझे", "मेरे", "इसका", "उसका", "इसकी", "उसकी", "की", "का",
+            "के", "को", "भेजो", "भेज", "दो", "बताओ", "चाहिए", "दिखाओ", "खोलो", "करो", "करना", "डाउनलोड", "इंस्टॉल"
+        )
+        val subject = Regex("[\\p{L}\\p{M}\\p{N}][\\p{L}\\p{M}\\p{N}._-]*")
+            .findAll(text.lowercase())
+            .map { it.value }
+            .filter { it !in stopWords }
+            .joinToString(" ")
+            .trim()
+        if (subject.isBlank()) return null
+
+        val wantsDownload = Regex("(?i)\\b(download|install)\\b|डाउनलोड|इंस्टॉल").containsMatchIn(text)
+        return if (wantsDownload) "$subject official download page" else "$subject official website"
     }
 
     private fun ask(shown: String, prompt: String) {
@@ -619,11 +637,13 @@ object Brain {
                         .put("display", "वेबसाइट खोज रहा हूँ…")
                         .put("actions", JSONArray().put(JSONObject().put("type", "web_search").put("arg", directSearchQuery))).toString()
                 } else {
-                    Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
+                    Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", false), assistantId = assistantId)
                 }
                 val j = Llm.parse(raw)
-                val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
-                val display = if (j == null) raw else j.optString("display", "").ifBlank { say }
+                val fallbackText = "इस सवाल का सही जवाब अभी तैयार नहीं हो पाया। कृपया एक बार फिर पूछें।"
+                val say = if (j == null) raw.trim().takeIf { it.isNotBlank() && !(it.startsWith("{") && it.endsWith("}")) } ?: fallbackText
+                    else j.optString("say", "").ifBlank { j.optString("display", "").ifBlank { fallbackText } }
+                val display = if (j == null) say else j.optString("display", "").ifBlank { j.optString("say", "").ifBlank { fallbackText } }
                 runActs(j?.optJSONArray("actions")) { results, agentReply ->
                     if (agentReply != null) {
                         addHistory("model", agentReply)
@@ -636,7 +656,7 @@ object Brain {
                     } else {
                         try {
                             val synthesisPrompt = "SYNTHESIS ONLY: Do not run another web search or perform actions. The user asked: $prompt\n\nUse the following live search results and page text to answer the user's request. Prefer information from pages marked as actually read, distinguish unavailable pages, compare evidence where useful, and include the exact source URLs as citations for factual claims. Do not repeat raw page dumps.\n\n$results"
-                            val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, allowTools = false)
+                            val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", false), assistantId = assistantId, allowTools = false)
                             val finalJson = Llm.parse(finalRaw)
                             val finalSay = if (finalJson == null) finalRaw else finalJson.optString("say", "").ifBlank { say }
                             val finalDisplay = finalJson?.optString("display", "")?.ifBlank { finalSay } ?: finalSay
@@ -678,8 +698,22 @@ object Brain {
                     if (type == "web_search") {
                         val found = WebsiteSearch.search(arg) { event -> publishResearch(event) }
                         if (found.isNotBlank()) webResults.add(found)
-                    } else if (type == "agent") {
+                    } else if (type == "agent" || type == "app_task") {
                         agentReply = Agent.run(arg)
+                        break
+                    } else if (type !in setOf(
+                            "gmail_list", "gmail_send", "drive_list", "calendar_list",
+                            "github_repos", "github_issues", "github_create_issue",
+                            "open_app", "open_url", "sms", "call", "alarm", "timer",
+                            "routine", "remember", "tap", "type", "scroll",
+                            "back", "home", "recents", "notifications", "quick",
+                            "power", "split", "lock", "screenshot", "enter", "clear",
+                            "long", "number", "list"
+                        )) {
+                        agentReply = Agent.run(
+                            "Complete this requested phone task using the appropriate installed app. " +
+                                "Action intent: " + type + ". Details: " + arg
+                        )
                         break
                     } else act(type, arg)
                 } catch (e: Exception) {
@@ -690,21 +724,24 @@ object Brain {
                     }
                     notice("Action failed: " + (e.message ?: "unknown error"))
                 }
-                if (type == "agent") break
             }
             onFinished(webResults.joinToString("\n\n"), agentReply)
         }.start()
     }
 
+    // App inventory is deliberately excluded from normal chat and loaded only by Agent.run for phone tasks.
     private fun connectorPromptContext(): String {
         val google = GoogleOAuth.connectedEmail(app)
         val status = if (google.isBlank() || !GoogleOAuth.hasSession(app)) "not connected" else "connected as ${google}"
         return """
 Google connectors:
-- Gmail: ${status}. Actions: gmail_list (arg=Gmail search query, e.g. in:inbox newer_than:7d); gmail_send (arg=recipient email|subject|body).
-- Google Drive: ${status}. Action: drive_list (arg=Drive API query, e.g. name contains 'report'; empty means recent files).
+- Gmail: ${status}. Actions: gmail_list (arg=Gmail search query); gmail_send (arg=recipient email|subject|body).
+- Google Drive: ${status}. Action: drive_list (arg=Drive API query; empty means recent files).
 - Google Calendar: ${status}. Action: calendar_list (arg=empty; lists upcoming events).\n- GitHub: ${if (ConnectorHub.githubToken(app).isBlank()) "not connected" else "connected"}. Actions: github_repos (arg=empty); github_issues (arg=owner/repo); github_create_issue (arg=owner/repo|title|description).
 Use these actions only for explicit requests to access the user's Google account. If Google is not connected, tell the user to connect it in Settings > Connectors. Never claim success before the connector action returns.
+
+Universal phone control:
+For any task that requires interacting with an installed app, use the agent action with the complete task. The agent discovers the installed-app catalogue only when phone automation is requested, inspects the current interface at runtime, performs permitted steps, and verifies the result. Use open_app only when the user only wants an app launched. Do not rely on app-specific command shortcuts.
 """.trimIndent()
     }
 
@@ -893,11 +930,9 @@ Use these actions only for explicit requests to access the user's Google account
             "github_repos" -> githubRepos()
             "github_issues" -> githubIssues(arg)
             "github_create_issue" -> githubCreateIssue(arg)
-            "whatsapp_call" -> notice(Tools.whatsappCall(arg, false))
-            "whatsapp_video" -> notice(Tools.whatsappCall(arg, true))
-            "open_app" -> if (!Tools.openApp(arg)) notice("App '$arg' not found.")
+            "open_app" -> { Tools.openApp(arg); notice(Tools.note) }
+            "installed_apps" -> notice(InstalledAppRegistry.promptContext(app))
             "open_url" -> if (!MainActivity.openWebsite(arg)) notice("JARVIS का in-app browser अभी उपलब्ध नहीं है।")
-            "whatsapp" -> { val (a, b) = split2(arg); notice(Tools.whatsapp(a, b)) }
             "sms" -> { val (a, b) = split2(arg); notice(Tools.sms(a, b)) }
             "call" -> notice(Tools.call(arg))
             "alarm" -> notice(Tools.alarmArg(arg))

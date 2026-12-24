@@ -172,17 +172,6 @@ object Skills {
         }
         add("Open", "Settings", "\"Settings kholo\"", "^(open )?settings( kholo)?$|सेटिंग खोलो") { _, _ -> settings(Settings.ACTION_SETTINGS, "Settings") }
         // ---- apps ----
-        add("Apps", "Uninstall app", "\"Uninstall Telegram\"", "^(uninstall|delete app|remove app)\\s+(.+)$") { _, m ->
-            val n = m.groupValues[2].trim(); val pm = ctx().packageManager
-            val a = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).firstOrNull { it.loadLabel(pm).toString().contains(n, true) }
-            if (a == null) "I could not find $n" else { Tools.launch(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.activityInfo.packageName))); "Confirm the uninstall on screen" }
-        }
-        add("Apps", "App info", "\"WhatsApp ki app info\"", "(.+?) (ki |ka )?app info|app info (of )?(.+)") { _, m ->
-            val n = (if (m.groupValues[1].isNotBlank()) m.groupValues[1] else m.groupValues[4]).trim(); val pm = ctx().packageManager
-            val a = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).firstOrNull { it.loadLabel(pm).toString().contains(n, true) }
-            if (a == null) null else { Tools.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.activityInfo.packageName))); "App info" }
-        }
-        add("Apps", "Install from Play Store", "\"Install Spotify\"", "^(install|download)\\s+(.+)$") { _, m -> Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(m.groupValues[2].trim())))); "Opening the Play Store" }
         // ---- info ----
         add("Info", "Storage", "\"Kitni storage bachi hai\"", "storage|memory space|स्टोरेज|कितनी जगह") { _, _ ->
             val st = StatFs(Environment.getDataDirectory().path); "Free storage is " + gb(st.availableBytes) + " out of " + gb(st.totalBytes)
@@ -215,11 +204,7 @@ object Skills {
             Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(p)))); "Navigating to $p"
         }
         add("Web", "Nearby places", "\"Nearby petrol pump\"", "^(nearby|near me|paas (me|mein)|nearest)\\s+(.+)$") { _, m -> Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(m.groupValues[3].trim())))); "Showing " + m.groupValues[3].trim() + " near you" }
-        add("Web", "Search Google", "\"Google search AI news\"", "^(google|search|search for)\\s+(.+)$") { _, m -> Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(m.groupValues[2])))); "Searching" }
-        add("Web", "YouTube search", "\"YouTube pe cricket search karo\"", "youtube (pe|par|me|mein)\\s+(.+?)\\s+(search|dhundo|chalao|play)|^youtube search\\s+(.+)$") { _, m ->
-            val q = (if (m.groupValues[2].isNotBlank()) m.groupValues[2] else m.groupValues[4]).trim()
-            Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q)))); "Searching YouTube for $q"
-        }
+        add("Web", "Search Google", "\"Google search AI news\"", "^(google|search (?:the )?(?:web|internet|online)(?: for)?|search for (?:the )?(?:web|internet|online))\\s+(.+)$") { _, m -> Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(m.groupValues[2])))); "Searching" }
         add("Web", "Open website", "\"Open github.com\"", "^(open|visit|go to)\\s+((https?://)?[a-z0-9-]+\\.(com|in|org|net|io|co|app|dev)\\S*)$") { _, m ->
             val u = m.groupValues[2]; Tools.launch(Intent(Intent.ACTION_VIEW, Uri.parse(if (u.startsWith("http")) u else "https://$u"))); "Opening $u"
         }

@@ -13,8 +13,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.AlarmClock
-import android.provider.ContactsContract
-import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.telephony.SmsManager
 import android.view.KeyEvent
 import android.widget.Toast
@@ -48,15 +46,15 @@ object Tools {
         if (short && has(l, "^(bas|stop|never ?mind|ruk|ruko|chup|बस|रुको|रुक|चुप)(\\s|$)")) { Agent.stop(); return "" }
         if (has(l, "torch|flashlight|टॉर्च|फ्लैशलाइट|टार्च")) return torch(l)
         if (has(l, "volume|वॉल्यूम|आवाज|awaaz|mute|म्यूट|silent|साइलेंट")) volume(l)?.let { return it }
-        if (has(l, "music|gaana|gana|song|गाना|गाने|म्यूजिक") && !has(l, "youtube|spotify|saavn|wynk") && has(l, "pause|resume|next|skip|agla|previous|pichla|रोक|अगला|पिछला|बंद|band|stop|^play (the )?(music|song|gaana)|(music|gaana|गाना) (play|chalu|चला)")) return music(l)
+        val installedApps = InstalledAppRegistry.installed(ctx())
+        val appMentioned = InstalledAppRegistry.bestMatchScore(installedApps, l) >= 0.62
+        if (has(l, "music|gaana|gana|song|गाना|गाने|म्यूजिक") && !appMentioned && has(l, "pause|resume|next|skip|agla|previous|pichla|रोक|अगला|पिछला|बंद|band|stop|^play (the )?(music|song|gaana)|(music|gaana|गाना) (play|chalu|चला)")) return music(l)
         if (has(l, "timer|टाइमर")) timerText(l)?.let { return it }
         if (has(l, "alarm|अलार्म")) alarmText(l)?.let { return it }
         if (short && has(l, "battery|बैटरी")) return battery()
         if (short && has(l, "kitne baje|कितने बजे|^time(\\s|\\?|$)|what time|what's the time|samay|समय|टाइम क्या|टाइम बताओ") && !has(l, "timer|alarm")) return "It's " + SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
         if (short && has(l, "\\bdate\\b|tarikh|तारीख|aaj ka din|which day|कौन सा दिन")) return "Today is " + SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(Date())
-        waCallLocal(l)?.let { return it }
-        waLocal(l)?.let { return it }
-        callLocal(l)?.let { return it }
+        if (!appMentioned) callLocal(l)?.let { return it }
         Skills.match(l)?.let { return it }
         // Resolve short app-launch commands locally before asking the AI. Accept
         // both English/Hinglish word order and common Hindi speech-recognition variants.
@@ -77,84 +75,38 @@ object Tools {
      * Repairs only high-confidence command-context ASR substitutions. Do not globally
      * replace Hindi words: "ghar" is valid user content outside an app-opening command.
      */
-    private fun normalizeVoiceCommand(raw: String): String {
-        var s = raw.lowercase(Locale.ROOT).trim().replace(Regex("\\s+"), " ")
-        s = s.replace(Regex("^(?:व्हाट्सएप|वाट्सएप|व्हाट्सऐप|वॉट्सऐप|वॉट्सएप)"), "whatsapp")
-            .replace(Regex("^(?:यूट्यूब)"), "youtube")
-        // Normalize Hindi ASR output for app-launch commands before contact/AI routing.
-        // Keep this scoped to a known app name followed by an opening verb.
-        s = s.replace(
-            Regex("^(whatsapp|youtube|instagram|facebook|telegram|chrome|google maps|maps|gmail)\\s+(?:ओपन|खोलो|खोल|खोलना|करो|कर|घर)$"),
-            "$1 open"
-        )
-        return s
-    }
+    private fun normalizeVoiceCommand(raw: String): String =
+        raw.lowercase(Locale.ROOT).trim().replace(Regex("\\s+"), " ")
 
-    /** Prefer an alternate ASR hypothesis when it clearly preserves an app/action command. */
+    /** Rank speech hypotheses using runtime app discovery and generic action intent. */
     fun bestVoiceTranscript(candidates: List<String>): String? {
         if (candidates.isEmpty()) return null
+        val apps = InstalledAppRegistry.installed(ctx())
         fun score(candidate: String): Int {
-            val s = normalizeVoiceCommand(candidate)
+            val normalized = normalizeVoiceCommand(candidate)
             var points = 0
-            if (Regex("\\b(whatsapp|youtube|instagram|facebook|telegram|chrome|maps|gmail)\\b").containsMatchIn(s)) points += 5
-            if (Regex("\\b(open|launch|start|khol|kholo|kar|karo|ghar|navigate|go to)\\b|खोल|खोलो|कर|घर").containsMatchIn(s)) points += 4
-            if (Regex("\\b(group|chat|website|site|browser)\\b|ग्रुप|चैट").containsMatchIn(s)) points += 2
+            if (InstalledAppRegistry.bestMatchScore(apps, normalized) >= 0.62) points += 5
+            if (Regex("\\b(open|launch|start|khol|kholo|navigate|go to)\\b|खोल|खोलो").containsMatchIn(normalized)) points += 4
+            if (Regex("\\b(search|find|send|message|call|change|set|turn|switch|scroll|tap|click)\\b|खोज|भेज|कॉल|बदलो|करो").containsMatchIn(normalized)) points += 2
             return points
         }
-        return candidates.withIndex().maxWithOrNull(compareBy<IndexedValue<String>> { score(it.value) }.thenBy { -it.index })?.value
+        return candidates.withIndex().maxWithOrNull(
+            compareBy<IndexedValue<String>> { score(it.value) }.thenBy { -it.index }
+        )?.value
     }
 
     private fun normalizeWebsiteUrl(value: String): String? {
         val v = value.trim().removeSuffix("/")
         if (v.matches(Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE))) return v
         if (v.matches(Regex("(?:www\\.)?[a-z0-9-]+(?:\\.[a-z]{2,})(?:/[^\\s]*)?", RegexOption.IGNORE_CASE))) return "https://" + v
-        val known = mapOf("google" to "https://www.google.com", "youtube" to "https://www.youtube.com",
-            "gmail" to "https://mail.google.com", "facebook" to "https://www.facebook.com",
-            "instagram" to "https://www.instagram.com", "chatgpt" to "https://chatgpt.com",
-            "whatsapp web" to "https://web.whatsapp.com", "wikipedia" to "https://www.wikipedia.org")
-        return known[v.lowercase(Locale.ROOT)]
+        return null
     }
 
-    private val waRe = listOf(
-        Regex("^(?:send )?(?:whatsapp|व्हाट्सएप|वाट्सएप|व्हाट्सऐप|वॉट्सऐप|वॉट्सएप)(?: message| msg)?(?: to)?\\s+(.+?)\\s+(?:ko|को)\\s+(?:bolo|bol do|bhejo|bhej do|likho|message|msg|बोलो|बोल दो|भेजो|भेज दो|लिखो|मैसेज)\\s+(.+)$"),
-        Regex("^(?:whatsapp|व्हाट्सएप|वाट्सएप|व्हाट्सऐप|वॉट्सऐप|वॉट्सएप)\\s+(.+?)\\s+(?:ko|को)\\s+(.+?)\\s+(?:bolo|bol do|bhejo|bhej do|likho|बोलो|बोल दो|भेजो|भेज दो|लिखो)$"),
-        Regex("^(?:send (?:a )?message to|message|msg|text) (.+?)(?: saying| that| on whatsapp)\\s+(.+)$")
-    )
     private val callRe = listOf(
         Regex("^(?:call|phone|dial)\\s+(.+)$"),
         Regex("^(.+?)\\s+(?:ko|को)\\s+(?:call|phone|कॉल|फोन|फ़ोन)\\s*(?:karo|kar do|kardo|lagao|laga do|करो|कर दो|लगाओ|लगा दो)?$")
     )
 
-
-    private val waCallRe = listOf(
-        Regex("^(?:whatsapp|व्हाट्सएप|वाट्सएप|व्हाट्सऐप|वॉट्सऐप|वॉट्सएप)\\s+(video\\s+|वीडियो\\s+)?(?:call|कॉल)\\s+(.+)$"),
-        Regex("^(?:call|कॉल)\\s+(.+?)\\s+(?:on|par|pe|पर|से)\\s+(?:whatsapp|व्हाट्सएप|वाट्सएप)$"),
-        Regex("^(.+?)\\s+(?:ko|को)\\s+(?:whatsapp|व्हाट्सएप|वाट्सएप|व्हाट्सऐप)\\s*(?:par|pe|पर|से)?\\s+(video\\s+|वीडियो\\s+)?(?:call|कॉल)\\s*(?:karo|kar do|lagao|laga do|करो|कर दो|लगाओ|लगा दो)?$")
-    )
-    private fun waCallLocal(l: String): String? {
-        for ((idx, re) in waCallRe.withIndex()) {
-            val m = re.find(l) ?: continue
-            val video: Boolean; val who: String
-            if (idx == 0) { video = m.groupValues[1].isNotBlank(); who = m.groupValues[2].trim() }
-            else if (idx == 1) { video = false; who = m.groupValues[1].trim() }
-            else { who = m.groupValues[1].trim(); video = m.groupValues[2].isNotBlank() }
-            if (who.isEmpty() || who.split(" ").size > 3 || Regex("[\\u0900-\\u097F]").containsMatchIn(who)) continue
-            Thread { Brain.notice(whatsappCall(who, video)) }.start()
-            return (if (video) "Video calling " else "Calling ") + who + " on WhatsApp"
-        }
-        return null
-    }
-
-    private fun waLocal(l: String): String? {
-        for (re in waRe) {
-            val m = re.find(l) ?: continue
-            val who = m.groupValues[1].trim(); val msg = m.groupValues[2].trim()
-            if (who.isEmpty() || msg.isEmpty() || who.split(" ").size > 3 || Regex("[\\u0900-\\u097F]").containsMatchIn(who)) continue
-            Thread { Brain.notice(whatsapp(who, msg)) }.start()
-            return "Okay, sending to $who"
-        }
-        return null
-    }
 
     private fun callLocal(l: String): String? {
         for (re in callRe) {
@@ -241,12 +193,27 @@ object Tools {
     }
 
     fun openApp(name: String): Boolean {
-        val pm = ctx().packageManager
-        val n = name.trim().removeSuffix(" app")
-        val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-        val r = apps.firstOrNull { it.loadLabel(pm).toString().equals(n, true) } ?: apps.firstOrNull { it.loadLabel(pm).toString().contains(n, true) }
-        val i = r?.let { pm.getLaunchIntentForPackage(it.activityInfo.packageName) } ?: return false
-        launch(i); return true
+        return when (val match = InstalledAppRegistry.resolve(ctx(), name)) {
+            is InstalledAppRegistry.Match.Found -> {
+                val intent = ctx().packageManager.getLaunchIntentForPackage(match.app.packageName)
+                if (intent == null) {
+                    note = "This app has no launchable activity."
+                    false
+                } else {
+                    launch(intent)
+                    note = "Opening " + match.app.label + "."
+                    true
+                }
+            }
+            is InstalledAppRegistry.Match.Ambiguous -> {
+                note = "More than one installed app matches: " + match.apps.joinToString(", ") { it.label } + "."
+                false
+            }
+            InstalledAppRegistry.Match.NotFound -> {
+                note = "No matching launchable app was found on this device."
+                false
+            }
+        }
     }
 
     // ---------- contacts, calls, messages ----------
@@ -278,34 +245,10 @@ object Tools {
         return best.number
     }
 
-    fun norm(num: String): String {
-        var d = num.filter { it.isDigit() }
-        if (d.startsWith("00")) d = d.drop(2)
-        if (d.length == 11 && d.startsWith("0")) d = "91" + d.drop(1)
-        if (d.length == 10) d = "91$d"
-        return d
-    }
-
-    fun whatsapp(target: String, msg: String): String {
-        val num = resolve(target) ?: return note
-        val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + norm(num) + "?text=" + Uri.encode(msg)))
-        val pm = ctx().packageManager
-        val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { try { pm.getPackageInfo(it, 0); true } catch (e: Exception) { false } }
-        if (pkg != null) i.setPackage(pkg)
-        launch(i)
-        if (!Brain.flag("autosend", true)) return ""
-        val s = JarvisService.i ?: return "Message is typed. Turn on Phone control so I can press Send."
-        Thread.sleep(3000)
-        val seen = s.screenText() ?: ""
-        if (!seen.contains(msg.take(12))) s.type(msg)
-        repeat(6) { if (s.tapAny(listOf("Send", "भेजें"))) return ""; Thread.sleep(1200) }
-        return "I typed the message but could not find the Send button."
-    }
-
     fun call(target: String): String {
         val num = resolve(target) ?: return note
         val tel = Uri.parse("tel:" + num.filter { it.isDigit() || it == '+' })
-        val auto = Brain.flag("autosend", true)
+        val auto = Brain.flag("autosend", false)
         if (auto && granted(Manifest.permission.CALL_PHONE)) { launch(Intent(Intent.ACTION_CALL, tel)); return "" }
         launch(Intent(Intent.ACTION_DIAL, tel))
         val s = JarvisService.i
@@ -313,29 +256,6 @@ object Tools {
         return ""
     }
 
-
-    fun whatsappCall(name: String, video: Boolean): String {
-        if (!granted(Manifest.permission.READ_CONTACTS)) { note = "Allow Contacts permission in JARVIS Settings so I can find $name."; toast(note); return note }
-        val mime = if (video) "vnd.android.cursor.item/vnd.com.whatsapp.video.call" else "vnd.android.cursor.item/vnd.com.whatsapp.voip.call"
-        var id = -1L
-        ctx().contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(ContactsContract.Data._ID, ContactsContract.Data.DISPLAY_NAME),
-            ContactsContract.Data.MIMETYPE + "=? AND " + ContactsContract.Data.DISPLAY_NAME + " LIKE ?", arrayOf(mime, "%" + name.trim() + "%"), null)?.use { c ->
-            if (c.moveToFirst()) id = c.getLong(0)
-        }
-        val s = JarvisService.i
-        if (id >= 0) {
-            launch(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://com.android.contacts/data/$id"), mime).setPackage("com.whatsapp"))
-        } else {
-            val num = resolve(name) ?: return note
-            launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + norm(num))).setPackage("com.whatsapp"))
-            if (s == null) return "Chat opened. Turn on Phone control so I can press the call button."
-            Thread.sleep(3000)
-            val label = if (video) listOf("Video call", "वीडियो कॉल") else listOf("Voice call", "Audio call", "वॉइस कॉल")
-            if (!s.tapAny(label)) return "I opened the chat but could not find the call button."
-        }
-        if (s != null && Brain.flag("autosend", true)) repeat(4) { Thread.sleep(1500); if (s.tapAny(listOf("Call", "CALL", "कॉल"))) return "" }
-        return ""
-    }
 
     fun sms(target: String, msg: String): String {
         val num = resolve(target) ?: return note

@@ -6,19 +6,17 @@ object Agent {
     @Volatile private var cancelled = false
     fun stop() { cancelled = true }
 
-    private const val SYS = """You are JARVIS, a robust Android phone operator. Understand the user's intended task, not just exact wording. The GOAL may be Hindi, English, Hinglish, have speech-to-text spelling mistakes, missing punctuation, or common homophone substitutions. Treat words like "open", "khol", "kholo", "khol do", "kar", "karo", "घर" (when it clearly follows an app name and means "open/कर") as equivalent open/launch intent. App names may be spoken in Hindi or English (WhatsApp/व्हाट्सएप, YouTube/यूट्यूब, etc.). Do not say "text not found" merely because the user asked to open an app or navigate to a group.
-Match the user's language and script in every spoken "say" response: Hindi in Devanagari, Roman Hinglish in Roman script, English in English. Keep the wording natural and concise.
-You get a GOAL, PREVIOUS steps and current SCREEN as lines "id|kind|label". Reply ONLY with JSON: {"say":"one short sentence","done":false,"action":{"type":"click","id":0,"text":""}}
-action.type is one of: click (needs id), tap_xy (needs x and y from 0 to 1000 plus text describing the visible target), type (needs id of an input and text), enter (needs id of the input), scroll, swipe (text = up/down/left/right), long_press (text = visible label), back, home, open_app (text = app name), wait. Use tap_xy only when a screenshot is available and the target has no usable accessibility node.
-For app/site opening, first identify the app or website from the full goal. Use open_app with the actual installed app name; if not installed, say that clearly instead of pretending. For websites, use the visible browser/address bar and navigate to the requested domain. Never confuse a message's content with a contact or group name.
-CROSS-TURN CONVERSATION CONTINUITY: The GOAL may be a follow-up such as "you do it", "send it", "उसको भेज", "तुम ही भेजो", "वही वाला", "हाँ अब कर", or a pronoun like him/her/that. Read RECENT CONVERSATION CONTEXT and resolve it against the latest unambiguous app, person/group, message text and unfinished request. Do not treat a previous "Opening WhatsApp" reply as the completed task if the user is continuing a message/search/navigation request. Do not ask the user to repeat details already present in the recent conversation. If a required detail truly was never provided, ask only for that missing detail.
-For ANY app task (WhatsApp, SMS, Instagram, Telegram, browser, settings or another app), continue the whole requested workflow inside the app: open it if needed, search/select the correct target, perform the requested operation, and verify the visible result. Opening an app is only an intermediate step, never proof that a message/search/action is complete. Do not tell the user to finish an ordinary task manually when Phone control can perform it.
-For WhatsApp messaging: identify the recipient from the recent conversation or the user's current request; search contacts/chats in WhatsApp, verify the correct person/group, open the chat, locate the composer, type the exact requested message, and tap Send when the user's instruction clearly authorizes sending. If multiple recipients match, ask which one. If no recipient was ever specified, ask for the name. Never invent a contact, group or message. Do not claim a message was sent unless the sent message is visibly present in the conversation after tapping Send.
-For searches in any app, enter the requested query, submit it, wait for results and verify that results are visible. For settings, verify the resulting setting state. Keep the original task and all requested sub-steps active until completed or a real blocker is found.
-Pick exactly one action per turn. When the goal is finished set done=true and say the result in a short sentence. If you cannot continue, set done=true and say the specific blocker. Never return done=true just because an app opened, a button was attempted, or a screen changed.
-Never press buttons that pay, buy, transfer money, place an order or delete an account: stop and tell the user to do that step. Never type passwords or one-time codes."""
+    private const val SYS = """You are JARVIS, a universal Android task operator. Understand the user's intent and conversation context rather than matching fixed phrases or app-specific templates. Requests may be multilingual, incomplete, or phrased differently from earlier turns. Resolve references from recent conversation when their meaning is clear; ask only for a genuinely missing or ambiguous detail.
+Match the user's language and writing script. Keep progress updates natural and concise.
+You receive the complete goal, recent conversation context, the runtime catalogue of installed launchable apps, previous steps, and the current screen as lines "id|kind|label". Reply only with JSON shaped as {"say":"short status","done":false,"action":{"type":"click","id":0,"text":""}}. When done, use {"say":"verified result","done":true}. The action type must be one of: click, tap_xy, type, enter, scroll, swipe, long_press, back, home, open_app, wait. Use only one action at a time. Use tap_xy only when a live screenshot is available and no usable accessibility node identifies the target.
+Resolve requested apps against the runtime installed-app catalogue. Do not assume an app is installed, invent package names, or rely on a hardcoded list. For a task inside an app, inspect its current interface and discover available controls before deciding what to do. Apply the same reasoning process to every installed app; do not assume that two apps expose the same controls or workflow.
+Complete the entire requested task when safe and technically possible. Opening an app is an intermediate step, not proof that the task is complete. Preserve exact user-provided content. Use recent conversation context to resolve follow-ups and unfinished work without asking the user to repeat known details. Re-read the screen after each action, reject stale targets, and verify the visible outcome before reporting success.
+Stop and explain the blocker if the screen is protected, the required capability is unavailable, the target cannot be identified safely, or Android denies an action. Never claim an action succeeded unless the resulting state is verified.
+Never execute payments, purchases, money transfers, account deletion, or other consequential financial actions. Never enter passwords, PINs, OTPs, or other authentication secrets. Ask for confirmation before consequential actions that cannot safely be reversed."""
 
-    private val money = Regex("(pay|buy now|place order|purchase|transfer|send money|checkout|confirm payment|delete account|भुगतान|खरीदें)", RegexOption.IGNORE_CASE)
+    private val money = Regex("(?i)(\\bpay\\b|payment|buy|place order|purchase|transfer|send money|checkout|confirm payment|delete account|पेमेंट|भुगतान|खरीद|ऑर्डर|ट्रांसफर|पैसे भेज|खाता हटाओ|डिलीट)")
+    private val sensitiveScreen = Regex("(?i)(payment|checkout|upi|bank account|card details|payment method|पेमेंट|भुगतान|यूपीआई|बैंक खाता|कार्ड विवरण)")
+    private val sensitiveField = Regex("(?i)(password|passcode|\\botp\\b|one.time|verification code|upi pin|\\bpin\\b|cvv|card number|पासवर्ड|ओटीपी|पिन|सीवीवी)")
 
     fun run(goal: String): String {
         if (!Brain.flag("privacy_screen_context", true)) {
@@ -29,7 +27,13 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
         running = true; cancelled = false; Brain.busy = true
         var result = "I stopped after a few steps. Please check the screen."
         try {
-            val cfg = Llm.load(); val log = ArrayList<String>()
+            val cfg = Llm.load()
+            val log = ArrayList<String>()
+            val appCatalogue = InstalledAppRegistry.promptContext(Brain.app, query = goal)
+            val communicationPolicy = if (AgentSafetyPolicy.autoSendEnabled(Brain.flag("autosend", false)))
+                "Auto-send is enabled. Complete messages and calls only when the user clearly requested them, then verify the visible result."
+            else
+                "Ask for confirmation before sending a message or placing a call. Do not activate Send or Call until confirmation is present in the current request or recent conversation."
             for (step in 0 until 24) {
                 if (cancelled) { result = "Okay, stopped."; break }
                 val s = JarvisService.i ?: break
@@ -40,7 +44,9 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                 }
                 val screen = if (snap == null) "(screen not available)" else snap.text.ifEmpty { "(no readable controls on this screen)" }
                 val conversation = Brain.mem().take(12000)
-                val prompt = "RECENT CONVERSATION CONTEXT (use this to resolve follow-ups and unfinished tasks):\n" + conversation +
+                val prompt = "RUNTIME INSTALLED-APP CATALOGUE:\n" + appCatalogue +
+                    "\nEXECUTION POLICY:\n" + communicationPolicy +
+                    "\nRECENT CONVERSATION CONTEXT (use this to resolve follow-ups and unfinished tasks):\n" + conversation +
                     "\nCURRENT GOAL: $goal\nPREVIOUS AGENT STEPS: " + log.takeLast(8).joinToString(" | ") +
                     "\nAPP: " + (snap?.pkg ?: "") + "\nSCREEN:\n" + screen
                 val frame = if (ScreenShareService.active && !s.isPrivateScreen()) ScreenShareService.latestJpeg?.copyOf() else null
@@ -54,7 +60,21 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                 }
                 if (j == null) { result = "The AI returned an unreadable action plan. Try another model or repeat the command."; break }
                 val act = j.optJSONObject("action")
-                if (j.optBoolean("done", false) || act == null) { result = j.optString("say", "Done."); break }
+                if (j.optBoolean("done", false)) {
+                    val current = s.snapshot()
+                    if (!AgentSafetyPolicy.hasVisibleCompletionEvidence(true, current?.text) ||
+                        current?.pkg != snap?.pkg || s.isPrivateScreen()) {
+                        result = "JARVIS ने काम पूरा होने का संकेत पाया, लेकिन वर्तमान स्क्रीन से उसकी पुष्टि नहीं हो सकी। कृपया स्क्रीन जाँच लें।"
+                        break
+                    }
+                    result = verifyCompletion(cfg, goal, log, s)
+                        ?: "काम पूरा होने का दावा मिला, लेकिन स्क्रीन पर पर्याप्त प्रमाण नहीं मिला। कृपया एक बार जाँच लें।"
+                    break
+                }
+                if (act == null) {
+                    result = "AI ने अगला सुरक्षित कदम नहीं बताया। काम पूरा होने की पुष्टि नहीं हुई।"
+                    break
+                }
                 val type = act.optString("type"); val id = act.optInt("id", -1); val text = act.optString("text")
                 // Nodes from the pre-network snapshot can be stale. Re-read and validate before acting.
                 val fresh = s.snapshot()
@@ -73,18 +93,39 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                 when (type) {
                     "click" -> {
                         val label = (node?.text ?: node?.contentDescription ?: "").toString()
-                        if (money.containsMatchIn(label)) { result = "I stopped before \"$label\". Please do that last step yourself."; break }
+                        if (sensitiveScreen.containsMatchIn(screen) || money.containsMatchIn(label)) { result = "I stopped before \"$label\". Please do that last step yourself."; break }
                         if (node == null || !s.clickNode(node)) log.add("click $id failed") else log.add("clicked $label")
                     }
                     "tap_xy" -> {
                         val x = act.optInt("x", -1); val y = act.optInt("y", -1)
-                        if (money.containsMatchIn(text)) { result = "I stopped before \"$text\". Please do that last step yourself."; break }
-                        if (!ScreenShareService.active || ScreenShareService.latestJpeg == null) log.add("visual tap needs live screen sharing")
-                        else if (x !in 0..1000 || y !in 0..1000 || !s.tapNormalized(x, y)) log.add("visual tap failed")
-                        else log.add("tapped visual target: " + text.take(60))
+                        if (sensitiveScreen.containsMatchIn(screen) || money.containsMatchIn(text)) { result = "I stopped before \"$text\". Please do that last step yourself."; break }
+                        val currentFrame = ScreenShareService.latestJpeg
+                        val beforeTap = s.snapshot()
+                        val sameScreen = beforeTap != null && beforeTap.pkg == fresh.pkg && beforeTap.text == fresh.text
+                        if (!ScreenShareService.active || !AgentSafetyPolicy.isCurrentScreenshot(frame, currentFrame)) {
+                            log.add("screenshot changed after planning; refusing stale coordinate tap and refreshing")
+                        } else if (!sameScreen) {
+                            log.add("accessibility screen changed after planning; refusing stale coordinate tap")
+                        } else if (x !in 0..1000 || y !in 0..1000 || !s.tapNormalized(x, y)) {
+                            log.add("visual tap failed")
+                        } else log.add("tapped visual target: " + text.take(60))
                     }
-                    "type" -> { if (node != null && s.setNodeText(node, text)) log.add("typed into $id") else log.add("type $id failed") }
-                    "enter" -> { if (node != null && s.pressEnter(node)) log.add("pressed enter") else log.add("enter failed") }
+                    "type" -> {
+                        val label = (node?.text ?: node?.contentDescription ?: "").toString()
+                        if (node == null) log.add("type $id failed")
+                        else if (node.isPassword || sensitiveField.containsMatchIn(label) || sensitiveScreen.containsMatchIn(screen)) {
+                            result = "For security, I stopped before entering a password, PIN, OTP or card detail."
+                            break
+                        } else if (s.setNodeText(node, text)) log.add("typed into $id") else log.add("type $id failed")
+                    }
+                    "enter" -> {
+                        val label = (node?.text ?: node?.contentDescription ?: "").toString()
+                        if (node == null) log.add("enter failed")
+                        else if (node.isPassword || sensitiveField.containsMatchIn(label) || sensitiveScreen.containsMatchIn(screen)) {
+                            result = "For security, I stopped before submitting a password, PIN, OTP or card detail."
+                            break
+                        } else if (s.pressEnter(node)) log.add("pressed enter") else log.add("enter failed")
+                    }
                     "scroll" -> { val sc = fresh.nodes.firstOrNull { it.isScrollable }; if (sc != null && s.scrollNode(sc)) log.add("scrolled") else log.add("scroll failed") }
                     "swipe" -> { if (s.swipe(text)) log.add("swiped $text") else log.add("swipe failed") }
                     "long_press" -> { if (text.isNotBlank() && s.longPress(listOf(text))) log.add("long pressed $text") else log.add("long press failed") }
@@ -97,6 +138,39 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
         } catch (e: Exception) { result = "I could not finish: " + (e.message ?: "unknown error") }
         finally { running = false }
         return result
+    }
+
+    /** Require an independent, evidence-based check of the final visible state. */
+    private fun verifyCompletion(
+        cfg: Cfg,
+        goal: String,
+        steps: List<String>,
+        service: JarvisService
+    ): String? {
+        if (service.isPrivateScreen()) return null
+        val current = service.snapshot() ?: return null
+        if (!AgentSafetyPolicy.hasVisibleCompletionEvidence(true, current.text)) return null
+        val prompt = """VERIFICATION ONLY. Do not perform any action.
+Check whether the requested goal is demonstrably complete from the CURRENT screen and recorded actions.
+A task is NOT complete merely because an app opened, a button was tapped, text was typed, or the previous model claimed success.
+Require visible evidence in the current screen that directly supports the requested outcome.
+Return JSON only: {"verified":true,"evidence":"short exact visible evidence","say":"short result"}.
+If evidence is missing, ambiguous, or contradicts the goal, return {"verified":false,"evidence":"","say":""}.
+GOAL: $goal
+RECORDED ACTIONS: ${steps.takeLast(12).joinToString(" | ")}
+CURRENT APP: ${current.pkg}
+CURRENT SCREEN:
+${current.text.take(9000)}"""
+        return try {
+            val raw = Llm.askWith(cfg, "You are a strict read-only task verifier. Do not plan or execute actions. Judge only the supplied current screen. Return JSON only with verified, evidence, and say fields.", prompt)
+            val parsed = Llm.parse(raw) ?: return null
+            val evidence = parsed.optString("evidence", "").trim()
+            if (parsed.optBoolean("verified", false) && evidence.isNotBlank()) {
+                parsed.optString("say", "").trim().ifBlank { "काम पूरा होने की पुष्टि हुई: $evidence" }
+            } else null
+        } catch (_: Exception) {
+            null
+        }
     }
 }
 
