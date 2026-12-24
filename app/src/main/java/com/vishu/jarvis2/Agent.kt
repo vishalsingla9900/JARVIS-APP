@@ -30,6 +30,10 @@ Never execute payments, purchases, money transfers, account deletion, or other c
             val cfg = Llm.load()
             val log = ArrayList<String>()
             val appCatalogue = InstalledAppRegistry.promptContext(Brain.app, query = goal)
+            val communicationPolicy = if (Brain.flag("autosend", true))
+                "Auto-send is enabled. Complete messages and calls only when the user clearly requested them, then verify the visible result."
+            else
+                "Ask for confirmation before sending a message or placing a call. Do not activate Send or Call until confirmation is present in the current request or recent conversation."
             for (step in 0 until 24) {
                 if (cancelled) { result = "Okay, stopped."; break }
                 val s = JarvisService.i ?: break
@@ -41,6 +45,7 @@ Never execute payments, purchases, money transfers, account deletion, or other c
                 val screen = if (snap == null) "(screen not available)" else snap.text.ifEmpty { "(no readable controls on this screen)" }
                 val conversation = Brain.mem().take(12000)
                 val prompt = "RUNTIME INSTALLED-APP CATALOGUE:\n" + appCatalogue +
+                    "\nEXECUTION POLICY:\n" + communicationPolicy +
                     "\nRECENT CONVERSATION CONTEXT (use this to resolve follow-ups and unfinished tasks):\n" + conversation +
                     "\nCURRENT GOAL: $goal\nPREVIOUS AGENT STEPS: " + log.takeLast(8).joinToString(" | ") +
                     "\nAPP: " + (snap?.pkg ?: "") + "\nSCREEN:\n" + screen
