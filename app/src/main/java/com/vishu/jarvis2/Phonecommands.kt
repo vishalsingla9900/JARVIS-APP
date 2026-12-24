@@ -533,10 +533,10 @@ object PhoneCommands {
         val place = strip(t, placeNoise)
         if (place.isEmpty()) return "कहाँ का रास्ता बताऊँ?"
         val uri = if (nav) "google.navigation:q=" + Uri.encode(place) else "geo:0,0?q=" + Uri.encode(place)
-        val i = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage("com.google.android.apps.maps")
-        if (start(ctx, i)) return if (nav) "$place का रास्ता खोल रहा हूँ" else "$place मैप पर दिखा रहा हूँ"
-        val j = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place)))
-        return if (start(ctx, j)) "$place मैप पर दिखा रहा हूँ" else "मैप ऐप नहीं मिला"
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+        return if (start(ctx, i)) {
+            if (nav) "$place का रास्ता खोल रहा हूँ" else "$place मैप पर दिखा रहा हूँ"
+        } else "मैप ऐप नहीं मिला"
     }
 
     // ---------------------------------------------------------------- web
