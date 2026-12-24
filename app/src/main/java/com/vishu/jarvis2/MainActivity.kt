@@ -462,13 +462,19 @@ class MainActivity : Activity() {
 
     private fun show(i: Int) {
         val destination = if (i == 1) 0 else i
+        val previousTab = tab
+        if (previousTab == 0 && destination != 0) {
+            // Do not leave a hidden WebView running behind Settings/Activity.
+            homeWeb?.apply { onPause(); stopLoading(); destroy() }
+            homeWeb = null
+        }
         tab = destination; hState = null; hSub = null; hud = null; hChat = null; hScroll = null; orbV = null; hudView = null; homeMic = null
         val settingsColor = Color.rgb(33, 33, 33)
         window.statusBarColor = if (destination == 4) settingsColor else BG
         window.navigationBarColor = if (destination == 4) settingsColor else BG
         content?.removeAllViews()
         val v = when (destination) { 0 -> home(); 2 -> autos(); 3 -> activityTab(); 5 -> connectors(); else -> settings() }
-        v.alpha = 0f; content?.addView(v); v.animate().alpha(1f).setDuration(180).start()
+        content?.addView(v)
         ui(Brain.state)
     }
 
