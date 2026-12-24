@@ -248,7 +248,7 @@ object Tools {
     fun call(target: String): String {
         val num = resolve(target) ?: return note
         val tel = Uri.parse("tel:" + num.filter { it.isDigit() || it == '+' })
-        val auto = Brain.flag("autosend", true)
+        val auto = Brain.flag("autosend", false)
         if (auto && granted(Manifest.permission.CALL_PHONE)) { launch(Intent(Intent.ACTION_CALL, tel)); return "" }
         launch(Intent(Intent.ACTION_DIAL, tel))
         val s = JarvisService.i
