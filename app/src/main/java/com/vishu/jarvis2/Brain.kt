@@ -729,6 +729,7 @@ object Brain {
         }.start()
     }
 
+    // App inventory is deliberately excluded from normal chat and loaded only by Agent.run for phone tasks.
     private fun connectorPromptContext(): String {
         val google = GoogleOAuth.connectedEmail(app)
         val status = if (google.isBlank() || !GoogleOAuth.hasSession(app)) "not connected" else "connected as ${google}"
