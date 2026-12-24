@@ -596,7 +596,7 @@ object Brain {
     private fun directWebsiteSearchQuery(prompt: String): String? {
         val text = prompt.trim()
         if (text.isBlank()) return null
-        val asksForLink = Regex("(?i)\\b(website|site|link|url|homepage)\\b|official\\s+page|download\\s+page|वेबसाइट|वेब|लिंक|साइट|पेज")
+        val asksForLink = Regex("(?i)\\b(website|site|link|url|homepage|download|install)\\b|official\\s+page|वेबसाइट|वेब|लिंक|साइट|पेज|डाउनलोड|इंस्टॉल")
             .containsMatchIn(text)
         if (!asksForLink) return null
 
