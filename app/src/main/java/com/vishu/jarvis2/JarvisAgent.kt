@@ -28,7 +28,7 @@ class JarvisAgent(
         "bank", "upi", "paytm", "phonepe", "gpay", "paisa", "wallet", "password", "authenticator"
     )
 
-    /** Do a task like "WhatsApp kholo aur Rahul ko hello bhejo". */
+    /** Execute a multi-step task through the screen-inspection loop. */
     fun run(task: String, maxSteps: Int = 15, onDone: (String) -> Unit) {
         if (!Brain.flag("privacy_screen_context", true)) {
             onDone("Privacy setting में screen sharing बंद है। Phone automation से पहले Settings → Privacy & Security में इसे चालू करें।")
