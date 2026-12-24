@@ -150,9 +150,19 @@ object Brain {
 
     // Start a clean conversation without deleting the automatically saved Activity log.
     fun resetConversation() {
-        hist.clear()
         val profile = if (::app.isInitialized) AssistantProfiles.activeId(app) else ""
-        if (profile.isNotBlank()) p().edit().remove(historyKey(profile)).apply()
+        // Archive the complete previous session before clearing the in-memory chat.
+        // Starting a new chat must never delete the conversation used for follow-up recall.
+        if (profile.isNotBlank() && hist.isNotEmpty()) {
+            val archived = JSONArray()
+            hist.forEach { (role, text) ->
+                archived.put(JSONObject().put("role", role).put("text", text))
+            }
+            p().edit()
+                .putString("conversation_archive_${profile}_${remoteChatSessionId}", archived.toString())
+                .apply()
+        }
+        hist.clear()
         historyProfileId = profile
         remoteChatSessionId = java.util.UUID.randomUUID().toString()
         remoteMessageSequence = 0
