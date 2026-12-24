@@ -19,7 +19,7 @@ class JarvisAgent(
     }
 
     fun run(task: String, maxSteps: Int = 15, onDone: (String) -> Unit) {
-        if (!Brain::app.isInitialized) Brain.init(ctx)
+        Brain.init(ctx)
         cancelled = false
         Thread {
             val previousBusy = Brain.busy
@@ -36,7 +36,7 @@ class JarvisAgent(
     }
 
     fun describeScreen(onDone: (String) -> Unit) {
-        if (!Brain::app.isInitialized) Brain.init(ctx)
+        Brain.init(ctx)
         Thread {
             val result = try {
                 JarvisService.i?.screenText()?.takeIf { it.isNotBlank() }
