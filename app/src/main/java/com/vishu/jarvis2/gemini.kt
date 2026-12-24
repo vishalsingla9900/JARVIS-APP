@@ -216,10 +216,10 @@ You may get SCREEN text of the current app; use it to answer questions about the
         h.forEachIndexed { idx, (role, text) ->
             val boundedText = text.take(if (idx == h.lastIndex) 6000 else 1800)
             val t = if (idx == h.lastIndex && role == "user" && screen != null)
-                "$boundedText\\n\\nSCREEN:\\n${screen.take(4000)}" else boundedText
+                "$boundedText\n\nSCREEN:\n${screen.take(4000)}" else boundedText
             val r = if (role == "user") "user" else ai
             if (out.isNotEmpty() && out.last().first == r)
-                out[out.lastIndex] = r to (out.last().second + "\\n" + t)
+                out[out.lastIndex] = r to (out.last().second + "\n" + t)
             else out.add(r to t)
         }
         if (out.isNotEmpty() && out.first().first != "user") out.removeAt(0)
