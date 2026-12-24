@@ -301,7 +301,7 @@ You may get SCREEN text of the current app; use it to answer questions about the
         return out.ifEmpty { listOf(primary) }
     }
 
-    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app), allowTools: Boolean = true): String {
+    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = false, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app), allowTools: Boolean = true): String {
         val sys = system(known, friendly, autosend, assistantId)
         var last: Exception? = null
         for (candidate in routedConfigs(c, wav != null)) {
