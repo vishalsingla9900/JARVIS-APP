@@ -698,7 +698,21 @@ object Brain {
                     if (type == "web_search") {
                         val found = WebsiteSearch.search(arg) { event -> publishResearch(event) }
                         if (found.isNotBlank()) webResults.add(found)
-                    } else if (type == "agent") {
+                    } else if (type == "agent" || type == "app_task" ||
+                        type == "whatsapp" || type == "whatsapp_call" || type == "whatsapp_video") {
+                        val task = when (type) {
+                            "whatsapp" -> {
+                                val parts = arg.split('|', limit = 2)
+                                if (parts.size == 2) "Send the exact requested message using an installed messaging app. Recipient: " +
+                                    parts[0].trim() + ". Message: " + parts[1].trim()
+                                else "Continue the requested messaging task using recent conversation context."
+                            }
+                            "whatsapp_call" -> "Place the requested voice call using an installed communication app. Recipient: " + arg
+                            "whatsapp_video" -> "Place the requested video call using an installed communication app. Recipient: " + arg
+                            else -> arg
+                        }
+                        agentReply = Agent.run(task)
+                        break
                         agentReply = Agent.run(arg)
                         break
                     } else act(type, arg)
@@ -710,7 +724,7 @@ object Brain {
                     }
                     notice("Action failed: " + (e.message ?: "unknown error"))
                 }
-                if (type == "agent") break
+                if (type == "agent" || type == "app_task" || type == "whatsapp" || type == "whatsapp_call" || type == "whatsapp_video") break
             }
             onFinished(webResults.joinToString("\n\n"), agentReply)
         }.start()
@@ -721,10 +735,14 @@ object Brain {
         val status = if (google.isBlank() || !GoogleOAuth.hasSession(app)) "not connected" else "connected as ${google}"
         return """
 Google connectors:
-- Gmail: ${status}. Actions: gmail_list (arg=Gmail search query, e.g. in:inbox newer_than:7d); gmail_send (arg=recipient email|subject|body).
-- Google Drive: ${status}. Action: drive_list (arg=Drive API query, e.g. name contains 'report'; empty means recent files).
+- Gmail: ${status}. Actions: gmail_list (arg=Gmail search query); gmail_send (arg=recipient email|subject|body).
+- Google Drive: ${status}. Action: drive_list (arg=Drive API query; empty means recent files).
 - Google Calendar: ${status}. Action: calendar_list (arg=empty; lists upcoming events).\n- GitHub: ${if (ConnectorHub.githubToken(app).isBlank()) "not connected" else "connected"}. Actions: github_repos (arg=empty); github_issues (arg=owner/repo); github_create_issue (arg=owner/repo|title|description).
 Use these actions only for explicit requests to access the user's Google account. If Google is not connected, tell the user to connect it in Settings > Connectors. Never claim success before the connector action returns.
+
+Universal phone control:
+${InstalledAppRegistry.promptContext(app)}
+For any task that requires interacting with an installed app, use the agent action with the complete task. The agent must discover the app and its current interface at runtime, perform permitted steps, and verify the result. Use open_app only when the user only wants an app launched. Do not rely on app-specific command shortcuts.
 """.trimIndent()
     }
 
@@ -913,11 +931,9 @@ Use these actions only for explicit requests to access the user's Google account
             "github_repos" -> githubRepos()
             "github_issues" -> githubIssues(arg)
             "github_create_issue" -> githubCreateIssue(arg)
-            "whatsapp_call" -> notice(Tools.whatsappCall(arg, false))
-            "whatsapp_video" -> notice(Tools.whatsappCall(arg, true))
-            "open_app" -> if (!Tools.openApp(arg)) notice("App '$arg' not found.")
+            "open_app" -> notice(InstalledAppRegistry.open(app, arg).message)
+            "installed_apps" -> notice(InstalledAppRegistry.promptContext(app))
             "open_url" -> if (!MainActivity.openWebsite(arg)) notice("JARVIS का in-app browser अभी उपलब्ध नहीं है।")
-            "whatsapp" -> { val (a, b) = split2(arg); notice(Tools.whatsapp(a, b)) }
             "sms" -> { val (a, b) = split2(arg); notice(Tools.sms(a, b)) }
             "call" -> notice(Tools.call(arg))
             "alarm" -> notice(Tools.alarmArg(arg))
