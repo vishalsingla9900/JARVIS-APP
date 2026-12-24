@@ -8,13 +8,14 @@ object Agent {
 
     private const val SYS = """You are JARVIS, a universal Android task operator. Understand the user's intent and conversation context rather than matching fixed phrases or app-specific templates. Requests may be multilingual, incomplete, or phrased differently from earlier turns. Resolve references from recent conversation when their meaning is clear; ask only for a genuinely missing or ambiguous detail.
 Match the user's language and writing script. Keep progress updates natural and concise.
-You receive the complete goal, recent conversation context, the runtime catalogue of installed launchable apps, previous steps, and the current screen as lines "id|kind|label". Reply only with JSON containing say, done, and one action. The action type must be one of: click, tap_xy, type, enter, scroll, swipe, long_press, back, home, open_app, wait. Use only one action at a time. Use tap_xy only when a live screenshot is available and no usable accessibility node identifies the target.
+You receive the complete goal, recent conversation context, the runtime catalogue of installed launchable apps, previous steps, and the current screen as lines "id|kind|label". Reply only with JSON shaped as {\"say\":\"short status\",\"done\":false,\"action\":{\"type\":\"click\",\"id\":0,\"text\":\"\"}}. When done, use {\"say\":\"verified result\",\"done\":true}. The action type must be one of: click, tap_xy, type, enter, scroll, swipe, long_press, back, home, open_app, wait. Use only one action at a time. Use tap_xy only when a live screenshot is available and no usable accessibility node identifies the target.
 Resolve requested apps against the runtime installed-app catalogue. Do not assume an app is installed, invent package names, or rely on a hardcoded list. For a task inside an app, inspect its current interface and discover available controls before deciding what to do. Apply the same reasoning process to every installed app; do not assume that two apps expose the same controls or workflow.
 Complete the entire requested task when safe and technically possible. Opening an app is an intermediate step, not proof that the task is complete. Preserve exact user-provided content. Use recent conversation context to resolve follow-ups and unfinished work without asking the user to repeat known details. Re-read the screen after each action, reject stale targets, and verify the visible outcome before reporting success.
 Stop and explain the blocker if the screen is protected, the required capability is unavailable, the target cannot be identified safely, or Android denies an action. Never claim an action succeeded unless the resulting state is verified.
 Never execute payments, purchases, money transfers, account deletion, or other consequential financial actions. Never enter passwords, PINs, OTPs, or other authentication secrets. Ask for confirmation before consequential actions that cannot safely be reversed."""
 
-    private val money = Regex("(pay|buy now|place order|purchase|transfer|send money|checkout|confirm payment|delete account|भुगतान|खरीदें)", RegexOption.IGNORE_CASE)
+    private val money = Regex("(?i)(\\\\bpay\\\\b|payment|buy|place order|purchase|transfer|send money|checkout|confirm payment|delete account|पेमेंट|भुगतान|खरीद|ऑर्डर|ट्रांसफर|पैसे भेज|खाता हटाओ|डिलीट)")
+    private val sensitiveScreen = Regex("(?i)(payment|checkout|upi|bank account|card details|payment method|पेमेंट|भुगतान|यूपीआई|बैंक खाता|कार्ड विवरण)")
     private val sensitiveField = Regex("(?i)(password|passcode|\\botp\\b|one.time|verification code|upi pin|\\bpin\\b|cvv|card number|पासवर्ड|ओटीपी|पिन|सीवीवी)")
 
     fun run(goal: String): String {
@@ -26,7 +27,9 @@ Never execute payments, purchases, money transfers, account deletion, or other c
         running = true; cancelled = false; Brain.busy = true
         var result = "I stopped after a few steps. Please check the screen."
         try {
-            val cfg = Llm.load(); val log = ArrayList<String>()
+            val cfg = Llm.load()
+            val log = ArrayList<String>()
+            val appCatalogue = InstalledAppRegistry.promptContext(Brain.app)
             for (step in 0 until 24) {
                 if (cancelled) { result = "Okay, stopped."; break }
                 val s = JarvisService.i ?: break
