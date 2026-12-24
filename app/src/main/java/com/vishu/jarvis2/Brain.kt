@@ -698,22 +698,22 @@ object Brain {
                     if (type == "web_search") {
                         val found = WebsiteSearch.search(arg) { event -> publishResearch(event) }
                         if (found.isNotBlank()) webResults.add(found)
-                    } else if (type == "agent" || type == "app_task" ||
-                        type == "whatsapp" || type == "whatsapp_call" || type == "whatsapp_video") {
-                        val task = when (type) {
-                            "whatsapp" -> {
-                                val parts = arg.split('|', limit = 2)
-                                if (parts.size == 2) "Send the exact requested message using an installed messaging app. Recipient: " +
-                                    parts[0].trim() + ". Message: " + parts[1].trim()
-                                else "Continue the requested messaging task using recent conversation context."
-                            }
-                            "whatsapp_call" -> "Place the requested voice call using an installed communication app. Recipient: " + arg
-                            "whatsapp_video" -> "Place the requested video call using an installed communication app. Recipient: " + arg
-                            else -> arg
-                        }
-                        agentReply = Agent.run(task)
-                        break
+                    } else if (type == "agent" || type == "app_task") {
                         agentReply = Agent.run(arg)
+                        break
+                    } else if (type !in setOf(
+                            "gmail_list", "gmail_send", "drive_list", "calendar_list",
+                            "github_repos", "github_issues", "github_create_issue",
+                            "open_app", "open_url", "sms", "call", "alarm", "timer",
+                            "routine", "remember", "tap", "type", "scroll",
+                            "back", "home", "recents", "notifications", "quick",
+                            "power", "split", "lock", "screenshot", "enter", "clear",
+                            "long", "number", "list"
+                        )) {
+                        agentReply = Agent.run(
+                            "Complete this requested phone task using the appropriate installed app. " +
+                                "Action intent: " + type + ". Details: " + arg
+                        )
                         break
                     } else act(type, arg)
                 } catch (e: Exception) {
@@ -724,7 +724,6 @@ object Brain {
                     }
                     notice("Action failed: " + (e.message ?: "unknown error"))
                 }
-                if (type == "agent" || type == "app_task" || type == "whatsapp" || type == "whatsapp_call" || type == "whatsapp_video") break
             }
             onFinished(webResults.joinToString("\n\n"), agentReply)
         }.start()
