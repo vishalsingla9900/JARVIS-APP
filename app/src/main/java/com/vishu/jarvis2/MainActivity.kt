@@ -726,7 +726,8 @@ class MainActivity : Activity() {
         val a = Brain.arr("act")
         // Skip rebuilding chat rows for state-only callbacks.
         val start = Brain.p().getInt("chat_start_index", 0).coerceIn(0, a.length())
-        val from = maxOf(start, a.length() - 8)
+        // Render every message in the active session; do not silently hide older turns.
+        val from = start
         val key = buildString {
             append(start).append('|').append(Brain.pending).append('|').append(Brain.lastA).append('|').append(a.length())
             for (i in from until a.length()) {
