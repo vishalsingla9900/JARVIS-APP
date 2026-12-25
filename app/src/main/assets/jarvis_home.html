@@ -40,12 +40,14 @@ header{height:58px;flex:none;display:flex;align-items:center;justify-content:spa
 .status{font-size:11px;color:var(--muted);padding:0 10px}
 .status:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#4bc987;margin-right:7px;box-shadow:0 0 8px #4bc987}
 .chat{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;scroll-behavior:auto}
-.welcome{margin:auto;text-align:center;padding:20px;font-size:27px;font-weight:550;letter-spacing:-.5px}
+.welcome{margin:auto;text-align:center;padding:20px;font-size:27px;font-weight:550;letter-spacing:-.5px;transform:translateY(-22px)}
 .welcome small{display:block;font-size:13px;font-weight:400;color:var(--muted);letter-spacing:0;margin-top:9px}
 .orb-wrap{height:90px;display:grid;place-items:center;margin-bottom:18px}.google-home-card{display:flex;align-items:center;gap:11px;text-align:left;margin:0 auto 18px;padding:12px 14px;max-width:390px;width:100%;border:1px solid var(--line);border-radius:14px;background:#1b1b1b}.google-home-icon{width:35px;height:35px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#222;font-weight:700}.google-home-copy{min-width:0;flex:1}.google-home-copy b,.google-home-copy small{display:block}.google-home-copy b{font-size:13px}.google-home-copy small{font-size:11px;color:var(--muted);margin-top:3px}.google-home-card button{border:1px solid #555;border-radius:18px;padding:7px 12px;font-size:11px;white-space:nowrap}
 .orb{width:65px;height:65px;border-radius:50%;position:relative;cursor:pointer;background:radial-gradient(circle at 30% 25%,#fff 0,#d6d0ff 13%,#8a7cff 43%,#393078 76%,#15132b 100%);box-shadow:0 0 34px 5px #8f7bff55,inset -8px -9px 18px #0007,inset 6px 6px 16px #fff6;animation:float 4s ease-in-out infinite}
-.orb:before,.orb:after{content:"";position:absolute;inset:-8px;border:1px solid #ffffff40;border-radius:50%;animation:pulse 2.8s ease-out infinite}
-.orb:after{animation-delay:1.4s;border-color:#9d8cff88}
+.orb:before,.orb:after{content:"";position:absolute;inset:-8px;border:1px solid #ffffff40;border-radius:50%;opacity:0;animation:none}
+.orb:after{border-color:#9d8cff88}
+.orb.listening:before,.orb.listening:after{opacity:1;animation:pulse 2.8s ease-out infinite}
+.orb.listening:after{animation-delay:1.4s}
 .orb.listening{box-shadow:0 0 48px 12px #54dfff66,inset -8px -9px 18px #0007,inset 6px 6px 16px #fff6}
 @keyframes float{50%{transform:translateY(-5px) scale(1.035)}}@keyframes pulse{0%{transform:scale(.9);opacity:.8}100%{transform:scale(1.65);opacity:0}}
 .messages{width:100%;max-width:790px;margin:0 auto;padding:12px 22px 24px;display:none;flex-direction:column;gap:22px}
@@ -153,14 +155,15 @@ header{background:rgba(8,12,20,.12);-webkit-backdrop-filter:blur(16px);backdrop-
 .research-desc{color:#d0d9e8}
 .composer-wrap{background:transparent}
 .composer{
- background:rgba(20,27,41,.54);border:1px solid rgba(225,237,255,.24);
- -webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);
- box-shadow:0 10px 34px rgba(0,0,0,.18),inset 0 1px rgba(255,255,255,.12);
+ background:rgba(190,208,239,.105);border:1px solid rgba(225,237,255,.20);
+ -webkit-backdrop-filter:blur(18px) saturate(145%);backdrop-filter:blur(18px) saturate(145%);
+ box-shadow:0 8px 26px rgba(0,0,0,.14),inset 0 1px rgba(255,255,255,.10);
 }
-.composer:focus-within{border-color:rgba(173,204,255,.62);box-shadow:0 0 0 2px rgba(122,166,255,.13),0 12px 36px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.14)}
+.composer:focus-within{border-color:rgba(173,204,255,.48);box-shadow:0 0 0 2px rgba(122,166,255,.10),0 10px 28px rgba(0,0,0,.16),inset 0 1px rgba(255,255,255,.12)}
 .composer textarea{color:#fff;caret-color:#bcd5ff}
 .composer textarea::placeholder{color:#b4bfd1}
-.composer .icon-btn{color:#eaf1ff}
+.composer .icon-btn{color:#eaf1ff;background:rgba(255,255,255,.055);border:1px solid rgba(225,237,255,.10)}
+.composer .icon-btn:hover{background:rgba(255,255,255,.12)}
 .send{background:linear-gradient(145deg,#f7faff,#cbdcff);color:#101827!important;box-shadow:0 2px 12px rgba(170,198,255,.22)}
 .send:disabled{background:rgba(220,230,247,.22);color:rgba(240,245,255,.45)!important;box-shadow:none}
 .foot{color:#9eabc0}
