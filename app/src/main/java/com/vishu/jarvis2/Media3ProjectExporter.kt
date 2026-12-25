@@ -1,6 +1,8 @@
 package com.vishu.jarvis2
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.text.Spannable
@@ -8,7 +10,6 @@ import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.RelativeSizeSpan
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
@@ -27,6 +28,7 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import androidx.media3.common.util.UnstableApi
 import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -45,6 +47,7 @@ class Media3ProjectExporter(
     private var transformer: Transformer? = null
     private val finished = AtomicBoolean(false)
     private var outputFile: File? = null
+    private var blackFrameFile: File? = null
 
     fun start(project: VideoProject, destination: Uri) {
         require(project.clips.isNotEmpty()) { "Add at least one video clip before exporting" }
@@ -55,15 +58,16 @@ class Media3ProjectExporter(
             val clips = project.clips.filter { it.trackId == track.id }.sortedBy { it.timelineStartMs }
             if (clips.isEmpty()) return@mapNotNull null
             validateNoOverlap(clips.map { it.timelineStartMs to it.durationMs }, "Video track ${track.name}")
-            val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO))
+            val items = ArrayList<EditedMediaItem>()
             var cursorMs = 0L
             clips.forEach { clip ->
-                if (clip.timelineStartMs > cursorMs) builder.addGap((clip.timelineStartMs - cursorMs) * 1_000L)
-                val item = buildVideoItem(project, clip)
-                builder.addItem(item)
+                if (clip.timelineStartMs > cursorMs) {
+                    items += buildBlackGapItem(clip.timelineStartMs - cursorMs)
+                }
+                items += buildVideoItem(project, clip)
                 cursorMs = clip.timelineEndMs
             }
-            builder.build()
+            EditedMediaItemSequence.Builder(items).build()
         }
         require(videoSequences.isNotEmpty()) { "No unmuted video clips are available to render" }
 
@@ -75,7 +79,7 @@ class Media3ProjectExporter(
                     .sortedBy { it.timelineStartMs }
                 if (clips.isEmpty()) return@mapNotNull null
                 validateNoOverlap(clips.map { it.timelineStartMs to it.durationMs }, "Audio track ${track.name}")
-                val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
+                val builder = EditedMediaItemSequence.Builder()
                 var cursorMs = 0L
                 clips.forEach { clip ->
                     if (clip.timelineStartMs > cursorMs) builder.addGap((clip.timelineStartMs - cursorMs) * 1_000L)
@@ -90,7 +94,7 @@ class Media3ProjectExporter(
             val clips = project.clips.filter { it.trackId == track.id }.sortedBy { it.timelineStartMs }
             val audible = clips.filter { hasAudioTrack(it.sourceUri) }
             if (audible.isEmpty()) return@mapNotNull null
-            val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
+            val builder = EditedMediaItemSequence.Builder()
             var cursorMs = 0L
             audible.forEach { clip ->
                 if (clip.timelineStartMs > cursorMs) builder.addGap((clip.timelineStartMs - cursorMs) * 1_000L)
@@ -104,7 +108,11 @@ class Media3ProjectExporter(
         sequences.addAll(videoSequences)
         sequences.addAll(embeddedAudioSequences)
         sequences.addAll(audioSequences)
-        val composition = Composition.Builder(sequences).build()
+        val compositionBuilder = Composition.Builder(sequences)
+        if (audioSequences.isNotEmpty() || embeddedAudioSequences.isNotEmpty()) {
+            compositionBuilder.experimentalSetForceAudioTrack(true)
+        }
+        val composition = compositionBuilder.build()
         val temp = File(context.cacheDir, "jarvis-video-export-${System.currentTimeMillis()}.mp4")
         outputFile = temp
         finished.set(false)
@@ -118,9 +126,13 @@ class Media3ProjectExporter(
                         temp.inputStream().use { input -> input.copyTo(output) }
                     } ?: throw IllegalStateException("Cannot open selected MP4 destination")
                     temp.delete()
+                    blackFrameFile?.delete()
+                    blackFrameFile = null
                     onComplete(destination)
                 } catch (error: Exception) {
                     temp.delete()
+                    blackFrameFile?.delete()
+                    blackFrameFile = null
                     onFailure(error.message ?: "Could not save rendered MP4")
                 }
             }
@@ -132,11 +144,32 @@ class Media3ProjectExporter(
             ) {
                 if (!finished.compareAndSet(false, true)) return
                 temp.delete()
+                blackFrameFile?.delete()
+                blackFrameFile = null
                 onFailure(exportException.message ?: "Media3 render failed on this device")
             }
         }
         transformer = Transformer.Builder(context).addListener(listener).build()
         transformer?.start(composition, temp.absolutePath)
+    }
+
+    private fun buildBlackGapItem(durationMs: Long): EditedMediaItem {
+        require(durationMs > 0L) { "Video gap duration must be positive" }
+        val file = blackFrameFile ?: File(context.cacheDir, "jarvis-black-frame.png").also { target ->
+            val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Color.BLACK)
+                FileOutputStream(target).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            } finally {
+                bitmap.recycle()
+            }
+            blackFrameFile = target
+        }
+        val mediaItem = MediaItem.Builder()
+            .setUri(Uri.fromFile(file))
+            .setImageDurationMs(durationMs)
+            .build()
+        return EditedMediaItem.Builder(mediaItem).setFrameRate(30).build()
     }
 
     private fun buildVideoItem(project: VideoProject, clip: VideoClip): EditedMediaItem {
@@ -240,6 +273,8 @@ class Media3ProjectExporter(
     fun cancel() {
         try { transformer?.cancel() } catch (_: Exception) { }
         outputFile?.delete()
+        blackFrameFile?.delete()
+        blackFrameFile = null
         transformer = null
     }
 
