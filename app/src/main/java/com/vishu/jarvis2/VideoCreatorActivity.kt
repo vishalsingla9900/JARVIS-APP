@@ -17,6 +17,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.MediaController
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.VideoView
 import android.widget.FrameLayout
@@ -358,6 +359,26 @@ class VideoCreatorActivity : Activity() {
                 if (engine.trimAudio(clip.id, start, clip.trimEndMs)) { saveNow(); refresh() }
             }, params(0, dp(38), 1f))
             card.addView(controls)
+            val gainLabel = label("Volume · ${(clip.gain * 100).toInt()}%", 10f, 0xFFADB8C9.toInt())
+            card.addView(gainLabel)
+            val gainControl = SeekBar(this).apply {
+                max = 200
+                progress = (clip.gain * 100).toInt().coerceIn(0, 200)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        if (fromUser) gainLabel.text = "Volume · $progress%"
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                        val value = (seekBar?.progress ?: 100) / 100f
+                        if (engine.setAudioGain(clip.id, value)) {
+                            saveNow()
+                            toast("Audio gain saved")
+                        }
+                    }
+                })
+            }
+            card.addView(gainControl)
             clipList.addView(card)
         }
         val current = selected()
