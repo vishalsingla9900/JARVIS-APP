@@ -50,6 +50,23 @@ data class AudioClip(
     val timelineEndMs: Long get() = timelineStartMs + durationMs
 }
 
+data class TextOverlayClip(
+    val id: String = UUID.randomUUID().toString(),
+    val text: String,
+    val startMs: Long,
+    val endMs: Long,
+    val trackId: String,
+    val fontSizeSp: Float = 30f,
+    val colorArgb: Int = android.graphics.Color.WHITE,
+    val verticalPosition: Float = 0.82f
+)
+
+data class VideoEffectSettings(
+    val hueDegrees: Float = 0f,
+    val saturation: Float = 0f,
+    val lightness: Float = 0f
+)
+
 data class VideoProject(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "My Video Project",
@@ -58,7 +75,9 @@ data class VideoProject(
     val tracks: List<TimelineTrack> = listOf(
         TimelineTrack(id = "video-1", name = "Video 1", type = TimelineTrackType.VIDEO)
     ),
-    val audioClips: List<AudioClip> = emptyList()
+    val audioClips: List<AudioClip> = emptyList(),
+    val textOverlays: List<TextOverlayClip> = emptyList(),
+    val effectSettings: VideoEffectSettings = VideoEffectSettings()
 )
 
 /** Editing operations mutate project metadata only; original media is never rewritten. */
@@ -66,7 +85,9 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
     private data class Snapshot(
         val clips: List<VideoClip>,
         val audioClips: List<AudioClip>,
-        val tracks: List<TimelineTrack>
+        val tracks: List<TimelineTrack>,
+        val textOverlays: List<TextOverlayClip>,
+        val effectSettings: VideoEffectSettings
     )
 
     private var projectState: VideoProject = normalize(initial)
@@ -99,10 +120,14 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
             val target = normalizedTracks.firstOrNull { it.id == clip.trackId && it.type == TimelineTrackType.AUDIO }?.id ?: defaultAudioTrack!!
             clip.copy(trackId = target)
         }
-        return project.copy(clips = clips, audioClips = audioClips, tracks = normalizedTracks.mapIndexed { i, t -> t.copy(order = i) })
+        val textTrack = normalizedTracks.firstOrNull { it.type == TimelineTrackType.TEXT }?.id
+        val overlays = project.textOverlays.map { overlay ->
+            overlay.copy(trackId = normalizedTracks.firstOrNull { it.id == overlay.trackId && it.type == TimelineTrackType.TEXT }?.id ?: textTrack ?: overlay.trackId)
+        }
+        return project.copy(clips = clips, audioClips = audioClips, tracks = normalizedTracks.mapIndexed { i, t -> t.copy(order = i) }, textOverlays = overlays)
     }
 
-    private fun snapshot() = Snapshot(projectState.clips.toList(), projectState.audioClips.toList(), projectState.tracks.toList())
+    private fun snapshot() = Snapshot(projectState.clips.toList(), projectState.audioClips.toList(), projectState.tracks.toList(), projectState.textOverlays.toList(), projectState.effectSettings)
 
     private fun checkpoint() {
         undoStack.addLast(snapshot())
@@ -113,12 +138,16 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
     private fun changed(
         clips: List<VideoClip> = projectState.clips,
         tracks: List<TimelineTrack> = projectState.tracks,
-        audioClips: List<AudioClip> = projectState.audioClips
+        audioClips: List<AudioClip> = projectState.audioClips,
+        textOverlays: List<TextOverlayClip> = projectState.textOverlays,
+        effectSettings: VideoEffectSettings = projectState.effectSettings
     ) {
         projectState = projectState.copy(
             clips = clips,
             audioClips = audioClips,
             tracks = tracks.mapIndexed { index, track -> track.copy(order = index) },
+            textOverlays = textOverlays,
+            effectSettings = effectSettings,
             updatedAt = System.currentTimeMillis()
         )
     }
@@ -200,6 +229,31 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
             timelineStartMs = (old.timelineStartMs + start - old.trimStartMs).coerceAtLeast(0L))
         changed(audioClips = items)
         return true
+    }
+
+    fun addTextOverlay(text: String, startMs: Long, endMs: Long): Boolean {
+        val safeText = text.trim().take(240)
+        if (safeText.isBlank() || endMs <= startMs) return false
+        var target = projectState.tracks.firstOrNull { it.type == TimelineTrackType.TEXT && !it.locked }
+        if (target == null) target = addTrack(TimelineTrackType.TEXT)
+        checkpoint()
+        changed(textOverlays = projectState.textOverlays + TextOverlayClip(text = safeText, startMs = startMs.coerceAtLeast(0L), endMs = endMs, trackId = target.id))
+        return true
+    }
+
+    fun deleteTextOverlay(id: String): Boolean {
+        val overlay = projectState.textOverlays.firstOrNull { it.id == id } ?: return false
+        if (track(overlay.trackId)?.locked == true) return false
+        checkpoint()
+        changed(textOverlays = projectState.textOverlays.filterNot { it.id == id })
+        return true
+    }
+
+    fun setEffectSettings(settings: VideoEffectSettings) {
+        val safe = settings.copy(hueDegrees = settings.hueDegrees.coerceIn(-180f, 180f), saturation = settings.saturation.coerceIn(-100f, 100f), lightness = settings.lightness.coerceIn(-100f, 100f))
+        if (safe == projectState.effectSettings) return
+        checkpoint()
+        changed(effectSettings = safe)
     }
 
     fun addTrack(type: TimelineTrackType, name: String? = null): TimelineTrack {
@@ -354,7 +408,7 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
         if (undoStack.isEmpty()) return false
         redoStack.addLast(snapshot())
         val previous = undoStack.removeLast()
-        changed(clips = previous.clips, tracks = previous.tracks, audioClips = previous.audioClips)
+        changed(clips = previous.clips, tracks = previous.tracks, audioClips = previous.audioClips, textOverlays = previous.textOverlays, effectSettings = previous.effectSettings)
         return true
     }
 
@@ -362,7 +416,7 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
         if (redoStack.isEmpty()) return false
         undoStack.addLast(snapshot())
         val next = redoStack.removeLast()
-        changed(clips = next.clips, tracks = next.tracks, audioClips = next.audioClips)
+        changed(clips = next.clips, tracks = next.tracks, audioClips = next.audioClips, textOverlays = next.textOverlays, effectSettings = next.effectSettings)
         return true
     }
 
@@ -373,7 +427,7 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
 
 /** Versioned local project storage with atomic replacement and a last-known-good backup. */
 object VideoProjectStore {
-    private const val FORMAT_VERSION = 3
+    private const val FORMAT_VERSION = 4
 
     private fun directory(context: Context): File =
         File(context.filesDir, "video_creator/projects").apply { mkdirs() }
@@ -441,6 +495,15 @@ object VideoProjectStore {
                     .put("timelineStartMs", clip.timelineStartMs))
             }
         })
+        put("textOverlays", JSONArray().apply {
+            project.textOverlays.forEach { overlay -> put(JSONObject()
+                .put("id", overlay.id).put("text", overlay.text).put("startMs", overlay.startMs)
+                .put("endMs", overlay.endMs).put("trackId", overlay.trackId)
+                .put("fontSizeSp", overlay.fontSizeSp.toDouble()).put("colorArgb", overlay.colorArgb)
+                .put("verticalPosition", overlay.verticalPosition.toDouble())) }
+        })
+        put("effectSettings", JSONObject().put("hueDegrees", project.effectSettings.hueDegrees.toDouble())
+            .put("saturation", project.effectSettings.saturation.toDouble()).put("lightness", project.effectSettings.lightness.toDouble()))
         put("audioClips", JSONArray().apply {
             project.audioClips.forEach { clip ->
                 put(JSONObject()
@@ -524,13 +587,36 @@ object VideoProjectStore {
                 ))
             }
         }
+        val textOverlays = ArrayList<TextOverlayClip>()
+        val textArray = json.optJSONArray("textOverlays") ?: JSONArray()
+        for (i in 0 until textArray.length()) {
+            val item = textArray.optJSONObject(i) ?: continue
+            val start = item.optLong("startMs", 0L).coerceAtLeast(0L)
+            val end = item.optLong("endMs", 0L)
+            val text = item.optString("text").take(240)
+            if (text.isNotBlank() && end > start) textOverlays.add(TextOverlayClip(
+                id = item.optString("id").ifBlank { UUID.randomUUID().toString() }, text = text,
+                startMs = start, endMs = end, trackId = item.optString("trackId").ifBlank { "text-1" },
+                fontSizeSp = item.optDouble("fontSizeSp", 30.0).toFloat().coerceIn(12f, 96f),
+                colorArgb = item.optInt("colorArgb", android.graphics.Color.WHITE),
+                verticalPosition = item.optDouble("verticalPosition", 0.82).toFloat().coerceIn(0.05f, 0.95f)
+            ))
+        }
+        val effectJson = json.optJSONObject("effectSettings") ?: JSONObject()
+        val effectSettings = VideoEffectSettings(
+            hueDegrees = effectJson.optDouble("hueDegrees", 0.0).toFloat().coerceIn(-180f, 180f),
+            saturation = effectJson.optDouble("saturation", 0.0).toFloat().coerceIn(-100f, 100f),
+            lightness = effectJson.optDouble("lightness", 0.0).toFloat().coerceIn(-100f, 100f)
+        )
         return VideoProject(
             id = json.optString("id").ifBlank { UUID.randomUUID().toString() },
             name = json.optString("name", "My Video Project"),
             clips = clips,
             updatedAt = json.optLong("updatedAt", System.currentTimeMillis()),
             tracks = tracks.sortedBy { it.order },
-            audioClips = audioClips
+            audioClips = audioClips,
+            textOverlays = textOverlays,
+            effectSettings = effectSettings
         )
     }
 }
