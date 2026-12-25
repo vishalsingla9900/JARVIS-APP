@@ -52,7 +52,7 @@ class Media3ProjectExporter(
             EditedMediaItem.Builder(mediaItem).build()
         }
         val sequences = ArrayList<EditedMediaItemSequence>()
-        sequences += EditedMediaItemSequence.withAudioAndVideoFrom(videoItems)
+        sequences += EditedMediaItemSequence.Builder(videoItems).build()
 
         project.tracks.filter { it.type == TimelineTrackType.AUDIO && !it.muted }
             .sortedBy { it.order }
@@ -73,7 +73,7 @@ class Media3ProjectExporter(
                             .build()
                         EditedMediaItem.Builder(mediaItem).build()
                     }
-                    sequences += EditedMediaItemSequence.withAudioFrom(audioItems).buildUpon().build()
+                    sequences += EditedMediaItemSequence.Builder(audioItems).buildUpon().build()
                 }
             }
 
