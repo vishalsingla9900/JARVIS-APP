@@ -110,7 +110,7 @@ class JarvisAgent(
                 val ok = try { act(svc, fresh, cmd, arg) } catch (e: Exception) { false }
                 if (blockedReason.isNotBlank()) { result = blockedReason; break@loop }
                 history.add(line + " -> " + if (ok) "ok" else "FAILED")
-                Thread.sleep(1000)
+                Thread.sleep(1500)
             }
             onDone(result)
         }.start()
@@ -181,21 +181,11 @@ class JarvisAgent(
         s.trim().toIntOrNull()?.let { snap.nodes.getOrNull(it) }
 
     private fun openApp(name: String): Boolean {
-        val q = name.lowercase().trim()
-        if (q.isEmpty() || noGo.any { q.contains(it) }) return false
-        val pm = ctx.packageManager
-        val list = pm.queryIntentActivities(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
-        )
-        val hit = list.firstOrNull { it.loadLabel(pm).toString().lowercase() == q }
-            ?: list.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(q) }
-            ?: return false
-        val label = hit.loadLabel(pm).toString().lowercase()
-        if (noGo.any { label.contains(it) }) return false
-        val intent = pm.getLaunchIntentForPackage(hit.activityInfo.packageName) ?: return false
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        ctx.startActivity(intent)
-        return true
+        val query = name.trim().lowercase()
+        if (query.isBlank() || noGo.any { query.contains(it) }) return false
+        // Share the same installed-app fuzzy resolver as the primary voice router.
+        // Keep the secondary agent's financial/authenticator app deny-list intact.
+        return Tools.openApp(name)
     }
 
     private fun callContact(name: String): Boolean {
