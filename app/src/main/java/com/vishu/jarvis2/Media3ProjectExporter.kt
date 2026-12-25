@@ -11,6 +11,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.RelativeSizeSpan
 import androidx.media3.common.MediaItem
+import androidx.media3.common.OverlaySettings
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.effect.Brightness
@@ -208,7 +209,7 @@ class Media3ProjectExporter(
                             setSpan(RelativeSizeSpan((overlay.fontSizeSp / 30f).coerceIn(0.4f, 3.2f)), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                         }
                     }
-                    override fun getOverlaySettings(presentationTimeUs: Long): androidx.media3.effect.OverlaySettings {
+                    override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
                         val visible = presentationTimeUs >= localStartUs && presentationTimeUs < localEndUs
                         return StaticOverlaySettings.Builder()
                             .setAlphaScale(if (visible) 1f else 0f)
