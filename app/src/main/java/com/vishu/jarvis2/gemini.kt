@@ -676,7 +676,7 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
         fun partialString(key: String): String {
             val match = Regex("\\\""+Regex.escape(key)+"\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)").find(raw) ?: return ""
             val encoded = match.groupValues[1]
-            return try { JSONObject("{\\\"v\\\":\\\"$encoded\\\"}").optString("v") }
+            return try { JSONObject("{\"v\":\"$encoded\"}").optString("v") }
             catch (_: Exception) { encoded.replace("\\\\n", "\\n").replace("\\\\\"", "\\\"").replace("\\\\\\\\", "\\\\") }
         }
         val trimmed = raw.trim()
