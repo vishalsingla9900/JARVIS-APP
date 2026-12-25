@@ -939,7 +939,10 @@ Use these actions only for explicit requests to access the user's Google account
             ElevenLabsSpeaker.speak(
                 app, t, speechRate, 1f,
                 onStarted = {},
-                onUnavailable = { speakWithAndroidTts(t, profileId, speechRate) },
+                onUnavailable = { reason ->
+                    notice("ElevenLabs voice unavailable: $reason. Android robotic fallback is disabled.")
+                    finishSpeak()
+                },
                 onCompleted = { finishSpeak() }
             )
             // The microphone stays paused during cloud playback and its Android TTS fallback.
