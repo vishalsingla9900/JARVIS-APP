@@ -43,6 +43,7 @@ class VideoCreatorActivity : Activity() {
         private const val PICK_MEDIA = 7101
         private const val EXPORT_MEDIA = 7102
         private const val PICK_AUDIO = 7103
+        private const val EXPORT_PROJECT = 7104
     }
 
     private val bg = Color.rgb(12, 15, 22)
@@ -60,6 +61,7 @@ class VideoCreatorActivity : Activity() {
     private val waveformCache = ConcurrentHashMap<String, FloatArray>()
     private val waveformJobs = HashSet<String>()
     private lateinit var audioTimelinePlayer: AudioTimelinePlayer
+    private var projectExporter: Media3ProjectExporter? = null
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun label(text: String, size: Float = 14f, color: Int = Color.WHITE) =
@@ -166,7 +168,7 @@ class VideoCreatorActivity : Activity() {
 
         val actions = row()
         actions.addView(button("Split at playhead") { splitAtPlayhead() }, params(0, dp(48), 1f))
-        actions.addView(button("Export selected") { beginExport() }, params(0, dp(48), 1f))
+        actions.addView(button("Export full project") { beginProjectExport() }, params(0, dp(48), 1f))
         root.addView(actions)
         status = label("Ready · Projects autosave after every edit", 11f, 0xFF9BA7B8.toInt()).apply {
             setPadding(dp(4), dp(8), dp(4), dp(2))
@@ -243,6 +245,10 @@ class VideoCreatorActivity : Activity() {
                 val clip = exportClip ?: return
                 val destination = data.data ?: return
                 exportClipTo(destination, clip)
+            }
+            EXPORT_PROJECT -> {
+                val destination = data.data ?: return
+                exportProjectTo(destination)
             }
         }
     }
@@ -470,6 +476,47 @@ class VideoCreatorActivity : Activity() {
             putExtra(Intent.EXTRA_TITLE, clip.displayName.substringBeforeLast('.') + "-export.mp4")
         }
         startActivityForResult(intent, EXPORT_MEDIA)
+    }
+
+    private fun beginProjectExport() {
+        if (engine.project.clips.isEmpty()) return toast("Add video clips first")
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_TITLE, "JARVIS-Video-Project.mp4")
+        }
+        startActivityForResult(intent, EXPORT_PROJECT)
+    }
+
+    private fun exportProjectTo(destination: Uri) {
+        status.text = "Preparing full project export…"
+        val exporter = Media3ProjectExporter(
+            context = this,
+            onProgress = { message -> runOnUiThread { if (!isFinishing) status.text = message } },
+            onComplete = {
+                runOnUiThread {
+                    if (!isFinishing) {
+                        status.text = "Full project MP4 exported successfully"
+                        toast("Final project video saved")
+                    }
+                }
+            },
+            onFailure = { message ->
+                runOnUiThread {
+                    if (!isFinishing) {
+                        status.text = "Project export failed · $message"
+                        toast("Export failed: $message")
+                    }
+                }
+            }
+        )
+        projectExporter = exporter
+        try {
+            exporter.start(engine.project, destination)
+        } catch (error: Exception) {
+            status.text = "Project export unavailable · ${error.message ?: "invalid timeline"}"
+            toast("Export: ${error.message ?: "invalid timeline"}")
+        }
     }
 
     private fun exportClipTo(destination: Uri, clip: VideoClip) {
