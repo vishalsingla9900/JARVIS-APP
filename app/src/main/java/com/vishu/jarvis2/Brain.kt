@@ -925,7 +925,7 @@ Use these actions only for explicit requests to access the user's Google account
             else -> {
                 val s = JarvisService.i
                 if (s == null) notice("Turn on Phone control in Settings first.")
-                else when (type) { "tap" -> s.tap(arg); "type" -> s.type(arg); "scroll" -> s.scroll(); else -> s.global(type) }
+                else when (type) { "tap" -> s.tap(arg); "type" -> s.type(arg); "scroll" -> s.scroll(); "swipe" -> s.swipe(arg); else -> s.global(type) }
             }
         }
     }
