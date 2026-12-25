@@ -48,6 +48,7 @@ class VideoCreatorActivity : Activity() {
     private var engine = VideoTimelineEngine()
     private lateinit var preview: VideoView
     private lateinit var clipList: LinearLayout
+    private lateinit var trackList: LinearLayout
     private lateinit var status: TextView
     private lateinit var trimStart: EditText
     private lateinit var trimEnd: EditText
@@ -103,10 +104,20 @@ class VideoCreatorActivity : Activity() {
             }
         }
         root.addView(preview)
-        root.addView(label("TIMELINE · VIDEO TRACK 1", 12f, accent).apply {
+        root.addView(label("MULTI-TRACK TIMELINE", 12f, accent).apply {
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setPadding(dp(2), dp(8), dp(2), dp(8))
+            setPadding(dp(2), dp(8), dp(2), dp(6))
         })
+
+        val trackActions = row()
+        trackActions.addView(button("Video +") { addTrack(TimelineTrackType.VIDEO) }, params(0, dp(40), 1f))
+        trackActions.addView(button("Audio +") { addTrack(TimelineTrackType.AUDIO) }, params(0, dp(40), 1f))
+        trackActions.addView(button("Text +") { addTrack(TimelineTrackType.TEXT) }, params(0, dp(40), 1f))
+        trackActions.addView(button("FX +") { addTrack(TimelineTrackType.EFFECT) }, params(0, dp(40), 1f))
+        root.addView(trackActions)
+
+        trackList = column().apply { setPadding(0, dp(4), 0, dp(4)) }
+        root.addView(trackList)
 
         val listScroll = ScrollView(this).apply {
             isFillViewport = false
@@ -204,7 +215,46 @@ class VideoCreatorActivity : Activity() {
 
     private fun selected(): VideoClip? = engine.project.clips.firstOrNull { it.id == selectedClipId }
 
+    private fun addTrack(type: TimelineTrackType) {
+        val track = engine.addTrack(type)
+        saveNow()
+        refresh()
+        toast("${track.name} created")
+    }
+
     private fun refresh() {
+        trackList.removeAllViews()
+        engine.project.tracks.sortedBy { it.order }.forEach { track ->
+            val card = column().apply {
+                background = rounded(panel)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) }
+            }
+            card.addView(label(
+                "${track.name} · ${track.type.name} · ${engine.clipsOnTrack(track.id).size} item(s)",
+                11f, accent
+            ))
+            val controls = row()
+            if (track.type == TimelineTrackType.VIDEO) {
+                controls.addView(button("Move selected here") {
+                    val id = selectedClipId
+                    if (id != null && engine.moveToTrack(id, track.id)) {
+                        saveNow(); refresh(); toast("Clip moved to ${track.name}")
+                    } else toast("Select a clip and choose an unlocked video track")
+                }, params(0, dp(36), 2f))
+            }
+            controls.addView(button(if (track.muted) "Unmute" else "Mute") {
+                engine.setTrackMuted(track.id, !track.muted)
+                saveNow(); refresh()
+            }, params(0, dp(36), 1f))
+            controls.addView(button(if (track.locked) "Unlock" else "Lock") {
+                engine.setTrackLocked(track.id, !track.locked)
+                saveNow(); refresh()
+            }, params(0, dp(36), 1f))
+            card.addView(controls)
+            trackList.addView(card)
+        }
+
         clipList.removeAllViews()
         val clips = engine.project.clips
         if (clips.isEmpty()) {
@@ -224,7 +274,8 @@ class VideoCreatorActivity : Activity() {
             head.addView(button("Select") { select(clip) }, params(dp(78), dp(40)))
             head.addView(button("×") { engine.delete(clip.id); if (selectedClipId == clip.id) selectedClipId = engine.project.clips.firstOrNull()?.id; saveNow(); refresh() }, params(dp(44), dp(40)))
             card.addView(head)
-            card.addView(label("${seconds(clip.trimStartMs)}s – ${seconds(clip.trimEndMs)}s  ·  ${seconds(clip.durationMs)}s", 11f, 0xFFADB8C9.toInt()))
+            val trackName = engine.track(clip.trackId)?.name ?: "Video"
+            card.addView(label("${trackName} · timeline ${seconds(clip.timelineStartMs)}s · source ${seconds(clip.trimStartMs)}s–${seconds(clip.trimEndMs)}s · ${seconds(clip.durationMs)}s", 10f, 0xFFADB8C9.toInt()))
             val controls = row()
             controls.addView(button("↑") { engine.move(clip.id, -1); saveNow(); refresh() }, params(0, dp(38), 1f))
             controls.addView(button("↓") { engine.move(clip.id, 1); saveNow(); refresh() }, params(0, dp(38), 1f))
