@@ -282,7 +282,9 @@ object Tools {
         val ranked = apps.mapNotNull { info ->
             val label = info.loadLabel(pm)?.toString().orEmpty()
             val normalized = normalizeAppName(label)
-            if (normalized.isBlank()) null else Triple(info, label, appNameSimilarity(query, normalized))
+            val packageName = normalizeAppName(info.activityInfo.packageName.replace('.', ' '))
+            val score = maxOf(appNameSimilarity(query, normalized), appNameSimilarity(query, packageName))
+            if (normalized.isBlank() && packageName.isBlank()) null else Triple(info, label, score)
         }.sortedByDescending { it.third }
         val best = ranked.firstOrNull() ?: return false
         val second = ranked.getOrNull(1)
