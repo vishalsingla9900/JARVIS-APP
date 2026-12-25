@@ -34,6 +34,12 @@ object ElevenLabsSpeaker {
         onUnavailable: (String) -> Unit,
         onCompleted: () -> Unit
     ) {
+        val cleanText = text.trim()
+        if (cleanText.isEmpty()) {
+            // Defend the network boundary too: no caller can POST an empty ElevenLabs payload.
+            main.post { onCompleted() }
+            return
+        }
         val token = synchronized(lock) { ++generation }
         Thread {
             var downloaded: File? = null
@@ -50,7 +56,7 @@ object ElevenLabsSpeaker {
                     connection.outputStream.use {
                         it.write(
                             JSONObject()
-                                .put("text", text.take(2500))
+                                .put("text", cleanText.take(2500))
                                 .put("speed", speed.coerceIn(0.7f, 1.2f).toDouble())
                                 .toString()
                                 .toByteArray(Charsets.UTF_8)
