@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.util.Log
 import android.media.MediaPlayer
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONObject
@@ -32,7 +33,8 @@ object ElevenLabsSpeaker {
         volume: Float,
         onStarted: () -> Unit,
         onUnavailable: (String) -> Unit,
-        onCompleted: () -> Unit
+        onCompleted: () -> Unit,
+        pitch: Float = 1f
     ) {
         val cleanText = text.trim()
         if (cleanText.isEmpty()) {
@@ -96,6 +98,11 @@ object ElevenLabsSpeaker {
                             )
                             media.setDataSource(readyFile.absolutePath)
                             media.setVolume(volume.coerceIn(0f, 1f), volume.coerceIn(0f, 1f))
+                            // Apply a subtle pitch shift locally; ElevenLabs exposes speed/style but no pitch control.
+                            if (Build.VERSION.SDK_INT >= 23) {
+                                try { media.playbackParams = media.playbackParams.setPitch(pitch.coerceIn(0.90f, 1.10f)) }
+                                catch (_: Exception) { /* Keep the provider audio unchanged on unsupported devices. */ }
+                            }
                             media.setOnPreparedListener {
                                 if (token == currentGeneration()) {
                                     try {
