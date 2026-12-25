@@ -83,3 +83,65 @@ test("Google disconnect works with a session linked to the device", async () => 
   assert.equal(body.success, true);
   assert.equal(body.connected, false);
 });
+
+test("repeated failed sign-ins are rate limited by client IP", async () => {
+  const buckets = new Map();
+  const env = {
+    USERS_DB: {
+      prepare(sql) {
+        return {
+          bind(...args) {
+            return {
+              async first() {
+                if (sql.includes("FROM auth_rate_limits")) return buckets.get(args[0]) || null;
+                if (sql.includes("FROM users")) return null;
+                return null;
+              },
+              async run() {
+                if (sql.startsWith("INSERT INTO auth_rate_limits")) {
+                  buckets.set(args[0], {
+                    attempts: args[1],
+                    window_start: args[2],
+                    blocked_until: args[3]
+                  });
+                } else if (sql.startsWith("DELETE FROM auth_rate_limits")) {
+                  buckets.delete(args[0]);
+                }
+                return { meta: { changes: 1 } };
+              },
+              async all() { return { results: [] }; }
+            };
+          }
+        };
+      }
+    }
+  };
+
+  for (let i = 0; i < 8; i++) {
+    const response = await worker.fetch(
+      new Request("https://jarvis-auth-api.test/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "CF-Connecting-IP": "203.0.113.10"
+        },
+        body: JSON.stringify({ email: "unknown@example.com", password: "wrong-password" })
+      }),
+      env
+    );
+    assert.equal(response.status, 401);
+  }
+
+  const blocked = await worker.fetch(
+    new Request("https://jarvis-auth-api.test/auth/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "CF-Connecting-IP": "203.0.113.10"
+      },
+      body: JSON.stringify({ email: "unknown@example.com", password: "wrong-password" })
+    }),
+    env
+  );
+  assert.equal(blocked.status, 429);
+});
