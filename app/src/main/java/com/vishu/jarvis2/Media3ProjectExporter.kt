@@ -85,14 +85,30 @@ class Media3ProjectExporter(
                 builder.build()
             }
 
-        val sequences = ArrayList<EditedMediaItemSequence>(videoSequences.size + audioSequences.size)
+        // Keep the source sound from imported video files as its own mixable audio layer.
+        val embeddedAudioSequences = activeVideoTracks.mapNotNull { track ->
+            val clips = project.clips.filter { it.trackId == track.id }.sortedBy { it.timelineStartMs }
+            val audible = clips.filter { hasAudioTrack(it.sourceUri) }
+            if (audible.isEmpty()) return@mapNotNull null
+            val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
+            var cursorMs = 0L
+            audible.forEach { clip ->
+                if (clip.timelineStartMs > cursorMs) builder.addGap((clip.timelineStartMs - cursorMs) * 1_000L)
+                builder.addItem(buildEmbeddedAudioItem(clip))
+                cursorMs = clip.timelineEndMs
+            }
+            builder.build()
+        }
+
+        val sequences = ArrayList<EditedMediaItemSequence>(videoSequences.size + audioSequences.size + embeddedAudioSequences.size)
         sequences.addAll(videoSequences)
+        sequences.addAll(embeddedAudioSequences)
         sequences.addAll(audioSequences)
         val composition = Composition.Builder(sequences).build()
         val temp = File(context.cacheDir, "jarvis-video-export-${System.currentTimeMillis()}.mp4")
         outputFile = temp
         finished.set(false)
-        onProgress("Rendering ${videoSequences.size} video track(s), ${audioSequences.size} audio track(s), text and color effects…")
+        onProgress("Rendering ${videoSequences.size} video track(s), ${audioSequences.size + embeddedAudioSequences.size} audio layer(s), text and color effects…")
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                 if (!finished.compareAndSet(false, true)) return
@@ -174,6 +190,32 @@ class Media3ProjectExporter(
             .setRemoveAudio(true)
             .setEffects(Effects(emptyList(), videoEffects))
             .build()
+    }
+
+    private fun hasAudioTrack(sourceUri: String): Boolean {
+        val mediaExtractor = android.media.MediaExtractor()
+        return try {
+            mediaExtractor.setDataSource(context, Uri.parse(sourceUri), null)
+            (0 until mediaExtractor.trackCount).any { index ->
+                mediaExtractor.getTrackFormat(index).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            }
+        } catch (_: Exception) {
+            false
+        } finally {
+            try { mediaExtractor.release() } catch (_: Exception) { }
+        }
+    }
+
+    private fun buildEmbeddedAudioItem(clip: VideoClip): EditedMediaItem {
+        val mediaItem = MediaItem.Builder()
+            .setUri(Uri.parse(clip.sourceUri))
+            .setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionMs(clip.trimStartMs)
+                    .setEndPositionMs(clip.trimEndMs)
+                    .build()
+            ).build()
+        return EditedMediaItem.Builder(mediaItem).setRemoveVideo(true).build()
     }
 
     private fun buildAudioItem(clip: AudioClip): EditedMediaItem {
