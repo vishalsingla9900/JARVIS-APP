@@ -59,6 +59,7 @@ class Media3ProjectExporter(
         val compositorTrackOrder = activeVideoTracks
             .filter { track -> project.clips.any { it.trackId == track.id } }
             .sortedByDescending { it.order }
+        require(compositorTrackOrder.isNotEmpty()) { "No unmuted video clips are available to render" }
         val baseTrack = compositorTrackOrder.last()
         val baseClip = project.clips.filter { it.trackId == baseTrack.id }.minBy { it.timelineStartMs }
         val baseVideoSize = readVideoSize(baseClip)
