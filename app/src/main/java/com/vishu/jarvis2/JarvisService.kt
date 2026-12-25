@@ -82,10 +82,21 @@ class JarvisService : AccessibilityService() {
     }
 
     fun tap(label: String): Boolean {
+        if (label.isBlank()) return false
         val root = safe(rootInActiveWindow) ?: return false
-        var n = root.findAccessibilityNodeInfosByText(label).firstOrNull() ?: return false
-        while (!n.isClickable) n = n.parent ?: return false
-        return n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val direct = try { root.findAccessibilityNodeInfosByText(label).firstOrNull { it.isVisibleToUser && !it.isPassword } } catch (_: Exception) { null }
+        if (direct != null && clickNode(direct)) return true
+        // Fallback for minor label differences (case, punctuation, accessibility wording).
+        val query = label.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+        if (query.isBlank()) return false
+        val snap = snapshot() ?: return false
+        val matches = snap.nodes.filter { node ->
+            val value = (node.text ?: node.contentDescription ?: "").toString()
+                .lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+            value.isNotBlank() && (value == query || value.contains(query) || query.contains(value))
+        }
+        if (matches.size != 1) return false
+        return clickNode(matches.first())
     }
 
     class Snap(val text: String, val nodes: List<AccessibilityNodeInfo>, val pkg: String)
@@ -112,15 +123,47 @@ class JarvisService : AccessibilityService() {
     }
 
     fun clickNode(n: AccessibilityNodeInfo): Boolean {
+        if (!n.isVisibleToUser || n.isPassword) return false
         var x: AccessibilityNodeInfo? = n
         while (x != null && !x.isClickable) x = x.parent
-        return x?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
+        if (x?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return true
+        // Last-resort coordinate fallback uses the live accessibility bounds, never guessed coordinates.
+        if (Build.VERSION.SDK_INT < 24) return false
+        val bounds = Rect()
+        n.getBoundsInScreen(bounds)
+        if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
+        val cx = bounds.exactCenterX()
+        val cy = bounds.exactCenterY()
+        val path = Path().apply { moveTo(cx, cy); lineTo(cx, cy) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 90L))
+            .build()
+        return dispatchGesture(gesture, null, null)
     }
 
     fun setNodeText(n: AccessibilityNodeInfo, text: String): Boolean {
+        if (n.isPassword || !n.isVisibleToUser) return false
         n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val b = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
-        return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)
+        if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) return true
+        return pasteNodeText(n, text)
+    }
+
+    /** Fallback for editors that reject ACTION_SET_TEXT. Restore the previous clipboard immediately. */
+    private fun pasteNodeText(n: AccessibilityNodeInfo, text: String): Boolean {
+        if (n.isPassword || !n.isVisibleToUser || !n.isEditable) return false
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return false
+        val previous = if (clipboard.hasPrimaryClip()) clipboard.primaryClip else null
+        return try {
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("JARVIS text", text))
+            n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            val pasted = n.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            if (previous != null) clipboard.setPrimaryClip(previous) else if (Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip() else clipboard.setPrimaryClip(android.content.ClipData.newPlainText("", ""))
+            pasted
+        } catch (_: Exception) {
+            try { if (previous != null) clipboard.setPrimaryClip(previous) else if (Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip() else clipboard.setPrimaryClip(android.content.ClipData.newPlainText("", "")) } catch (_: Exception) {}
+            false
+        }
     }
 
     fun scrollNode(n: AccessibilityNodeInfo): Boolean = n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)

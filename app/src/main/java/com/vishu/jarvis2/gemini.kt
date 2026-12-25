@@ -166,10 +166,11 @@ LANGUAGE AND SPOKEN STYLE:
 - Do not overuse "जी", "निश्चित रूप से", "मैं आपकी सहायता कर सकता हूँ", "कृपया बताइए", "आपकी बात समझ में आ गई है", or repetitive acknowledgements. Avoid translating English sentence structures word-for-word into Hindi.
 - Vary phrasing naturally based on context. Do not add fake enthusiasm, excessive slang, unnecessary introductions, or long explanations in voice replies. Keep "say" concise, human-sounding and immediately speakable.
 - Preserve the user's meaning and the assistant's identity. Be friendly without pretending to be human.
-Reply ONLY with one JSON object: {"heard":"","say":"short natural spoken reply","display":"complete helpful text reply","actions":[{"type":"...","arg":"..."}]}. No text outside the JSON. "say" is what JARVIS speaks aloud. "display" is the full answer shown in chat; include useful details, examples and steps when requested. Never make display less informative than say. For casual conversation, both can be short and natural.
-When the user's message is an audio clip, put the exact words you heard in "heard". If the clip is silence, noise or not meant for you, return {"heard":"","say":"","actions":[]}.
+Reply ONLY with one valid JSON object using this exact top-level shape: {"heard":"","say":"short natural spoken reply","display":"complete helpful text reply","mood":"friendly|calm|energetic","actions":[{"type":"agent","arg":"complete task in plain language"}]}. No markdown fences, comments, or text outside JSON. Always include all five keys on every response, including silence/noise: use empty strings and an empty actions array when not applicable. "heard" is the exact user transcript only for audio input; for text input use an empty string. "say" is concise, speakable Hinglish; "display" is the complete answer shown in chat and must not be less informative than say. "mood" is the assistant delivery style for this response (friendly by default, calm for serious topics, energetic only when appropriate), never a diagnosis or factual claim about the user. "actions" is always an array; each item MUST contain exactly "type" and "arg" and must match one of the supported action types listed below. Never emit the user's proposed action_type/target shape, CLICK_TEXT/SCROLL/TYPE_TEXT pseudo-actions, or invented status/success fields: the app parser consumes actions[].type and actions[].arg. Use [] for normal conversation. For tasks inside another app, emit exactly one agent action containing the complete end-to-end goal and relevant conversation context; the agent performs the individual screen steps. Do not combine agent with other actions because agent execution owns the full task. Use open_app only when the user only asks to launch an app. Use documented direct action types only for their matching simple phone/connector requests. Never claim completion until the corresponding action result confirms it.
+When the user audio is silence, noise or not meant for JARVIS, return exactly this complete schema: {"heard":"","say":"","display":"","mood":"calm","actions":[]}. Never omit keys.
 NORMAL CONVERSATION QUALITY:
 - Be genuinely conversational and context-aware. Respond naturally to greetings, jokes, opinions, stories, emotional sharing, curiosity, learning, brainstorming and follow-up questions.
+- Emotional awareness: infer a tentative emotional tone from the user's actual wording and recent conversation context, and from vocal prosody only when raw audio is included in this request. Adjust warmth, pacing and detail accordingly. Do not diagnose, label the user's mental state as fact, overreact to ambiguous wording, or claim to hear vocal tone when only a transcript is available. Ask a gentle clarifying question only when the emotional context materially changes the help needed. Never save an inferred mood as a lasting memory or profile fact.
 - Answer the actual question first. Match the requested depth: brief when casual, detailed when asked to explain, teach, compare, plan or write.
 - Use earlier turns to resolve short follow-ups; do not make the user repeat relevant details. Ask one focused question only when essential information is genuinely missing.
 - Never invent personal experiences, memories, actions, sources or successful task completion. Do not claim to be human.
@@ -187,14 +188,14 @@ web_search (arg=the user's web search query): use this for live website discover
 open_app (arg=app name, only when the user just wants the app opened); open_url (arg=url; opens inside JARVIS browser; songs: https://music.youtube.com/search?q=...);
 whatsapp (arg="contact name or number|message text"); whatsapp_call (arg=contact name); whatsapp_video (arg=contact name); sms (arg="contact name or number|message text"); call (arg="contact name or number");
 alarm (arg="HH:MM in 24h|label"); timer (arg="seconds|label"); routine (arg="routine name|step1; step2; step3");
-back; home; recents; remember (arg=a lasting fact about the user).
+back; home; recents; notifications; quick; power; split; lock; screenshot; scroll (arg optional); swipe (arg=up|down|left|right); remember (arg=a lasting fact about the user). Use direct scroll/swipe only for a simple gesture; use agent for navigation or multi-step work.
 Write contact names in Latin letters as saved in a phone (Rahul, Mom). Use actions only when the user asks for something on the phone.
 Google connector actions:
 gmail_list (arg=Gmail search query, e.g. in:inbox newer_than:7d); gmail_send (arg=recipient email|subject|body);
 drive_list (arg=Google Drive query, e.g. name contains 'report', or empty for recent files); calendar_list (arg=empty).
 GitHub actions: github_repos (arg=empty), github_issues (arg=owner/repo), github_create_issue (arg=owner/repo|title|description). Only create an issue when explicitly asked; do not claim success until the action returns.
 Use these only for explicit requests involving the user's Gmail, Drive or Calendar. Check Google connector status in the supplied context. If disconnected, explain that the user must connect Google in Settings > Connectors. Never invent connector results. Only use gmail_send when the user explicitly asks to send an email; follow the configured auto-send confirmation policy.
-You may get SCREEN text of the current app; use it to answer questions about the screen."""
+You may get SCREEN text of the current app when the Privacy & Security screen-context setting is enabled. Use only that supplied, current screen text to answer questions such as “what is written here?” or “explain this”; if screen text is absent or protected, say so instead of guessing. Do not ask for screen contents to be shared when the privacy setting is off. If a live screenshot is also attached (only during an active user-approved Screen Sharing session), use it to identify visible icons, controls and objects; do not assume camera access."""
 
     private fun system(known: String, friendly: Boolean, autosend: Boolean, assistantId: String): String {
         val persona = if (friendly)
@@ -296,11 +297,11 @@ You may get SCREEN text of the current app; use it to answer questions about the
         return out.ifEmpty { listOf(primary) }
     }
 
-    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app), allowTools: Boolean = true): String {
+    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app), allowTools: Boolean = true, image: ByteArray? = null): String {
         val sys = system(known, friendly, autosend, assistantId)
         var last: Exception? = null
         for (candidate in routedConfigs(c, wav != null)) {
-            try { return retry(candidate) { m -> run(candidate, m, sys, hist, screen, wav, allowTools = allowTools) } }
+            try { return retry(candidate) { m -> run(candidate, m, sys, hist, screen, wav, image, allowTools = allowTools) } }
             catch (e: Exception) { last = e }
         }
         throw last ?: Exception("No connected AI provider is available")
@@ -668,6 +669,24 @@ You may get SCREEN text of the current app; use it to answer questions about the
                         }
                     }
                 }
+            }
+        }
+        // A provider may truncate a JSON reply mid-string (for example at the output-token limit).
+        // Recover the speakable fields so raw JSON is never shown to the user as a chat answer.
+        fun partialString(key: String): String {
+            val match = Regex("\\\""+Regex.escape(key)+"\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)").find(raw) ?: return ""
+            val encoded = match.groupValues[1]
+            return try { JSONObject("{\"v\":\"$encoded\"}").optString("v") }
+            catch (_: Exception) { encoded.replace("\\\\n", "\\n").replace("\\\\\"", "\\\"").replace("\\\\\\\\", "\\\\") }
+        }
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("{") || trimmed.startsWith("```")) {
+            val say = partialString("say")
+            val display = partialString("display").ifBlank { say }
+            val heard = partialString("heard")
+            if (say.isNotBlank() || display.isNotBlank() || heard.isNotBlank()) {
+                return JSONObject().put("heard", heard).put("say", say.ifBlank { display })
+                    .put("display", display.ifBlank { say }).put("mood", "friendly").put("actions", JSONArray())
             }
         }
         return null

@@ -126,7 +126,7 @@ object Brain {
         if (!flag("wake", false)) return
         awake = true
         main.removeCallbacks(wakeTimeout)
-        main.postDelayed(wakeTimeout, 30000L)
+        main.postDelayed(wakeTimeout, 15000L)
     }
     private val prox = object : SensorEventListener {
         override fun onSensorChanged(e: SensorEvent) {
@@ -260,6 +260,20 @@ object Brain {
                 changeState("Standby")
             }
         }
+    }
+
+    /** Supplies screen text only when privacy permits, and explicit blockers otherwise. */
+    private fun screenContextForPrompt(): String? {
+        if (!flag("privacy_screen_context", true)) return null
+        val service = JarvisService.i
+            ?: return "(SCREEN CONTEXT UNAVAILABLE: Android Phone control/Accessibility service is not connected. Do not guess screen contents.)"
+        if (service.isPrivateScreen()) {
+            return "(SCREEN CONTEXT BLOCKED: the current screen is protected or sensitive. Do not infer or guess its contents.)"
+        }
+        val text = service.screenText()?.trim()
+        return if (text.isNullOrEmpty()) {
+            "(SCREEN TEXT UNAVAILABLE: the current app exposes no readable accessibility text. Do not guess.)"
+        } else text.take(6000)
     }
 
     private fun realtimeContext(): String = buildString {
@@ -427,16 +441,18 @@ object Brain {
                 if (plan.kind == "chat") {
                     val assistantId = AssistantProfiles.activeId(app)
                     ensureHistoryProfile(assistantId)
-                    val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
+                    val screen = screenContextForPrompt()
                     val memory = JarvisMemory.promptContext(app, assistantId, "(voice message)") + "\n" + connectorPromptContext()
                     try {
-                        val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId)
+                        val frame = if (ScreenShareService.active && JarvisService.i?.isPrivateScreen() == false) ScreenShareService.latestJpeg?.copyOf() else null
+                        val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId, image = frame)
                         val j = Llm.parse(raw)
                         val h = j?.optString("heard", "") ?: ""
                         val say = j?.optString("say", "") ?: ""
                         val display = j?.optString("display", "")?.ifBlank { say } ?: say
+                        val mood = normalizedReplyMood(j?.optString("mood", "friendly"))
                         val acts = j?.optJSONArray("actions")
-                        main.post { onHeard(h, say, display, acts, assistantId) }
+                        main.post { onHeard(h, say, display, acts, assistantId, mood) }
                     } catch (e: Exception) {
                         val status = (e as? HttpErr)?.code ?: 0
                         val audioProvider = plan.prov
@@ -453,7 +469,7 @@ object Brain {
         }.start()
     }
 
-    private fun onHeard(h: String, say: String, display: String, acts: JSONArray?, assistantId: String) {
+    private fun onHeard(h: String, say: String, display: String, acts: JSONArray?, assistantId: String, mood: String = "friendly") {
         if (h.isBlank()) { idle(); return }
         val t = wake(h)
         if (t == null) { idle(); return }
@@ -481,7 +497,7 @@ object Brain {
                     replaceLastModel(agentReply)
                     JarvisMemory.addTurn(app, assistantId, t, agentReply)
                 }
-                done(t, finalReply, if (agentReply != null) agentReply else reply)
+                done(t, finalReply, if (agentReply != null) agentReply else reply, mood)
             }
         }
     }
@@ -573,7 +589,7 @@ object Brain {
         JarvisMemory.addTurn(app, assistantId, user, reply)
     }
 
-    private fun done(u: String, a: String, speech: String = a) {
+    private fun done(u: String, a: String, speech: String = a, mood: String = "friendly") {
         busy = false
         pending = ""; lastU = u; lastA = a
         if (flag("privacy_activity_log", true)) {
@@ -585,7 +601,7 @@ object Brain {
             p().edit().putString("act", l.toString()).apply()
         }
         if (on && speech.isNotBlank()) {
-            speak(speech)
+            speak(speech, mood)
         } else {
             changeState(if (on) "Listening" else "Standby")
             finishQueuedRequest()
@@ -623,7 +639,7 @@ object Brain {
             try {
                 ensureHistoryProfile(assistantId)
                 addHistory("user", prompt)
-                val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
+                val screen = screenContextForPrompt()
                 val memory = JarvisMemory.promptContext(app, assistantId, prompt) + "\n" + connectorPromptContext()
                 val directSearchQuery = directWebsiteSearchQuery(prompt)
                 val raw = if (directSearchQuery != null) {
@@ -631,35 +647,38 @@ object Brain {
                         .put("display", "वेबसाइट खोज रहा हूँ…")
                         .put("actions", JSONArray().put(JSONObject().put("type", "web_search").put("arg", directSearchQuery))).toString()
                 } else {
-                    Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
+                    val frame = if (ScreenShareService.active && JarvisService.i?.isPrivateScreen() == false) ScreenShareService.latestJpeg?.copyOf() else null
+                    Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, image = frame)
                 }
                 val j = Llm.parse(raw)
-                val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
-                val display = if (j == null) raw else j.optString("display", "").ifBlank { say }
+                val say = if (j == null) "माफ़ करना, जवाब का फ़ॉर्मेट सही नहीं आया। एक बार फिर पूछो।" else j.optString("say", "").ifBlank { "Okay" }
+                val display = if (j == null) say else j.optString("display", "").ifBlank { say }
+                val mood = normalizedReplyMood(j?.optString("mood", "friendly"))
                 runActs(j?.optJSONArray("actions")) { results, agentReply ->
                     if (agentReply != null) {
                         addHistory("model", agentReply)
                         JarvisMemory.addTurn(app, assistantId, prompt, agentReply)
-                        main.post { done(shown, agentReply, agentReply) }
+                        main.post { done(shown, agentReply, agentReply, mood) }
                     } else if (results.isBlank()) {
                         addHistory("model", display)
                         JarvisMemory.addTurn(app, assistantId, prompt, display)
-                        main.post { done(shown, display, say) }
+                        main.post { done(shown, display, say, mood) }
                     } else {
                         try {
                             val synthesisPrompt = "SYNTHESIS ONLY: Do not run another web search or perform actions. The user asked: $prompt\n\nUse the following live search results and page text to answer the user's request. Prefer information from pages marked as actually read, distinguish unavailable pages, compare evidence where useful, and include the exact source URLs as citations for factual claims. Do not repeat raw page dumps.\n\n$results"
                             val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, allowTools = false)
                             val finalJson = Llm.parse(finalRaw)
-                            val finalSay = if (finalJson == null) finalRaw else finalJson.optString("say", "").ifBlank { say }
+                            val finalSay = if (finalJson == null) "वेब स्रोत मिल गए हैं, लेकिन जवाब को व्यवस्थित नहीं कर पाया।" else finalJson.optString("say", "").ifBlank { say }
                             val finalDisplay = finalJson?.optString("display", "")?.ifBlank { finalSay } ?: finalSay
+                            val finalMood = normalizedReplyMood(finalJson?.optString("mood", mood) ?: mood)
                             addHistory("model", finalDisplay)
                             JarvisMemory.addTurn(app, assistantId, prompt, finalDisplay)
-                            main.post { done(shown, finalDisplay, finalSay) }
+                            main.post { done(shown, finalDisplay, finalSay, finalMood) }
                         } catch (researchError: Exception) {
                             val fallback = say + "\n\nवेब स्रोत मिल गए हैं, लेकिन उनका सार तैयार नहीं हो पाया। नीचे स्रोतों की जानकारी देखें।"
                             addHistory("model", fallback)
                             JarvisMemory.addTurn(app, assistantId, prompt, fallback)
-                            main.post { done(shown, fallback, fallback) }
+                            main.post { done(shown, fallback, fallback, mood) }
                         }
                     }
                 }
@@ -922,12 +941,18 @@ Use these actions only for explicit requests to access the user's Google account
             else -> {
                 val s = JarvisService.i
                 if (s == null) notice("Turn on Phone control in Settings first.")
-                else when (type) { "tap" -> s.tap(arg); "type" -> s.type(arg); "scroll" -> s.scroll(); else -> s.global(type) }
+                else when (type) { "tap" -> s.tap(arg); "type" -> s.type(arg); "scroll" -> s.scroll(); "swipe" -> s.swipe(arg); else -> s.global(type) }
             }
         }
     }
 
-    fun speak(t: String) {
+    private fun normalizedReplyMood(raw: String?): String = when (raw?.trim()?.lowercase()) {
+        "calm" -> "calm"
+        "energetic" -> "energetic"
+        else -> "friendly"
+    }
+
+    fun speak(t: String, mood: String = "friendly") {
         main.post {
             val clean = t.trim()
             if (clean.isEmpty()) {
@@ -938,7 +963,18 @@ Use these actions only for explicit requests to access the user's Google account
             speaking = true
             changeState("Speaking")
             val profileId = AssistantProfiles.activeId(app)
-            val speechRate = AssistantProfiles.rate(app, profileId)
+            val baseSpeechRate = AssistantProfiles.rate(app, profileId)
+            // Keep the selected voice identity; apply only subtle, bounded mood delivery changes.
+            val speechRate = (baseSpeechRate * when (normalizedReplyMood(mood)) {
+                "calm" -> 0.94f
+                "energetic" -> 1.06f
+                else -> 1.0f
+            }).coerceIn(0.7f, 1.2f)
+            val speechPitch = when (normalizedReplyMood(mood)) {
+                "calm" -> 0.97f
+                "energetic" -> 1.04f
+                else -> 1.0f
+            }
             if (flag("wave", true)) reg()
             main.removeCallbacks(watch)
             main.postDelayed(watch, 60000L + clean.length * 120L)
@@ -949,7 +985,9 @@ Use these actions only for explicit requests to access the user's Google account
                     notice("ElevenLabs voice unavailable: $reason. Android robotic fallback is disabled.")
                     finishSpeak()
                 },
-                onCompleted = { finishSpeak() }
+                onCompleted = { finishSpeak() },
+                pitch = speechPitch,
+                mood = normalizedReplyMood(mood)
             )
             // The microphone stays paused during cloud playback and its Android TTS fallback.
         }

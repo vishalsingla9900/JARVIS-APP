@@ -47,6 +47,13 @@ For the most private operation, disable screen-text sharing and memory, use an o
 ## 5. Voice behaviour and Android versions
 
 - Android 12 (API 31) and later can expose the dedicated on-device SpeechRecognizer API when the installed recognition service supports it.
+- Emotional response adaptation is prompt-based: the model may use wording and recent context, and vocal prosody only on providers/requests that receive raw audio. There is no dedicated Hume/SER classifier or validated mood score yet; transcript-only paths cannot measure vocal tone.
+- The structured Android assistant response uses `heard`, `say`, `display`, `mood` and `actions`; action entries use the runtime parser's `type`/`arg` fields. The `mood` field is a response-delivery hint, not a diagnosis. It applies bounded speech-rate and playback-pitch adjustments while preserving the selected voice identity.
+- The Cloudflare `jarvis-ai-brain` `/tts` endpoint now maps `calm`, `friendly` and `energetic` to bounded ElevenLabs stability/style settings and accepts a bounded speed value. Pitch is applied by Android MediaPlayer playback parameters because the deployed ElevenLabs voice-settings interface does not expose a native pitch parameter.
+- Installed launcher apps are resolved from Android's launcher activity list using normalized exact/substring/fuzzy label matching. Close fuzzy matches are rejected to avoid launching the wrong app. App visibility remains subject to Android package-visibility rules and launcher activities.
+- Screen context is read from the foreground Accessibility tree only when the Privacy & Security setting permits it. Password fields are excluded, protected apps are blocked, and the screen text is not persisted by the accessibility service.
+- Both visual agent loops re-read the screen before actions and wait about 1.5 seconds after a step. Accessibility clicks try `ACTION_CLICK` first and then use the node's current screen bounds for a gesture fallback; screenshot coordinate taps still require active screen sharing. Global Back/Home/Recents and scroll/swipe gestures are routed through the Accessibility service.
+- Short local commands such as volume, flashlight, media controls, alarms, timers and installed-app launches are handled before the cloud AI request where supported; this is local routing, not a guaranteed 0.2-second latency on every device.
 - Android 11 cannot call that API. It can only request offline recognition through the standard recognizer intent; the provider may ignore that preference.
 - Playback protection pauses command recognition while Android reports active music playback. This is a playback gate, not biometric speaker verification. It can also prevent the user from speaking commands while music or a reel is playing.
 - Echo cancellation, noise suppression and automatic gain control are enabled when supported by the device's audio stack. Hardware and OEM behaviour varies.
@@ -66,7 +73,7 @@ For the most private operation, disable screen-text sharing and memory, use an o
 | `AssistantProfiles.kt` | Active JARVIS/NOVA profile, identity prompt and per-profile voice preferences |
 | `JarvisMemory.kt` | Profile-isolated encrypted facts and recent turns |
 | `Brain.kt` | Main voice/chat orchestration, privacy-aware context, action dispatch and activity logging |
-| `gemini.kt` | LLM provider routing, prompt construction, HTTP transport and speech transcription |
+| `gemini.kt` | LLM provider routing, prompt construction, HTTP transport, speech transcription and cautious context-aware emotional response guidance |
 | `JarvisVoice.kt` | TTS, wake word and Android speech-recognizer lifecycle |
 | `Ear.kt` | Microphone capture, VAD and optional audio effects |
 | `Agent.kt` | Primary one-action-at-a-time visual/accessibility automation |
@@ -90,3 +97,13 @@ For the most private operation, disable screen-text sharing and memory, use an o
 - Android Network Security Configuration: https://developer.android.com/privacy-and-security/security-config
 
 The Android API reference marks the dedicated on-device recognizer APIs as available from API level 31. Android Keystore keeps key material non-exportable where supported by the device. Network Security Configuration provides the platform-level cleartext-traffic opt-out used by this app.
+
+
+## Pro upgrade implementation notes
+- Accessibility clicks now retry by re-resolving the same visible label and, at most once, scrolling the current scrollable viewport before another label lookup. This is bounded recovery, not an unlimited retry loop.
+- Text entry tries ACTION_SET_TEXT first, then ACTION_PASTE through ClipboardManager for editable, visible, non-password nodes. The previous clipboard is restored when present; temporary text is cleared where the Android version supports it.
+- Event announcements are opt-in. Say "event alerts on" to enable local battery/charging announcements and open Android Notification access settings; grant JARVIS access there for notification announcements. Say "event alerts off" to disable them. Notifications stay on-device and are filtered for financial/authentication content; announcements require the JARVIS voice session to be active.
+- The "undo last action" voice command performs Android Back and stores a short correction hint for the next Agent task. It is a one-step navigation undo, not a general reversal of messages, purchases, or arbitrary app data.
+- The wake-word follow-up window now expires after 15 seconds of inactivity and returns to wake-word gating. SpeechRecognizer is not shut down because this build uses it as the wake-word detection path when the alternate Ear engine is unavailable.
+- When Screen Sharing is already active, regular text and voice turns can include the current protected-screen-checked JPEG in the multimodal model request. Camera capture via CameraX is not included in this change; it needs a separate foreground camera permission and capture UI.
+- Truncated provider JSON is parsed for recoverable spoken fields. If a response still cannot be parsed, the chat shows a short readable format-error message instead of displaying raw JSON.
