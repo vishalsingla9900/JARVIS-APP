@@ -8,7 +8,7 @@ import android.content.IntentFilter
 /** Opt-in system events; never forwards notification or battery data to a cloud provider. */
 class EventTriggerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (!Brain.flag("event_triggers", false)) return
+        if (!Brain.flag("event_triggers", false) || !Brain.on) return
         when (intent?.action) {
             Intent.ACTION_BATTERY_LOW -> Brain.say("Phone की battery low है।")
             Intent.ACTION_POWER_CONNECTED -> Brain.say("Phone charging पर लग गया है।")
@@ -31,8 +31,10 @@ class JarvisNotificationListener : android.service.notification.NotificationList
     private val sensitive = Regex("(?i)(otp|one.time|verification code|password|passcode|upi|bank|payment|transaction|cvv|pin|पासवर्ड|ओटीपी|बैंक|भुगतान)")
 
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
-        if (sbn == null || !Brain.flag("event_triggers", false)) return
+        if (sbn == null || !Brain.flag("event_triggers", false) || !Brain.on) return
         if (sbn.packageName == packageName || sbn.isOngoing || (sbn.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0) return
+        val sourcePackage = sbn.packageName.lowercase()
+        if (listOf("bank", "upi", "paytm", "phonepe", "gpay", "wallet", "authenticator").any { sourcePackage.contains(it) }) return
         val title = sbn.notification.extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val body = sbn.notification.extras?.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
         if (title.isBlank() && body.isBlank()) return
