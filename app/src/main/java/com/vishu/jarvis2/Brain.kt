@@ -262,6 +262,20 @@ object Brain {
         }
     }
 
+    /** Supplies screen text only when privacy permits, and explicit blockers otherwise. */
+    private fun screenContextForPrompt(): String? {
+        if (!flag("privacy_screen_context", true)) return null
+        val service = JarvisService.i
+            ?: return "(SCREEN CONTEXT UNAVAILABLE: Android Phone control/Accessibility service is not connected. Do not guess screen contents.)"
+        if (service.isPrivateScreen()) {
+            return "(SCREEN CONTEXT BLOCKED: the current screen is protected or sensitive. Do not infer or guess its contents.)"
+        }
+        val text = service.screenText()?.trim()
+        return if (text.isNullOrEmpty()) {
+            "(SCREEN TEXT UNAVAILABLE: the current app exposes no readable accessibility text. Do not guess.)"
+        } else text.take(6000)
+    }
+
     private fun realtimeContext(): String = buildString {
         append(mem())
         append("\\nPreferred conversation style: ").append(JarvisPersona.style(app))
@@ -427,7 +441,7 @@ object Brain {
                 if (plan.kind == "chat") {
                     val assistantId = AssistantProfiles.activeId(app)
                     ensureHistoryProfile(assistantId)
-                    val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
+                    val screen = screenContextForPrompt()
                     val memory = JarvisMemory.promptContext(app, assistantId, "(voice message)") + "\n" + connectorPromptContext()
                     try {
                         val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId)
@@ -624,7 +638,7 @@ object Brain {
             try {
                 ensureHistoryProfile(assistantId)
                 addHistory("user", prompt)
-                val screen = if (flag("privacy_screen_context", true)) JarvisService.i?.screenText() else null
+                val screen = screenContextForPrompt()
                 val memory = JarvisMemory.promptContext(app, assistantId, prompt) + "\n" + connectorPromptContext()
                 val directSearchQuery = directWebsiteSearchQuery(prompt)
                 val raw = if (directSearchQuery != null) {
