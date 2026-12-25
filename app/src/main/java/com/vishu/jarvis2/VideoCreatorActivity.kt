@@ -128,6 +128,10 @@ class VideoCreatorActivity : Activity() {
         trackActions.addView(button("Color") { showColorGradeDialog() }, params(0, dp(40), 1f))
         root.addView(trackActions)
 
+        val deviceActions = row()
+        deviceActions.addView(button("Device & Export Readiness") { showDeviceCapabilities() }, params(-1, dp(40)))
+        root.addView(deviceActions)
+
         trackList = column().apply { setPadding(0, dp(4), 0, dp(4)) }
         root.addView(trackList)
 
@@ -446,6 +450,41 @@ class VideoCreatorActivity : Activity() {
             trimStart.setText(""); trimEnd.setText("")
         }
         status.text = "${clips.size} video · ${audioClips.size} audio · ${seconds(maxOf(clips.maxOfOrNull { it.timelineEndMs } ?: 0L, audioClips.maxOfOrNull { it.timelineEndMs } ?: 0L))}s project · Autosaved"
+    }
+
+    private fun showDeviceCapabilities() {
+        status.text = "Checking local CPU, memory, thermal and codec capabilities…"
+        thread(name = "jarvis-device-capability-scan") {
+            val result = runCatching { VideoDeviceCapabilities.inspect(this) }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                result.onSuccess { device ->
+                    val encoders = device.encoders.take(8).joinToString("\n") { encoder ->
+                        val kind = if (encoder.hardwareAccelerated) "hardware" else "software"
+                        "• ${encoder.name} · ${encoder.mimeType} · $kind · ${encoder.maxWidth}×${encoder.maxHeight} @ ${encoder.maxFrameRate}fps"
+                    }.ifBlank { "No video encoder was reported by Android." }
+                    val profiles = device.profiles.joinToString("\n") { "• ${it.label}" }.ifBlank { "No listed H.264 profile is fully supported." }
+                    val recommended = device.recommendedProfile?.label ?: "No safe automatic recommendation"
+                    val message = buildString {
+                        append("CPU cores: ${device.cpuCores}\n")
+                        append("ABIs: ${device.supportedAbis.joinToString()}\n")
+                        append("RAM: ${VideoDeviceCapabilities.formatBytes(device.availableRamBytes)} free / ${VideoDeviceCapabilities.formatBytes(device.totalRamBytes)} total\n")
+                        append("Low-memory signal: ${if (device.lowMemory) "Yes" else "No"}\n")
+                        append("App storage available: ${VideoDeviceCapabilities.formatBytes(device.availableStorageBytes)}\n")
+                        append("Thermal state: ${device.thermalStatus}\n\n")
+                        append("Supported H.264 export profiles:\n$profiles\n\n")
+                        append("Suggested starting profile: $recommended\n\n")
+                        append("Video encoders:\n$encoders\n\n")
+                        append("Android selects the actual codec at export time. This report stays on this device and is not uploaded.")
+                    }
+                    status.text = "Device scan complete · ${device.encoders.size} video encoder(s) detected"
+                    AlertDialog.Builder(this).setTitle("Device & Export Readiness").setMessage(message).setPositiveButton("Close", null).show()
+                }.onFailure { error ->
+                    status.text = "Device scan unavailable · ${error.message ?: "unknown error"}"
+                    toast("Could not inspect device capabilities")
+                }
+            }
+        }
     }
 
     private fun showTextOverlayDialog() {
