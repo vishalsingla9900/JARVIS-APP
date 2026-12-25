@@ -158,10 +158,11 @@ object VideoProjectStore {
         return read(file) ?: read(File(directory(context), "$id.json.bak"))
     }
 
-    private fun read(file: File): VideoProject? = try {
-        if (!file.exists()) return null
-        decode(JSONObject(file.readText(Charsets.UTF_8)))
-    } catch (_: Exception) { null }
+    private fun read(file: File): VideoProject? {
+        return try {
+            if (!file.exists()) null else decode(JSONObject(file.readText(Charsets.UTF_8)))
+        } catch (_: Exception) { null }
+    }
 
     private fun encode(project: VideoProject) = JSONObject().apply {
         put("formatVersion", FORMAT_VERSION)
