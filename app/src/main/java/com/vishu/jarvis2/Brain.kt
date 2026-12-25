@@ -126,7 +126,7 @@ object Brain {
         if (!flag("wake", false)) return
         awake = true
         main.removeCallbacks(wakeTimeout)
-        main.postDelayed(wakeTimeout, 30000L)
+        main.postDelayed(wakeTimeout, 15000L)
     }
     private val prox = object : SensorEventListener {
         override fun onSensorChanged(e: SensorEvent) {
@@ -444,7 +444,8 @@ object Brain {
                     val screen = screenContextForPrompt()
                     val memory = JarvisMemory.promptContext(app, assistantId, "(voice message)") + "\n" + connectorPromptContext()
                     try {
-                        val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId)
+                        val frame = if (ScreenShareService.active && JarvisService.i?.isPrivateScreen() == false) ScreenShareService.latestJpeg?.copyOf() else null
+                        val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId, image = frame)
                         val j = Llm.parse(raw)
                         val h = j?.optString("heard", "") ?: ""
                         val say = j?.optString("say", "") ?: ""
@@ -646,11 +647,12 @@ object Brain {
                         .put("display", "वेबसाइट खोज रहा हूँ…")
                         .put("actions", JSONArray().put(JSONObject().put("type", "web_search").put("arg", directSearchQuery))).toString()
                 } else {
-                    Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId)
+                    val frame = if (ScreenShareService.active && JarvisService.i?.isPrivateScreen() == false) ScreenShareService.latestJpeg?.copyOf() else null
+                    Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, image = frame)
                 }
                 val j = Llm.parse(raw)
-                val say = if (j == null) raw else j.optString("say", "").ifBlank { "Okay" }
-                val display = if (j == null) raw else j.optString("display", "").ifBlank { say }
+                val say = if (j == null) "माफ़ करना, जवाब का फ़ॉर्मेट सही नहीं आया। एक बार फिर पूछो।" else j.optString("say", "").ifBlank { "Okay" }
+                val display = if (j == null) say else j.optString("display", "").ifBlank { say }
                 val mood = normalizedReplyMood(j?.optString("mood", "friendly"))
                 runActs(j?.optJSONArray("actions")) { results, agentReply ->
                     if (agentReply != null) {
@@ -666,7 +668,7 @@ object Brain {
                             val synthesisPrompt = "SYNTHESIS ONLY: Do not run another web search or perform actions. The user asked: $prompt\n\nUse the following live search results and page text to answer the user's request. Prefer information from pages marked as actually read, distinguish unavailable pages, compare evidence where useful, and include the exact source URLs as citations for factual claims. Do not repeat raw page dumps.\n\n$results"
                             val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, allowTools = false)
                             val finalJson = Llm.parse(finalRaw)
-                            val finalSay = if (finalJson == null) finalRaw else finalJson.optString("say", "").ifBlank { say }
+                            val finalSay = if (finalJson == null) "वेब स्रोत मिल गए हैं, लेकिन जवाब को व्यवस्थित नहीं कर पाया।" else finalJson.optString("say", "").ifBlank { say }
                             val finalDisplay = finalJson?.optString("display", "")?.ifBlank { finalSay } ?: finalSay
                             val finalMood = normalizedReplyMood(finalJson?.optString("mood", mood) ?: mood)
                             addHistory("model", finalDisplay)
