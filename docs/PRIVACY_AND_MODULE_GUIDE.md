@@ -97,3 +97,13 @@ For the most private operation, disable screen-text sharing and memory, use an o
 - Android Network Security Configuration: https://developer.android.com/privacy-and-security/security-config
 
 The Android API reference marks the dedicated on-device recognizer APIs as available from API level 31. Android Keystore keeps key material non-exportable where supported by the device. Network Security Configuration provides the platform-level cleartext-traffic opt-out used by this app.
+
+
+## Pro upgrade implementation notes
+- Accessibility clicks now retry by re-resolving the same visible label and, at most once, scrolling the current scrollable viewport before another label lookup. This is bounded recovery, not an unlimited retry loop.
+- Text entry tries ACTION_SET_TEXT first, then ACTION_PASTE through ClipboardManager for editable, visible, non-password nodes. The previous clipboard is restored when present; temporary text is cleared where the Android version supports it.
+- Event announcements are opt-in. Say "event alerts on" to enable local battery/charging announcements and open Android Notification access settings; grant JARVIS access there for notification announcements. Say "event alerts off" to disable them. Notifications stay on-device and are filtered for financial/authentication content; announcements require the JARVIS voice session to be active.
+- The "undo last action" voice command performs Android Back and stores a short correction hint for the next Agent task. It is a one-step navigation undo, not a general reversal of messages, purchases, or arbitrary app data.
+- The wake-word follow-up window now expires after 15 seconds of inactivity and returns to wake-word gating. SpeechRecognizer is not shut down because this build uses it as the wake-word detection path when the alternate Ear engine is unavailable.
+- When Screen Sharing is already active, regular text and voice turns can include the current protected-screen-checked JPEG in the multimodal model request. Camera capture via CameraX is not included in this change; it needs a separate foreground camera permission and capture UI.
+- Truncated provider JSON is parsed for recoverable spoken fields. If a response still cannot be parsed, the chat shows a short readable format-error message instead of displaying raw JSON.
