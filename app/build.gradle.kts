@@ -20,7 +20,7 @@ check(hasStableSigning) {
 
 android {
     namespace = "com.vishu.jarvis2"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.vishu.jarvis2"
