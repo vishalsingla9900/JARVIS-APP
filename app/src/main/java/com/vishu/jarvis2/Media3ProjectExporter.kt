@@ -56,7 +56,9 @@ class Media3ProjectExporter(
         val activeVideoTracks = project.tracks
             .filter { it.type == TimelineTrackType.VIDEO && !it.muted }
             .sortedBy { it.order }
-        val compositorTrackOrder = activeVideoTracks.sortedByDescending { it.order }
+        val compositorTrackOrder = activeVideoTracks
+            .filter { track -> project.clips.any { it.trackId == track.id } }
+            .sortedByDescending { it.order }
         val videoSequences = compositorTrackOrder.mapNotNull { track ->
             val clips = project.clips.filter { it.trackId == track.id }.sortedBy { it.timelineStartMs }
             if (clips.isEmpty()) return@mapNotNull null
