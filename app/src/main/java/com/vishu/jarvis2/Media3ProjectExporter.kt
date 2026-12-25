@@ -11,6 +11,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.RelativeSizeSpan
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.Size
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.effect.Brightness
@@ -19,6 +20,7 @@ import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.OverlaySettings
 import androidx.media3.effect.TextOverlay
+import androidx.media3.effect.VideoCompositorSettings
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -54,7 +56,8 @@ class Media3ProjectExporter(
         val activeVideoTracks = project.tracks
             .filter { it.type == TimelineTrackType.VIDEO && !it.muted }
             .sortedBy { it.order }
-        val videoSequences = activeVideoTracks.mapNotNull { track ->
+        val compositorTrackOrder = activeVideoTracks.sortedByDescending { it.order }
+        val videoSequences = compositorTrackOrder.mapNotNull { track ->
             val clips = project.clips.filter { it.trackId == track.id }.sortedBy { it.timelineStartMs }
             if (clips.isEmpty()) return@mapNotNull null
             validateNoOverlap(clips.map { it.timelineStartMs to it.durationMs }, "Video track ${track.name}")
@@ -109,6 +112,29 @@ class Media3ProjectExporter(
         sequences.addAll(embeddedAudioSequences)
         sequences.addAll(audioSequences)
         val compositionBuilder = Composition.Builder(sequences)
+        if (videoSequences.size > 1) {
+            val videoInputCount = videoSequences.size
+            compositionBuilder.setVideoCompositorSettings(object : VideoCompositorSettings {
+                override fun getOutputSize(inputSizes: List<Size>): Size = inputSizes.last()
+
+                override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
+                    if (inputId == videoInputCount - 1) return OverlaySettings.Builder().build()
+                    val anchors = arrayOf(
+                        0.66f to 0.66f,
+                        0.66f to -0.66f,
+                        -0.66f to 0.66f,
+                        -0.66f to -0.66f
+                    )
+                    val anchor = anchors[inputId % anchors.size]
+                    val scale = if (videoInputCount <= 3) 0.38f else 0.27f
+                    return OverlaySettings.Builder()
+                        .setScale(scale, scale)
+                        .setOverlayFrameAnchor(0f, 0f)
+                        .setBackgroundFrameAnchor(anchor.first, anchor.second)
+                        .build()
+                }
+            })
+        }
         if (audioSequences.isNotEmpty() || embeddedAudioSequences.isNotEmpty()) {
             compositionBuilder.experimentalSetForceAudioTrack(true)
         }
