@@ -61,10 +61,14 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
     val canRedo: Boolean get() = redoStack.isNotEmpty()
 
     private fun normalize(project: VideoProject): VideoProject {
-        val tracks = if (project.tracks.isEmpty()) {
+        val suppliedTracks = if (project.tracks.isEmpty()) {
             listOf(TimelineTrack(id = "video-1", name = "Video 1", type = TimelineTrackType.VIDEO))
-        } else project.tracks.mapIndexed { index, track -> track.copy(order = index) }
-        val defaultVideoTrack = tracks.firstOrNull { it.type == TimelineTrackType.VIDEO }?.id ?: "video-1"
+        } else project.tracks
+        val tracks = suppliedTracks.mapIndexed { index, track -> track.copy(order = index) }.let { ordered ->
+            if (ordered.any { it.type == TimelineTrackType.VIDEO }) ordered
+            else ordered + TimelineTrack(id = "video-1", name = "Video 1", type = TimelineTrackType.VIDEO, order = ordered.size)
+        }
+        val defaultVideoTrack = tracks.first { it.type == TimelineTrackType.VIDEO }.id
         val validIds = tracks.mapTo(HashSet()) { it.id }
         val clips = project.clips.map { clip ->
             clip.copy(trackId = if (clip.trackId in validIds) clip.trackId else defaultVideoTrack)
@@ -185,8 +189,7 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
 
     fun move(clipId: String, offset: Int) {
         val from = projectState.clips.indexOfFirst { it.id == clipId }
-        val to = from + offset
-        if (from < 0 || to !in projectState.clips.indices) return
+        if (from < 0) return
         val clip = projectState.clips[from]
         if (track(clip.trackId)?.locked == true) return
         val sameTrackItems = clipsOnTrack(clip.trackId)
