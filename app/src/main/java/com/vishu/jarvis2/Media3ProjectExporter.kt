@@ -202,7 +202,6 @@ class Media3ProjectExporter(
                 val localEndUs = (overlay.endMs - clip.timelineStartMs).coerceAtMost(clip.durationMs) * 1_000L
                 object : TextOverlay() {
                     override fun getText(presentationTimeUs: Long): SpannableString {
-                        if (presentationTimeUs < localStartUs || presentationTimeUs >= localEndUs) return SpannableString("")
                         return SpannableString(overlay.text).apply {
                             setSpan(ForegroundColorSpan(overlay.colorArgb), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                             setSpan(StyleSpan(Typeface.BOLD), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -210,8 +209,10 @@ class Media3ProjectExporter(
                         }
                     }
                     override fun getOverlaySettings(presentationTimeUs: Long): androidx.media3.effect.OverlaySettings {
+                        val visible = presentationTimeUs >= localStartUs && presentationTimeUs < localEndUs
                         return StaticOverlaySettings.Builder()
-                             .setBackgroundFrameAnchor(0f, 1f - overlay.verticalPosition * 2f)
+                            .setAlphaScale(if (visible) 1f else 0f)
+                            .setBackgroundFrameAnchor(0f, 1f - overlay.verticalPosition * 2f)
                             .setOverlayFrameAnchor(0f, 0f)
                             .build()
                     }
