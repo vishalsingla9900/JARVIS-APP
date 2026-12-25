@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - "cloudflare/jarvis-auth-api/**"
+      - "cloudflare/jarvis-ai-brain/**"
       - ".github/workflows/worker-tests.yml"
   pull_request:
     paths:
@@ -27,3 +28,17 @@ jobs:
       - name: Run auth and Google access tests
         run: npm test
         working-directory: cloudflare/jarvis-auth-api
+
+  ai-brain-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check AI Brain Worker syntax
+        run: node --check worker.js
+        working-directory: cloudflare/jarvis-ai-brain
+      - name: Run AI Brain Worker tests
+        run: node --test
+        working-directory: cloudflare/jarvis-ai-brain
