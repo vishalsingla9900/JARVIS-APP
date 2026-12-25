@@ -297,11 +297,11 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
         return out.ifEmpty { listOf(primary) }
     }
 
-    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app), allowTools: Boolean = true): String {
+    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app), allowTools: Boolean = true, image: ByteArray? = null): String {
         val sys = system(known, friendly, autosend, assistantId)
         var last: Exception? = null
         for (candidate in routedConfigs(c, wav != null)) {
-            try { return retry(candidate) { m -> run(candidate, m, sys, hist, screen, wav, allowTools = allowTools) } }
+            try { return retry(candidate) { m -> run(candidate, m, sys, hist, screen, wav, image, allowTools = allowTools) } }
             catch (e: Exception) { last = e }
         }
         throw last ?: Exception("No connected AI provider is available")
@@ -669,6 +669,24 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
                         }
                     }
                 }
+            }
+        }
+        // A provider may truncate a JSON reply mid-string (for example at the output-token limit).
+        // Recover the speakable fields so raw JSON is never shown to the user as a chat answer.
+        fun partialString(key: String): String {
+            val match = Regex("\\\""+Regex.escape(key)+"\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)").find(raw) ?: return ""
+            val encoded = match.groupValues[1]
+            return try { JSONObject("{\\\"v\\\":\\\"$encoded\\\"}").optString("v") }
+            catch (_: Exception) { encoded.replace("\\\\n", "\\n").replace("\\\\\"", "\\\"").replace("\\\\\\\\", "\\\\") }
+        }
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("{") || trimmed.startsWith("```")) {
+            val say = partialString("say")
+            val display = partialString("display").ifBlank { say }
+            val heard = partialString("heard")
+            if (say.isNotBlank() || display.isNotBlank() || heard.isNotBlank()) {
+                return JSONObject().put("heard", heard).put("say", say.ifBlank { display })
+                    .put("display", display.ifBlank { say }).put("mood", "friendly").put("actions", JSONArray())
             }
         }
         return null
