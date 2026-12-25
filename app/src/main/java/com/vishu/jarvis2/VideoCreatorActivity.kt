@@ -175,6 +175,10 @@ class VideoCreatorActivity : Activity() {
         val actions = row()
         actions.addView(button("Split at playhead") { splitAtPlayhead() }, params(0, dp(48), 1f))
         actions.addView(button("Export full project") { beginProjectExport() }, params(0, dp(48), 1f))
+        actions.addView(button("Cancel export") {
+            val active = projectExporter
+            if (active == null) toast("No project export is running") else active.cancel()
+        }, params(0, dp(48), 1f))
         root.addView(actions)
         status = label("Ready · Projects autosave after every edit", 11f, 0xFF9BA7B8.toInt()).apply {
             setPadding(dp(4), dp(8), dp(4), dp(2))
