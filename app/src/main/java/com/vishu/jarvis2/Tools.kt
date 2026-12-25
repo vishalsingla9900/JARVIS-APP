@@ -240,13 +240,67 @@ object Tools {
         setTimer(s, p.getOrElse(1) { "" }.trim()); return ""
     }
 
+    private fun normalizeAppName(value: String): String =
+        value.lowercase(Locale.ROOT)
+            .replace(Regex("\b(app|application)\b", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("[^\p{L}\p{N}]"), "")
+            .trim()
+
+    private fun appNameSimilarity(a: String, b: String): Double {
+        if (a.isBlank() || b.isBlank()) return 0.0
+        if (a == b) return 1.0
+        if (a.startsWith(b) || b.startsWith(a)) {
+            val shorter = minOf(a.length, b.length).toDouble()
+            val longer = maxOf(a.length, b.length).toDouble()
+            return 0.88 + 0.12 * shorter / longer
+        }
+        val previous = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            var diagonal = previous[0]
+            previous[0] = i + 1
+            for (j in b.indices) {
+                val above = previous[j + 1]
+                previous[j + 1] = minOf(
+                    previous[j + 1] + 1,
+                    previous[j] + 1,
+                    diagonal + if (a[i] == b[j]) 0 else 1
+                )
+                diagonal = above
+            }
+        }
+        return 1.0 - previous[b.length].toDouble() / maxOf(a.length, b.length)
+    }
+
+    /** Resolve any installed launcher app by exact label first, then safe fuzzy matching. */
     fun openApp(name: String): Boolean {
         val pm = ctx().packageManager
-        val n = name.trim().removeSuffix(" app")
-        val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-        val r = apps.firstOrNull { it.loadLabel(pm).toString().equals(n, true) } ?: apps.firstOrNull { it.loadLabel(pm).toString().contains(n, true) }
-        val i = r?.let { pm.getLaunchIntentForPackage(it.activityInfo.packageName) } ?: return false
-        launch(i); return true
+        val query = normalizeAppName(name)
+        if (query.isBlank()) return false
+        val apps = pm.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+        ).distinctBy { it.activityInfo.packageName }
+        val ranked = apps.mapNotNull { info ->
+            val label = info.loadLabel(pm)?.toString().orEmpty()
+            val normalized = normalizeAppName(label)
+            if (normalized.isBlank()) null else Triple(info, label, appNameSimilarity(query, normalized))
+        }.sortedByDescending { it.third }
+        val best = ranked.firstOrNull() ?: return false
+        val second = ranked.getOrNull(1)
+        // Refuse close fuzzy ties rather than opening the wrong installed app.
+        if (best.third < 0.72 || (second != null && best.third - second.third < 0.07 && best.third < 0.96)) {
+            val contains = ranked.firstOrNull { (_, label, _) ->
+                val candidate = normalizeAppName(label)
+                candidate.contains(query) || query.contains(candidate)
+            }
+            if (contains == null || (second != null && best.third - second.third < 0.035)) return false
+            val launchInfo = contains.first
+            val intent = pm.getLaunchIntentForPackage(launchInfo.activityInfo.packageName) ?: return false
+            launch(intent)
+            return true
+        }
+        val intent = pm.getLaunchIntentForPackage(best.first.activityInfo.packageName) ?: return false
+        launch(intent)
+        return true
     }
 
     // ---------- contacts, calls, messages ----------
