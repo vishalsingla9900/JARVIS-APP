@@ -82,10 +82,21 @@ class JarvisService : AccessibilityService() {
     }
 
     fun tap(label: String): Boolean {
+        if (label.isBlank()) return false
         val root = safe(rootInActiveWindow) ?: return false
-        var n = root.findAccessibilityNodeInfosByText(label).firstOrNull() ?: return false
-        while (!n.isClickable) n = n.parent ?: return false
-        return n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val direct = try { root.findAccessibilityNodeInfosByText(label).firstOrNull { it.isVisibleToUser && !it.isPassword } } catch (_: Exception) { null }
+        if (direct != null && clickNode(direct)) return true
+        // Fallback for minor label differences (case, punctuation, accessibility wording).
+        val query = label.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+        if (query.isBlank()) return false
+        val snap = snapshot() ?: return false
+        val matches = snap.nodes.filter { node ->
+            val value = (node.text ?: node.contentDescription ?: "").toString()
+                .lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+            value.isNotBlank() && (value == query || value.contains(query) || query.contains(value))
+        }
+        if (matches.size != 1) return false
+        return clickNode(matches.first())
     }
 
     class Snap(val text: String, val nodes: List<AccessibilityNodeInfo>, val pkg: String)
@@ -112,9 +123,22 @@ class JarvisService : AccessibilityService() {
     }
 
     fun clickNode(n: AccessibilityNodeInfo): Boolean {
+        if (!n.isVisibleToUser || n.isPassword) return false
         var x: AccessibilityNodeInfo? = n
         while (x != null && !x.isClickable) x = x.parent
-        return x?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
+        if (x?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return true
+        // Last-resort coordinate fallback uses the live accessibility bounds, never guessed coordinates.
+        if (Build.VERSION.SDK_INT < 24) return false
+        val bounds = Rect()
+        (x ?: n).getBoundsInScreen(bounds)
+        if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
+        val cx = bounds.exactCenterX()
+        val cy = bounds.exactCenterY()
+        val path = Path().apply { moveTo(cx, cy); lineTo(cx, cy) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 90L))
+            .build()
+        return dispatchGesture(gesture, null, null)
     }
 
     fun setNodeText(n: AccessibilityNodeInfo, text: String): Boolean {
