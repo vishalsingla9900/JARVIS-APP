@@ -51,10 +51,12 @@
 - Timeline audio preview schedules overlapping audio clips against project time using independent Android MediaPlayer instances; trim in/out, track mute, and per-clip gain are applied during preview.
 - Video preview for the selected source clip.
 - MP4 export of the selected clip using Android MediaExtractor and MediaMuxer.
+- Full-project MP4 export pipeline added with AndroidX Media3 Transformer: sequential video clips are encoded into one output and enabled audio-track sequences are mixed by the composition renderer.
+- Full-project export validates that clips in each included track are edge-to-edge; it rejects gaps/overlaps rather than silently shifting media. Per-clip gain automation, non-contiguous audio gaps, simultaneous video-track compositing, text/effect timeline rendering, and color grading are still being integrated.
 
 ### Not yet implemented
-- Full multi-clip timeline render/export; current export is explicitly for the selected clip.
-- Audio clip import, project storage, track placement, basic metadata editing, gain controls, decoded-PCM waveform display, and synchronized overlapping audio timeline preview are implemented; audio mixing into the final project render is not yet implemented.
+- Full multi-clip timeline render/export is now available for edge-to-edge video clips on the enabled video timeline; arbitrary timeline gaps/overlaps and simultaneous multi-video-track compositing remain pending.
+- Audio clip import, project storage, track placement, gain controls, decoded-PCM waveform display, and synchronized overlapping audio timeline preview are implemented. Media3 composition now mixes enabled audio-track sequences into the final project render; per-clip gain automation and audio timeline gaps are pending.
 - Text/effect tracks remain structural scaffolding; text/effect clip items and visual timeline gestures are not yet implemented.
 - Real-time GPU effect graph, transitions, chroma key, compositing, LUT/color tools.
 - Audio waveform/beat detection and audio processing.
