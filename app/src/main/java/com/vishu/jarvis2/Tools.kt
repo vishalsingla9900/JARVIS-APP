@@ -32,6 +32,16 @@ object Tools {
     fun granted(p: String) = ctx().checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     fun toast(t: String) { ui.post { Toast.makeText(ctx(), t, Toast.LENGTH_LONG).show() } }
 
+    private fun quickGlobal(action: String, success: String): String {
+        val service = JarvisService.i ?: return "Phone control चालू करो, तभी यह command चलेगी।"
+        return if (service.global(action)) success else "यह system action अभी नहीं चल पाया।"
+    }
+
+    private fun quickSwipe(direction: String): String {
+        val service = JarvisService.i ?: return "Phone control चालू करो, तभी यह gesture चलेगा।"
+        return if (service.swipe(direction)) "ठीक है।" else "यह swipe अभी नहीं हो पाया।"
+    }
+
     fun launch(i: Intent) {
         ui.post {
             try { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); (JarvisService.i ?: ctx()).startActivity(i) }
@@ -46,6 +56,17 @@ object Tools {
         val short = l.length <= 30
         if (short && has(l, "^(pause listening|stop listening|listening band|सुनना बंद)")) return Brain.pause()
         if (short && has(l, "^(bas|stop|never ?mind|ruk|ruko|chup|बस|रुको|रुक|चुप)(\\s|$)")) { Agent.stop(); return "" }
+        if (short && has(l, "^(back|go back|peeche|pichhe|वापस|पीछे)$")) return quickGlobal("back", "पीछे वाले पेज पर आ गया।")
+        if (short && has(l, "^(home|go home|home screen|होम|होम स्क्रीन)$")) return quickGlobal("home", "होम स्क्रीन पर आ गया।")
+        if (short && has(l, "^(recents|recent apps|recent app|हाल के ऐप्स)$")) return quickGlobal("recents", "Recent apps खोल दिए।")
+        if (short && has(l, "^(scroll up|upar scroll|ऊपर स्क्रॉल)$")) return quickSwipe("up")
+        if (short && has(l, "^(scroll down|neeche scroll|नीचे स्क्रॉल)$")) return quickSwipe("down")
+        if (short && has(l, "^(scroll|स्क्रॉल)$")) {
+            val service = JarvisService.i ?: return "Phone control चालू करो, तभी scroll कर पाऊँगा।"
+            return if (service.scroll()) "नीचे scroll कर दिया।" else "इस स्क्रीन पर scroll करने लायक जगह नहीं मिली।"
+        }
+        if (short && has(l, "^(swipe left|बाएँ स्वाइप)$")) return quickSwipe("left")
+        if (short && has(l, "^(swipe right|दाएँ स्वाइप)$")) return quickSwipe("right")
         if (has(l, "torch|flashlight|टॉर्च|फ्लैशलाइट|टार्च")) return torch(l)
         if (has(l, "volume|वॉल्यूम|आवाज|awaaz|mute|म्यूट|silent|साइलेंट")) volume(l)?.let { return it }
         if (has(l, "music|gaana|gana|song|गाना|गाने|म्यूजिक") && !has(l, "youtube|spotify|saavn|wynk") && has(l, "pause|resume|next|skip|agla|previous|pichla|रोक|अगला|पिछला|बंद|band|stop|^play (the )?(music|song|gaana)|(music|gaana|गाना) (play|chalu|चला)")) return music(l)
