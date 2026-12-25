@@ -59,6 +59,9 @@ class Media3ProjectExporter(
         val compositorTrackOrder = activeVideoTracks
             .filter { track -> project.clips.any { it.trackId == track.id } }
             .sortedByDescending { it.order }
+        val baseTrack = compositorTrackOrder.last()
+        val baseClip = project.clips.filter { it.trackId == baseTrack.id }.minBy { it.timelineStartMs }
+        val baseVideoSize = readVideoSize(baseClip)
         val videoSequences = compositorTrackOrder.mapNotNull { track ->
             val clips = project.clips.filter { it.trackId == track.id }.sortedBy { it.timelineStartMs }
             if (clips.isEmpty()) return@mapNotNull null
@@ -67,7 +70,7 @@ class Media3ProjectExporter(
             var cursorMs = 0L
             clips.forEach { clip ->
                 if (clip.timelineStartMs > cursorMs) {
-                    items += buildBlackGapItem(clip.timelineStartMs - cursorMs)
+                    items += buildBlackGapItem(clip.timelineStartMs - cursorMs, baseVideoSize.first, baseVideoSize.second)
                 }
                 items += buildVideoItem(project, clip)
                 cursorMs = clip.timelineEndMs
@@ -187,10 +190,28 @@ class Media3ProjectExporter(
         transformer?.start(composition, temp.absolutePath)
     }
 
-    private fun buildBlackGapItem(durationMs: Long): EditedMediaItem {
+    private fun readVideoSize(clip: VideoClip): Pair<Int, Int> {
+        val retriever = android.media.MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, Uri.parse(clip.sourceUri))
+            var width = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 1920
+            var height = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 1080
+            val rotation = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            if (rotation == 90 || rotation == 270) { val swap = width; width = height; height = swap }
+            width = width.coerceIn(16, 3840)
+            height = height.coerceIn(16, 3840)
+            width to height
+        } catch (_: Exception) {
+            1920 to 1080
+        } finally {
+            try { retriever.release() } catch (_: Exception) { }
+        }
+    }
+
+    private fun buildBlackGapItem(durationMs: Long, width: Int, height: Int): EditedMediaItem {
         require(durationMs > 0L) { "Video gap duration must be positive" }
         val file = blackFrameFile ?: File(context.cacheDir, "jarvis-black-frame.png").also { target ->
-            val bitmap = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             try {
                 bitmap.eraseColor(Color.BLACK)
                 FileOutputStream(target).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
