@@ -14,7 +14,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-/** Self-update from GitHub Releases, plus a small remote.json that changes prompts and skills with no reinstall. */
+/** Self-update from a tiny raw-GitHub manifest, plus remote.json for prompts and skills. */
 object Updater {
     const val OWNER = "vishalsingla9900"
     const val REPO = "JARVIS-APP"
@@ -25,9 +25,16 @@ object Updater {
 
     private fun get(u: String): String {
         val c = URL(u).openConnection() as HttpURLConnection
-        c.connectTimeout = 10000; c.readTimeout = 20000; c.setRequestProperty("User-Agent", "jarvis-app")
-        if (c.responseCode !in 200..299) throw Exception("HTTP " + c.responseCode)
-        return c.inputStream.bufferedReader().readText()
+        c.connectTimeout = 10000
+        c.readTimeout = 20000
+        c.setRequestProperty("User-Agent", "jarvis-app")
+        c.setRequestProperty("Cache-Control", "no-cache")
+        try {
+            if (c.responseCode !in 200..299) throw Exception("HTTP " + c.responseCode)
+            return c.inputStream.bufferedReader().readText()
+        } finally {
+            c.disconnect()
+        }
     }
 
     fun current(ctx: Context): Long = try {
@@ -47,48 +54,26 @@ object Updater {
         }
     }
 
-    /** True when a newer APK exists in the latest GitHub release. Call off the main thread. */
+    /** Read a cache-busted manifest from raw.githubusercontent.com; no GitHub API/rate limit required. */
     fun check(ctx: Context): Boolean {
-        // GitHub's /releases/latest can briefly point to an older build when
-        // several Actions runs publish concurrently. Inspect recent releases
-        // and select the highest numeric build tag instead of trusting publish order.
-        val releases = JSONArray(get("https://api.github.com/repos/$OWNER/$REPO/releases?per_page=30"))
-        var best: JSONObject? = null
-        var bestVersion = 0L
-        for (i in 0 until releases.length()) {
-            val release = releases.optJSONObject(i) ?: continue
-            if (release.optBoolean("draft", false) || release.optBoolean("prerelease", false)) continue
-            val tag = release.optString("tag_name", "")
-            val version = Regex("(\\d+)$").find(tag)?.groupValues?.get(1)?.toLongOrNull() ?: continue
-            if (version > bestVersion) {
-                val assets = release.optJSONArray("assets") ?: JSONArray()
-                var hasApk = false
-                for (aIndex in 0 until assets.length()) {
-                    if (assets.optJSONObject(aIndex)?.optString("name") == "app-debug.apk") {
-                        hasApk = true
-                        break
-                    }
-                }
-                if (hasApk) {
-                    best = release
-                    bestVersion = version
-                }
-            }
+        val manifestUrl = "https://raw.githubusercontent.com/$OWNER/$REPO/main/update.json?ts=" + System.currentTimeMillis()
+        val j = JSONObject(get(manifestUrl))
+        val version = j.optLong("version", 0L)
+        val url = j.optString("apkUrl", "")
+        val digest = j.optString("sha256", "").lowercase()
+        if (version <= 0L) throw Exception("Update manifest has an invalid build number.")
+        val expectedPrefix = "https://github.com/$OWNER/$REPO/releases/download/build-$version/"
+        if (!url.startsWith(expectedPrefix) || !url.endsWith("/app-debug.apk")) {
+            throw Exception("Update manifest contains an invalid APK URL.")
         }
-        val j = best ?: throw Exception("No published JARVIS APK release found.")
-        val assets = j.optJSONArray("assets") ?: JSONArray()
-        var url = ""
-        var digest = ""
-        for (i in 0 until assets.length()) {
-            val a = assets.getJSONObject(i)
-            if (a.optString("name") == "app-debug.apk") {
-                url = a.optString("browser_download_url")
-                digest = a.optString("digest").removePrefix("sha256:").lowercase()
-                break
-            }
+        if (!digest.matches(Regex("[0-9a-f]{64}"))) {
+            throw Exception("Update manifest has an invalid APK checksum.")
         }
-        newVersion = bestVersion; apkUrl = url; apkSha256 = digest; notes = j.optString("name", "")
-        return url.isNotEmpty() && digest.matches(Regex("[0-9a-f]{64}")) && bestVersion > current(ctx)
+        newVersion = version
+        apkUrl = url
+        apkSha256 = digest
+        notes = j.optString("notes", "JARVIS build $version")
+        return version > current(ctx)
     }
 
     /** Downloads the APK and hands it to Android's installer (Android always asks you to tap Install once). */
