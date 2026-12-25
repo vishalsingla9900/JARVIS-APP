@@ -72,6 +72,7 @@ class VideoCreatorActivity : Activity() {
         selectedClipId = engine.project.clips.firstOrNull()?.id
         buildScreen()
         refresh()
+        selected()?.let { select(it) }
     }
 
     private fun buildScreen() {
@@ -91,8 +92,8 @@ class VideoCreatorActivity : Activity() {
 
         val toolbar = row()
         toolbar.addView(button("＋ Add videos") { pickVideos() }, params(0, dp(48), 1f))
-        toolbar.addView(button("Undo") { if (engine.undo()) { saveNow(); refresh() } }, params(0, dp(48), 1f))
-        toolbar.addView(button("Redo") { if (engine.redo()) { saveNow(); refresh() } }, params(0, dp(48), 1f))
+        toolbar.addView(button("Undo") { if (engine.undo()) { if (engine.project.clips.none { it.id == selectedClipId }) selectedClipId = engine.project.clips.firstOrNull()?.id; saveNow(); refresh(); selected()?.let { select(it) } } }, params(0, dp(48), 1f))
+        toolbar.addView(button("Redo") { if (engine.redo()) { if (engine.project.clips.none { it.id == selectedClipId }) selectedClipId = engine.project.clips.firstOrNull()?.id; saveNow(); refresh(); selected()?.let { select(it) } } }, params(0, dp(48), 1f))
         root.addView(toolbar)
 
         preview = VideoView(this).apply {
@@ -267,7 +268,8 @@ class VideoCreatorActivity : Activity() {
         val clip = selected() ?: return toast("Select a clip first")
         val absolute = preview.currentPosition.toLong().coerceIn(clip.trimStartMs, clip.trimEndMs)
         if (engine.split(clip.id, absolute)) {
-            saveNow(); refresh(); toast("Clip split")
+            selectedClipId = engine.project.clips.firstOrNull { it.trimStartMs == clip.trimStartMs && it.trimEndMs == absolute && it.sourceUri == clip.sourceUri }?.id
+            saveNow(); refresh(); selected()?.let { select(it) }; toast("Clip split")
         } else toast("Play the clip and pause at a point inside the selected trim range")
     }
 
