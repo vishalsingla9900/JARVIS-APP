@@ -64,7 +64,9 @@ data class TextOverlayClip(
 data class VideoEffectSettings(
     val hueDegrees: Float = 0f,
     val saturation: Float = 0f,
-    val lightness: Float = 0f
+    val lightness: Float = 0f,
+    val brightness: Float = 0f,
+    val contrast: Float = 0f
 )
 
 data class VideoProject(
@@ -250,7 +252,7 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
     }
 
     fun setEffectSettings(settings: VideoEffectSettings) {
-        val safe = settings.copy(hueDegrees = settings.hueDegrees.coerceIn(-180f, 180f), saturation = settings.saturation.coerceIn(-100f, 100f), lightness = settings.lightness.coerceIn(-100f, 100f))
+        val safe = settings.copy(hueDegrees = settings.hueDegrees.coerceIn(-180f, 180f), saturation = settings.saturation.coerceIn(-100f, 100f), lightness = settings.lightness.coerceIn(-100f, 100f), brightness = settings.brightness.coerceIn(-1f, 1f), contrast = settings.contrast.coerceIn(-1f, 1f))
         if (safe == projectState.effectSettings) return
         checkpoint()
         changed(effectSettings = safe)
@@ -503,7 +505,8 @@ object VideoProjectStore {
                 .put("verticalPosition", overlay.verticalPosition.toDouble())) }
         })
         put("effectSettings", JSONObject().put("hueDegrees", project.effectSettings.hueDegrees.toDouble())
-            .put("saturation", project.effectSettings.saturation.toDouble()).put("lightness", project.effectSettings.lightness.toDouble()))
+             .put("saturation", project.effectSettings.saturation.toDouble()).put("lightness", project.effectSettings.lightness.toDouble())
+            .put("brightness", project.effectSettings.brightness.toDouble()).put("contrast", project.effectSettings.contrast.toDouble()))
         put("audioClips", JSONArray().apply {
             project.audioClips.forEach { clip ->
                 put(JSONObject()
@@ -606,7 +609,9 @@ object VideoProjectStore {
         val effectSettings = VideoEffectSettings(
             hueDegrees = effectJson.optDouble("hueDegrees", 0.0).toFloat().coerceIn(-180f, 180f),
             saturation = effectJson.optDouble("saturation", 0.0).toFloat().coerceIn(-100f, 100f),
-            lightness = effectJson.optDouble("lightness", 0.0).toFloat().coerceIn(-100f, 100f)
+            lightness = effectJson.optDouble("lightness", 0.0).toFloat().coerceIn(-100f, 100f),
+            brightness = effectJson.optDouble("brightness", 0.0).toFloat().coerceIn(-1f, 1f),
+            contrast = effectJson.optDouble("contrast", 0.0).toFloat().coerceIn(-1f, 1f)
         )
         return VideoProject(
             id = json.optString("id").ifBlank { UUID.randomUUID().toString() },
