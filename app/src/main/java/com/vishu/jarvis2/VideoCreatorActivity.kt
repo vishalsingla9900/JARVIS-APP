@@ -475,23 +475,31 @@ class VideoCreatorActivity : Activity() {
         val hue = SeekBar(this).apply { max = 360; progress = (current.hueDegrees + 180).toInt() }
         val saturation = SeekBar(this).apply { max = 200; progress = (current.saturation + 100).toInt() }
         val lightness = SeekBar(this).apply { max = 200; progress = (current.lightness + 100).toInt() }
+        val brightness = SeekBar(this).apply { max = 200; progress = ((current.brightness + 1f) * 100).toInt() }
+        val contrast = SeekBar(this).apply { max = 200; progress = ((current.contrast + 1f) * 100).toInt() }
         val hueLabel = label("Hue · " + current.hueDegrees.toInt() + "°", 12f, accent)
         val saturationLabel = label("Saturation · " + current.saturation.toInt(), 12f, accent)
         val lightnessLabel = label("Lightness · " + current.lightness.toInt(), 12f, accent)
+        val brightnessLabel = label("Brightness · " + (current.brightness * 100).toInt(), 12f, accent)
+        val contrastLabel = label("Contrast · " + (current.contrast * 100).toInt(), 12f, accent)
         hue.setOnSeekBarChangeListener(simpleSeek { value -> hueLabel.text = "Hue · " + (value - 180) + "°" })
         saturation.setOnSeekBarChangeListener(simpleSeek { value -> saturationLabel.text = "Saturation · " + (value - 100) })
         lightness.setOnSeekBarChangeListener(simpleSeek { value -> lightnessLabel.text = "Lightness · " + (value - 100) })
+        brightness.setOnSeekBarChangeListener(simpleSeek { value -> brightnessLabel.text = "Brightness · " + (value - 100) })
+        contrast.setOnSeekBarChangeListener(simpleSeek { value -> contrastLabel.text = "Contrast · " + (value - 100) })
         val content = column().apply {
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(hueLabel); addView(hue, params(-1, dp(42)))
             addView(saturationLabel); addView(saturation, params(-1, dp(42)))
             addView(lightnessLabel); addView(lightness, params(-1, dp(42)))
+            addView(brightnessLabel); addView(brightness, params(-1, dp(42)))
+            addView(contrastLabel); addView(contrast, params(-1, dp(42)))
         }
         AlertDialog.Builder(this).setTitle("Project color grading").setView(content)
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Reset") { _, _ -> engine.setEffectSettings(VideoEffectSettings()); saveNow(); refresh() }
             .setPositiveButton("Apply") { _, _ ->
-                engine.setEffectSettings(VideoEffectSettings((hue.progress - 180).toFloat(), (saturation.progress - 100).toFloat(), (lightness.progress - 100).toFloat()))
+                engine.setEffectSettings(VideoEffectSettings((hue.progress - 180).toFloat(), (saturation.progress - 100).toFloat(), (lightness.progress - 100).toFloat(), ((brightness.progress - 100) / 100f), ((contrast.progress - 100) / 100f)))
                 saveNow(); refresh(); toast("Color grade saved for full-project export")
             }.show()
     }
