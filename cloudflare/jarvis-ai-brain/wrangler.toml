@@ -1,0 +1,10 @@
+name = "jarvis-ai-brain"
+main = "worker.js"
+compatibility_date = "2026-11-28"
+
+[ai]
+binding = "AI"
+
+[[kv_namespaces]]
+binding = "KV_MEMORY"
+id = "65f7cbba958d40d6bd58010406262e30"
