@@ -34,7 +34,8 @@ object ElevenLabsSpeaker {
         onStarted: () -> Unit,
         onUnavailable: (String) -> Unit,
         onCompleted: () -> Unit,
-        pitch: Float = 1f
+        pitch: Float = 1f,
+        mood: String = "friendly"
     ) {
         val cleanText = text.trim()
         if (cleanText.isEmpty()) {
@@ -60,6 +61,7 @@ object ElevenLabsSpeaker {
                             JSONObject()
                                 .put("text", cleanText.take(2500))
                                 .put("speed", speed.coerceIn(0.7f, 1.2f).toDouble())
+                                .put("mood", mood.take(20))
                                 .toString()
                                 .toByteArray(Charsets.UTF_8)
                         )
