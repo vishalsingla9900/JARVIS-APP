@@ -6,6 +6,8 @@ object Agent {
     @Volatile private var cancelled = false
     fun stop() { cancelled = true }
 
+    private val sensitiveField = Regex("(?i)(password|passcode|\\\\botp\\\\b|one.time|verification code|upi pin|\\\\bpin\\\\b|cvv|card number|पासवर्ड|ओटीपी|पिन|सीवीवी)")
+
     private const val SYS = """You are JARVIS, a robust Android phone operator. Understand the user's intended task, not just exact wording. The GOAL may be Hindi, English, Hinglish, have speech-to-text spelling mistakes, missing punctuation, or common homophone substitutions. Treat words like "open", "khol", "kholo", "khol do", "kar", "karo", "घर" (when it clearly follows an app name and means "open/कर") as equivalent open/launch intent. App names may be spoken in Hindi or English (WhatsApp/व्हाट्सएप, YouTube/यूट्यूब, etc.). Do not say "text not found" merely because the user asked to open an app or navigate to a group.
 Match the user's language and script in every spoken "say" response: Hindi in Devanagari, Roman Hinglish in Roman script, English in English. Keep the wording natural and concise.
 You get a GOAL, PREVIOUS steps and current SCREEN as lines "id|kind|label". Reply ONLY with JSON: {"say":"one short sentence","done":false,"action":{"type":"click","id":0,"text":""}}
@@ -83,8 +85,22 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                         else if (x !in 0..1000 || y !in 0..1000 || !s.tapNormalized(x, y)) log.add("visual tap failed")
                         else log.add("tapped visual target: " + text.take(60))
                     }
-                    "type" -> { if (node != null && s.setNodeText(node, text)) log.add("typed into $id") else log.add("type $id failed") }
-                    "enter" -> { if (node != null && s.pressEnter(node)) log.add("pressed enter") else log.add("enter failed") }
+                    "type" -> {
+                        val label = (node?.text ?: node?.contentDescription ?: "").toString()
+                        if (sensitiveField.containsMatchIn(label)) {
+                            result = "I stopped before entering information into a sensitive field."
+                            break
+                        }
+                        if (node != null && s.setNodeText(node, text)) log.add("typed into $id") else log.add("type $id failed")
+                    }
+                    "enter" -> {
+                        val label = (node?.text ?: node?.contentDescription ?: "").toString()
+                        if (sensitiveField.containsMatchIn(label) || node?.isPassword == true) {
+                            result = "I stopped before submitting a sensitive field."
+                            break
+                        }
+                        if (node != null && s.pressEnter(node)) log.add("pressed enter") else log.add("enter failed")
+                    }
                     "scroll" -> { val sc = fresh.nodes.firstOrNull { it.isScrollable }; if (sc != null && s.scrollNode(sc)) log.add("scrolled") else log.add("scroll failed") }
                     "swipe" -> { if (s.swipe(text)) log.add("swiped $text") else log.add("swipe failed") }
                     "long_press" -> { if (text.isNotBlank() && s.longPress(listOf(text))) log.add("long pressed $text") else log.add("long press failed") }
