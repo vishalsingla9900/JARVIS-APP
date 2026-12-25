@@ -827,6 +827,7 @@ class MainActivity : Activity() {
     }
 
     private fun home(): View {
+        lastHomeChatPayload = "" // A newly created WebView has no rendered chat yet.
         val web = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
