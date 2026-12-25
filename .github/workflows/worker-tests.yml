@@ -28,6 +28,9 @@ jobs:
       - name: Run auth and Google access tests
         run: npm test
         working-directory: cloudflare/jarvis-auth-api
+      - name: Verify D1 migrations
+        run: python test_migrations.py
+        working-directory: cloudflare/jarvis-auth-api
 
   ai-brain-worker:
     runs-on: ubuntu-latest
