@@ -59,6 +59,7 @@ class VideoCreatorActivity : Activity() {
     private var exportClip: VideoClip? = null
     private val waveformCache = ConcurrentHashMap<String, FloatArray>()
     private val waveformJobs = HashSet<String>()
+    private lateinit var audioTimelinePlayer: AudioTimelinePlayer
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun label(text: String, size: Float = 14f, color: Int = Color.WHITE) =
@@ -75,6 +76,7 @@ class VideoCreatorActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         engine = VideoTimelineEngine(VideoProjectStore.loadLatest(this) ?: VideoProject())
+        audioTimelinePlayer = AudioTimelinePlayer(this)
         selectedClipId = engine.project.clips.firstOrNull()?.id
         buildScreen()
         refresh()
@@ -150,6 +152,17 @@ class VideoCreatorActivity : Activity() {
         trimRow.addView(trimEnd, params(0, dp(48), 1f))
         trimRow.addView(button("Apply trim") { applyTrim() }, params(dp(116), dp(48)))
         root.addView(trimRow)
+
+        val audioPreviewActions = row()
+        audioPreviewActions.addView(button("▶ Play audio timeline") {
+            audioTimelinePlayer.play(engine.project)
+            status.text = "Playing synchronized audio timeline preview"
+        }, params(0, dp(44), 1f))
+        audioPreviewActions.addView(button("■ Stop audio") {
+            audioTimelinePlayer.stop()
+            status.text = "Audio preview stopped"
+        }, params(0, dp(44), 1f))
+        root.addView(audioPreviewActions)
 
         val actions = row()
         actions.addView(button("Split at playhead") { splitAtPlayhead() }, params(0, dp(48), 1f))
@@ -326,29 +339,6 @@ class VideoCreatorActivity : Activity() {
             card.addView(head)
             val trackName = engine.track(clip.trackId)?.name ?: "Video"
             card.addView(label("${trackName} · timeline ${seconds(clip.timelineStartMs)}s · source ${seconds(clip.trimStartMs)}s–${seconds(clip.trimEndMs)}s · ${seconds(clip.durationMs)}s", 10f, 0xFFADB8C9.toInt()))
-            val waveformView = AudioWaveformView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(-1, dp(48)).apply {
-                    topMargin = dp(6); bottomMargin = dp(4)
-                }
-                setSamples(waveformCache[clip.id] ?: FloatArray(0))
-            }
-            card.addView(waveformView)
-            if (!waveformCache.containsKey(clip.id) && waveformJobs.add(clip.id)) {
-                thread(name = "jarvis-waveform-${clip.id.take(8)}") {
-                    val samples = runCatching {
-                        AudioWaveformGenerator.generate(this, Uri.parse(clip.sourceUri))
-                    }.getOrNull()
-                    runOnUiThread {
-                        waveformJobs.remove(clip.id)
-                        if (samples != null) {
-                            waveformCache[clip.id] = samples
-                            if (!isFinishing && waveformView.parent != null) waveformView.setSamples(samples)
-                        } else if (!isFinishing && waveformView.parent != null) {
-                            waveformView.setUnavailable()
-                        }
-                    }
-                }
-            }
             val controls = row()
             controls.addView(button("↑") { engine.move(clip.id, -1); saveNow(); refresh() }, params(0, dp(38), 1f))
             controls.addView(button("↓") { engine.move(clip.id, 1); saveNow(); refresh() }, params(0, dp(38), 1f))
@@ -373,6 +363,29 @@ class VideoCreatorActivity : Activity() {
             card.addView(head)
             val trackName = engine.track(clip.trackId)?.name ?: "Audio"
             card.addView(label("${trackName} · timeline ${seconds(clip.timelineStartMs)}s · source ${seconds(clip.trimStartMs)}s–${seconds(clip.trimEndMs)}s · ${seconds(clip.durationMs)}s", 10f, 0xFFADB8C9.toInt()))
+            val waveformView = AudioWaveformView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, dp(48)).apply {
+                    topMargin = dp(6); bottomMargin = dp(4)
+                }
+                setSamples(waveformCache[clip.id] ?: FloatArray(0))
+            }
+            card.addView(waveformView)
+            if (!waveformCache.containsKey(clip.id) && waveformJobs.add(clip.id)) {
+                thread(name = "jarvis-waveform-${clip.id.take(8)}") {
+                    val samples = runCatching {
+                        AudioWaveformGenerator.generate(this, Uri.parse(clip.sourceUri))
+                    }.getOrNull()
+                    runOnUiThread {
+                        waveformJobs.remove(clip.id)
+                        if (samples != null) {
+                            waveformCache[clip.id] = samples
+                            if (!isFinishing && waveformView.parent != null) waveformView.setSamples(samples)
+                        } else if (!isFinishing && waveformView.parent != null) {
+                            waveformView.setUnavailable()
+                        }
+                    }
+                }
+            }
             val controls = row()
             controls.addView(button("↑") {
                 if (engine.moveAudio(clip.id, -1)) { saveNow(); refresh() }
@@ -557,6 +570,7 @@ class VideoCreatorActivity : Activity() {
 
     override fun onStop() {
         saveNow()
+        audioTimelinePlayer.stop()
         try { preview.stopPlayback() } catch (_: Exception) {}
         super.onStop()
     }
