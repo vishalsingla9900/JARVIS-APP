@@ -124,6 +124,8 @@ class VideoCreatorActivity : Activity() {
         trackActions.addView(button("Audio +") { addTrack(TimelineTrackType.AUDIO) }, params(0, dp(40), 1f))
         trackActions.addView(button("Text +") { addTrack(TimelineTrackType.TEXT) }, params(0, dp(40), 1f))
         trackActions.addView(button("FX +") { addTrack(TimelineTrackType.EFFECT) }, params(0, dp(40), 1f))
+        trackActions.addView(button("Text") { showTextOverlayDialog() }, params(0, dp(40), 1f))
+        trackActions.addView(button("Color") { showColorGradeDialog() }, params(0, dp(40), 1f))
         root.addView(trackActions)
 
         trackList = column().apply { setPadding(0, dp(4), 0, dp(4)) }
@@ -426,6 +428,16 @@ class VideoCreatorActivity : Activity() {
             card.addView(gainControl)
             clipList.addView(card)
         }
+        engine.project.textOverlays.forEach { overlay ->
+            val card = row().apply {
+                background = rounded(panel)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) }
+            }
+            card.addView(label("TEXT · " + overlay.text + " · " + seconds(overlay.startMs) + "s–" + seconds(overlay.endMs) + "s", 11f, accent), params(0, dp(38), 1f))
+            card.addView(button("×") { if (engine.deleteTextOverlay(overlay.id)) { saveNow(); refresh() } }, params(dp(44), dp(38)))
+            trackList.addView(card)
+        }
         val current = selected()
         if (current != null) {
             trimStart.setText(seconds(current.trimStartMs))
@@ -434,6 +446,60 @@ class VideoCreatorActivity : Activity() {
             trimStart.setText(""); trimEnd.setText("")
         }
         status.text = "${clips.size} video · ${audioClips.size} audio · ${seconds(maxOf(clips.maxOfOrNull { it.timelineEndMs } ?: 0L, audioClips.maxOfOrNull { it.timelineEndMs } ?: 0L))}s project · Autosaved"
+    }
+
+    private fun showTextOverlayDialog() {
+        val clip = selected() ?: return toast("Select a video clip first")
+        val textInput = EditText(this).apply { hint = "Enter title or caption"; setTextColor(Color.WHITE); setHintTextColor(0xFF8994A6.toInt()) }
+        val startInput = EditText(this).apply { hint = "Start seconds"; setTextColor(Color.WHITE); setText(seconds(clip.timelineStartMs)) }
+        val endInput = EditText(this).apply { hint = "End seconds"; setTextColor(Color.WHITE); setText(seconds(clip.timelineEndMs)) }
+        val content = column().apply {
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(textInput, params(-1, dp(52)))
+            addView(startInput, params(-1, dp(48)))
+            addView(endInput, params(-1, dp(48)))
+        }
+        AlertDialog.Builder(this).setTitle("Add timed text overlay").setView(content)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Add text") { _, _ ->
+                val start = ((startInput.text.toString().toDoubleOrNull() ?: 0.0) * 1000).toLong()
+                val end = ((endInput.text.toString().toDoubleOrNull() ?: 0.0) * 1000).toLong()
+                if (engine.addTextOverlay(textInput.text.toString(), start, end)) {
+                    saveNow(); refresh(); toast("Text overlay added to project render")
+                } else toast("Enter text and a valid time range")
+            }.show()
+    }
+
+    private fun showColorGradeDialog() {
+        val current = engine.project.effectSettings
+        val hue = SeekBar(this).apply { max = 360; progress = (current.hueDegrees + 180).toInt() }
+        val saturation = SeekBar(this).apply { max = 200; progress = (current.saturation + 100).toInt() }
+        val lightness = SeekBar(this).apply { max = 200; progress = (current.lightness + 100).toInt() }
+        val hueLabel = label("Hue · " + current.hueDegrees.toInt() + "°", 12f, accent)
+        val saturationLabel = label("Saturation · " + current.saturation.toInt(), 12f, accent)
+        val lightnessLabel = label("Lightness · " + current.lightness.toInt(), 12f, accent)
+        hue.setOnSeekBarChangeListener(simpleSeek { value -> hueLabel.text = "Hue · " + (value - 180) + "°" })
+        saturation.setOnSeekBarChangeListener(simpleSeek { value -> saturationLabel.text = "Saturation · " + (value - 100) })
+        lightness.setOnSeekBarChangeListener(simpleSeek { value -> lightnessLabel.text = "Lightness · " + (value - 100) })
+        val content = column().apply {
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(hueLabel); addView(hue, params(-1, dp(42)))
+            addView(saturationLabel); addView(saturation, params(-1, dp(42)))
+            addView(lightnessLabel); addView(lightness, params(-1, dp(42)))
+        }
+        AlertDialog.Builder(this).setTitle("Project color grading").setView(content)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Reset") { _, _ -> engine.setEffectSettings(VideoEffectSettings()); saveNow(); refresh() }
+            .setPositiveButton("Apply") { _, _ ->
+                engine.setEffectSettings(VideoEffectSettings((hue.progress - 180).toFloat(), (saturation.progress - 100).toFloat(), (lightness.progress - 100).toFloat()))
+                saveNow(); refresh(); toast("Color grade saved for full-project export")
+            }.show()
+    }
+
+    private fun simpleSeek(onProgress: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { onProgress(progress) }
+        override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+        override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
     }
 
     private fun select(clip: VideoClip) {
