@@ -1,6 +1,8 @@
 name: Build APK
 on:
   push:
+    paths-ignore:
+      - 'update.json'
   workflow_dispatch:
 
 permissions:
@@ -84,9 +86,34 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
       - name: Publish release (the app updates itself from here)
         if: github.ref == 'refs/heads/main'
+        id: publish_release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: JARVIS build ${{ github.run_number }}
           files: app/build/outputs/apk/debug/app-debug.apk
           make_latest: true
+      - name: Publish update manifest without triggering another build
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          cat > update.json <<EOF
+          {
+            "version": ${{ github.run_number }},
+            "tag": "build-${{ github.run_number }}",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/build-${{ github.run_number }}/app-debug.apk",
+            "sha256": "$SHA256",
+            "notes": "JARVIS build ${{ github.run_number }}"
+          }
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add update.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: publish updater manifest for build ${{ github.run_number }}"
+            git push origin HEAD:main
+          fi
