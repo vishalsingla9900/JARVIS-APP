@@ -156,7 +156,7 @@ class Media3ProjectExporter(
     private fun buildBlackGapItem(durationMs: Long): EditedMediaItem {
         require(durationMs > 0L) { "Video gap duration must be positive" }
         val file = blackFrameFile ?: File(context.cacheDir, "jarvis-black-frame.png").also { target ->
-            val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
             try {
                 bitmap.eraseColor(Color.BLACK)
                 FileOutputStream(target).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -205,7 +205,7 @@ class Media3ProjectExporter(
                         return SpannableString(overlay.text).apply {
                             setSpan(ForegroundColorSpan(overlay.colorArgb), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                             setSpan(StyleSpan(Typeface.BOLD), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                            setSpan(RelativeSizeSpan((overlay.fontSizeSp / 30f).coerceIn(0.4f, 3.2f)), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            setSpan(RelativeSizeSpan((overlay.fontSizeSp / 100f).coerceIn(0.12f, 0.96f)), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                         }
                     }
                     override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
@@ -263,8 +263,11 @@ class Media3ProjectExporter(
             ).build()
         val gain = clip.gain.coerceIn(0f, 2f)
         val processor = ChannelMixingAudioProcessor()
-        processor.putChannelMixingMatrix(ChannelMixingMatrix(1, 1, floatArrayOf(gain)))
-        processor.putChannelMixingMatrix(ChannelMixingMatrix(2, 2, floatArrayOf(gain, 0f, 0f, gain)))
+        for (channelCount in 1..8) {
+            val coefficients = FloatArray(channelCount * channelCount)
+            for (channel in 0 until channelCount) coefficients[channel * channelCount + channel] = gain
+            processor.putChannelMixingMatrix(ChannelMixingMatrix(channelCount, channelCount, coefficients))
+        }
         return EditedMediaItem.Builder(mediaItem)
             .setRemoveVideo(true)
             .setEffects(Effects(listOf(processor), emptyList()))
