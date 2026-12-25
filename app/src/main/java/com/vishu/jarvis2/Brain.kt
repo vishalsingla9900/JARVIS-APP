@@ -970,7 +970,8 @@ Use these actions only for explicit requests to access the user's Google account
                     finishSpeak()
                 },
                 onCompleted = { finishSpeak() },
-                pitch = speechPitch
+                pitch = speechPitch,
+                mood = normalizedReplyMood(mood)
             )
             // The microphone stays paused during cloud playback and its Android TTS fallback.
         }
