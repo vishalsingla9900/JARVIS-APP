@@ -172,6 +172,20 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
         return true
     }
 
+    fun setAudioGain(clipId: String, gain: Float): Boolean {
+        val index = projectState.audioClips.indexOfFirst { it.id == clipId }
+        if (index < 0) return false
+        val old = projectState.audioClips[index]
+        if (track(old.trackId)?.locked == true) return false
+        val safeGain = gain.coerceIn(0f, 2f)
+        if (kotlin.math.abs(old.gain - safeGain) < 0.001f) return false
+        checkpoint()
+        val items = projectState.audioClips.toMutableList()
+        items[index] = old.copy(gain = safeGain)
+        changed(audioClips = items)
+        return true
+    }
+
     fun trimAudio(clipId: String, startMs: Long, endMs: Long): Boolean {
         val index = projectState.audioClips.indexOfFirst { it.id == clipId }
         if (index < 0) return false
