@@ -151,7 +151,7 @@ class JarvisService : AccessibilityService() {
 
     /** Fallback for editors that reject ACTION_SET_TEXT. Restore the previous clipboard immediately. */
     private fun pasteNodeText(n: AccessibilityNodeInfo, text: String): Boolean {
-        if (n.isPassword || !n.isVisibleToUser) return false
+        if (n.isPassword || !n.isVisibleToUser || !n.isEditable) return false
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return false
         val previous = if (clipboard.hasPrimaryClip()) clipboard.primaryClip else null
         return try {
