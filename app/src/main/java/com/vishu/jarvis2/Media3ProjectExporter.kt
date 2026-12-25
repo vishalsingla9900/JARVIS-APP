@@ -73,7 +73,7 @@ class Media3ProjectExporter(
                             .build()
                         EditedMediaItem.Builder(mediaItem).build()
                     }
-                    sequences += EditedMediaItemSequence.Builder(audioItems).buildUpon().build()
+                    sequences += EditedMediaItemSequence.Builder(audioItems).build()
                 }
             }
 
