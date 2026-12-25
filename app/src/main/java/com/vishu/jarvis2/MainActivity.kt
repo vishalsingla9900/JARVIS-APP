@@ -83,6 +83,7 @@ class MainActivity : Activity() {
     private var orbV: OrbView? = null; private var hudView: HudDashboardView? = null; private var liveB: TextView? = null
     private var homeMic: ImageButton? = null
     private var homeWeb: WebView? = null
+    private var lastHomeChatPayload: String = ""
     private val tapTone by lazy { ToneGenerator(AudioManager.STREAM_SYSTEM, 32) }
     private fun tapBeep() { try { tapTone.startTone(ToneGenerator.TONE_PROP_BEEP2, 65) } catch (_: Exception) {} }
     private val navs = ArrayList<TextView>()
@@ -819,7 +820,10 @@ class MainActivity : Activity() {
         if (Brain.pending.isNotBlank()) items.put(JSONObject().put("u", Brain.pending).put("a", "…"))
         else if (Brain.lastA.isNotBlank() && (items.length() == 0 || items.optJSONObject(items.length()-1)?.optString("a") != Brain.lastA))
             items.put(JSONObject().put("u", "").put("a", Brain.lastA))
-        web.evaluateJavascript("window.jarvisSetMessages && window.jarvisSetMessages(" + JSONObject.quote(items.toString()) + ")", null)
+        val payload = items.toString()
+        if (payload == lastHomeChatPayload) return
+        lastHomeChatPayload = payload
+        web.evaluateJavascript("window.jarvisSetMessages && window.jarvisSetMessages(" + JSONObject.quote(payload) + ")", null)
     }
 
     private fun home(): View {
