@@ -264,9 +264,9 @@ object Brain {
 
     private fun realtimeContext(): String = buildString {
         append(mem())
-        append("\\nPreferred conversation style: ").append(JarvisPersona.style(app))
-        append("\\nPreferred language mode: ").append(JarvisPersona.langStyle(app))
-        append("\\n").append(connectorPromptContext())
+        append("\nPreferred conversation style: ").append(JarvisPersona.style(app))
+        append("\nPreferred language mode: ").append(JarvisPersona.langStyle(app))
+        append("\n").append(connectorPromptContext())
     }.take(6000)
 
     private fun realtimeHistory(): JSONArray {
