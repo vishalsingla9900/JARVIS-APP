@@ -1,0 +1,378 @@
+package com.vishu.jarvis2
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.media.MediaExtractor
+import android.media.MediaMetadataRetriever
+import android.media.MediaMuxer
+import android.media.MediaCodec
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.MediaController
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.VideoView
+import android.widget.FrameLayout
+import android.graphics.Color
+import android.graphics.Typeface
+import android.widget.Toast
+import android.content.pm.PackageManager
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.Locale
+import kotlin.concurrent.thread
+
+/**
+ * First native Video Creator workspace:
+ * - local multi-clip project
+ * - non-destructive trims/splits/reordering
+ * - undo/redo and crash-safe project persistence
+ * - selected-clip MP4 export through Android's local media APIs
+ */
+class VideoCreatorActivity : Activity() {
+    companion object {
+        private const val PICK_MEDIA = 7101
+        private const val EXPORT_MEDIA = 7102
+    }
+
+    private val bg = Color.rgb(12, 15, 22)
+    private val panel = Color.rgb(24, 30, 42)
+    private val accent = Color.rgb(94, 231, 255)
+    private var engine = VideoTimelineEngine()
+    private lateinit var preview: VideoView
+    private lateinit var clipList: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var trimStart: EditText
+    private lateinit var trimEnd: EditText
+    private var selectedClipId: String? = null
+    private var exportClip: VideoClip? = null
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun label(text: String, size: Float = 14f, color: Int = Color.WHITE) =
+        TextView(this).apply { this.text = text; textSize = size; setTextColor(color) }
+    private fun button(text: String, action: () -> Unit) =
+        Button(this).apply { this.text = text; isAllCaps = false; setOnClickListener { action() } }
+    private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    private fun params(width: Int, height: Int, weight: Float = 0f) =
+        LinearLayout.LayoutParams(width, height, weight)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        engine = VideoTimelineEngine(VideoProjectStore.loadLatest(this) ?: VideoProject())
+        selectedClipId = engine.project.clips.firstOrNull()?.id
+        buildScreen()
+        refresh()
+    }
+
+    private fun buildScreen() {
+        val root = column().apply { setBackgroundColor(bg); setPadding(dp(16), dp(8), dp(16), dp(12)) }
+        val header = row()
+        header.addView(button("‹ Back") { finish() }, params(dp(86), dp(48)))
+        header.addView(label("VIDEO CREATOR", 18f, accent).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }, params(0, dp(48), 1f))
+        header.addView(button("Save") { saveNow(); toast("Project saved on this device") }, params(dp(82), dp(48)))
+        root.addView(header)
+
+        root.addView(label("Local editing studio · Original media stays untouched", 12f, 0xFFADB8C9.toInt()).apply {
+            setPadding(dp(4), dp(2), dp(4), dp(10))
+        })
+
+        val toolbar = row()
+        toolbar.addView(button("＋ Add videos") { pickVideos() }, params(0, dp(48), 1f))
+        toolbar.addView(button("Undo") { if (engine.undo()) { saveNow(); refresh() } }, params(0, dp(48), 1f))
+        toolbar.addView(button("Redo") { if (engine.redo()) { saveNow(); refresh() } }, params(0, dp(48), 1f))
+        root.addView(toolbar)
+
+        preview = VideoView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(205)).apply {
+                topMargin = dp(10); bottomMargin = dp(10)
+            }
+        }
+        root.addView(preview)
+        root.addView(label("TIMELINE · VIDEO TRACK 1", 12f, accent).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(2), dp(8), dp(2), dp(8))
+        })
+
+        val listScroll = ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
+        clipList = column().apply { setPadding(0, 0, 0, dp(8)) }
+        listScroll.addView(clipList)
+        root.addView(listScroll)
+
+        root.addView(label("TRIM SELECTED CLIP (seconds)", 12f, accent).apply { setPadding(0, dp(8), 0, dp(4)) })
+        val trimRow = row()
+        trimStart = EditText(this).apply {
+            hint = "Start"; setTextColor(Color.WHITE); setHintTextColor(0xFF8994A6.toInt())
+            setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setPadding(dp(10), 0, dp(10), 0); backgroundTintList = android.content.res.ColorStateList.valueOf(accent)
+        }
+        trimEnd = EditText(this).apply {
+            hint = "End"; setTextColor(Color.WHITE); setHintTextColor(0xFF8994A6.toInt())
+            setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setPadding(dp(10), 0, dp(10), 0); backgroundTintList = android.content.res.ColorStateList.valueOf(accent)
+        }
+        trimRow.addView(trimStart, params(0, dp(48), 1f))
+        trimRow.addView(trimEnd, params(0, dp(48), 1f))
+        trimRow.addView(button("Apply trim") { applyTrim() }, params(dp(116), dp(48)))
+        root.addView(trimRow)
+
+        val actions = row()
+        actions.addView(button("Split at playhead") { splitAtPlayhead() }, params(0, dp(48), 1f))
+        actions.addView(button("Export selected") { beginExport() }, params(0, dp(48), 1f))
+        root.addView(actions)
+        status = label("Ready · Projects autosave after every edit", 11f, 0xFF9BA7B8.toInt()).apply {
+            setPadding(dp(4), dp(8), dp(4), dp(2))
+        }
+        root.addView(status)
+        setContentView(root)
+    }
+
+    private fun pickVideos() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, PICK_MEDIA)
+    }
+
+    @Deprecated("Legacy activity result API retained to avoid adding a dependency to the existing app.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data == null) return
+        when (requestCode) {
+            PICK_MEDIA -> {
+                val uris = LinkedHashSet<Uri>()
+                data.data?.let { uris.add(it) }
+                data.clipData?.let { clip ->
+                    for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris.add(it) }
+                }
+                val clips = uris.mapNotNull { uri ->
+                    try {
+                        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } catch (_: Exception) { }
+                    readClip(uri)
+                }
+                if (clips.isNotEmpty()) {
+                    engine.add(clips)
+                    selectedClipId = clips.last().id
+                    saveNow()
+                    refresh()
+                    toast("${clips.size} video(s) added")
+                } else toast("Could not read the selected video")
+            }
+            EXPORT_MEDIA -> {
+                val clip = exportClip ?: return
+                val destination = data.data ?: return
+                exportClipTo(destination, clip)
+            }
+        }
+    }
+
+    private fun readClip(uri: Uri): VideoClip? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(this, uri)
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            if (duration <= 0L) return null
+            val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: "Video ${System.currentTimeMillis()}"
+            VideoClip(sourceUri = uri.toString(), displayName = name, sourceDurationMs = duration)
+        } catch (_: Exception) { null }
+        finally { try { retriever.release() } catch (_: Exception) {} }
+    }
+
+    private fun selected(): VideoClip? = engine.project.clips.firstOrNull { it.id == selectedClipId }
+
+    private fun refresh() {
+        clipList.removeAllViews()
+        val clips = engine.project.clips
+        if (clips.isEmpty()) {
+            clipList.addView(label("No clips yet. Tap ＋ Add videos to import media from this device.", 13f, 0xFFADB8C9.toInt()).apply {
+                setPadding(dp(14), dp(22), dp(14), dp(22))
+                background = rounded(panel)
+            })
+        }
+        clips.forEachIndexed { index, clip ->
+            val card = column().apply {
+                background = rounded(if (clip.id == selectedClipId) 0xFF173244.toInt() else panel)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+            }
+            val head = row()
+            head.addView(label("${index + 1}. ${clip.displayName}", 13f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, params(0, dp(30), 1f))
+            head.addView(button("Select") { select(clip) }, params(dp(78), dp(40)))
+            head.addView(button("×") { engine.delete(clip.id); if (selectedClipId == clip.id) selectedClipId = engine.project.clips.firstOrNull()?.id; saveNow(); refresh() }, params(dp(44), dp(40)))
+            card.addView(head)
+            card.addView(label("${seconds(clip.trimStartMs)}s – ${seconds(clip.trimEndMs)}s  ·  ${seconds(clip.durationMs)}s", 11f, 0xFFADB8C9.toInt()))
+            val controls = row()
+            controls.addView(button("↑") { engine.move(clip.id, -1); saveNow(); refresh() }, params(0, dp(38), 1f))
+            controls.addView(button("↓") { engine.move(clip.id, 1); saveNow(); refresh() }, params(0, dp(38), 1f))
+            controls.addView(button("Preview") { select(clip) }, params(0, dp(38), 1f))
+            card.addView(controls)
+            clipList.addView(card)
+        }
+        val current = selected()
+        if (current != null) {
+            trimStart.setText(seconds(current.trimStartMs))
+            trimEnd.setText(seconds(current.trimEndMs))
+        } else {
+            trimStart.setText(""); trimEnd.setText("")
+        }
+        status.text = "${clips.size} clip(s) · ${seconds(clips.sumOf { it.durationMs })}s on timeline · Autosaved"
+    }
+
+    private fun select(clip: VideoClip) {
+        selectedClipId = clip.id
+        try {
+            preview.setVideoURI(Uri.parse(clip.sourceUri))
+            preview.setOnPreparedListener { media ->
+                media.isLooping = false
+                preview.seekTo(clip.trimStartMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            }
+            preview.setMediaController(MediaController(this).apply { setAnchorView(preview) })
+            refresh()
+        } catch (_: Exception) { toast("This video cannot be previewed") }
+    }
+
+    private fun applyTrim() {
+        val clip = selected() ?: return toast("Select a clip first")
+        val start = ((trimStart.text.toString().toDoubleOrNull() ?: 0.0) * 1000).toLong()
+        val end = ((trimEnd.text.toString().toDoubleOrNull() ?: clip.sourceDurationMs / 1000.0) * 1000).toLong()
+        if (engine.trim(clip.id, start, end)) {
+            saveNow(); refresh(); toast("Trim applied · original video unchanged")
+        } else toast("Enter a valid start and end time")
+    }
+
+    private fun splitAtPlayhead() {
+        val clip = selected() ?: return toast("Select a clip first")
+        val absolute = preview.currentPosition.toLong().coerceIn(clip.trimStartMs, clip.trimEndMs)
+        if (engine.split(clip.id, absolute)) {
+            saveNow(); refresh(); toast("Clip split")
+        } else toast("Play the clip and pause at a point inside the selected trim range")
+    }
+
+    private fun beginExport() {
+        val clip = selected() ?: return toast("Select a clip first")
+        exportClip = clip
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_TITLE, clip.displayName.substringBeforeLast('.') + "-export.mp4")
+        }
+        startActivityForResult(intent, EXPORT_MEDIA)
+    }
+
+    private fun exportClipTo(destination: Uri, clip: VideoClip) {
+        status.text = "Exporting selected clip…"
+        thread(name = "jarvis-video-export") {
+            try {
+                val pfd = contentResolver.openFileDescriptor(destination, "w")
+                    ?: throw IllegalStateException("Cannot open destination")
+                pfd.use { descriptor ->
+                    val extractor = MediaExtractor()
+                    val muxer = MediaMuxer(descriptor.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                    try {
+                        extractor.setDataSource(descriptor.fileDescriptor)
+                        val trackMap = HashMap<Int, Int>()
+                        var videoTracks = 0
+                        var rotation = 0
+                        for (i in 0 until extractor.trackCount) {
+                            val format = extractor.getTrackFormat(i)
+                            val mime = format.getString(android.media.MediaFormat.KEY_MIME) ?: continue
+                            if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+                                trackMap[i] = muxer.addTrack(format)
+                                extractor.selectTrack(i)
+                                if (mime.startsWith("video/")) videoTracks++
+                            }
+                        }
+                        if (videoTracks == 0) throw IllegalStateException("No video track found")
+                        try {
+                            val retriever = MediaMetadataRetriever()
+                            retriever.setDataSource(this, Uri.parse(clip.sourceUri))
+                            rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                            retriever.release()
+                        } catch (_: Exception) { }
+                        if (rotation in listOf(90, 180, 270)) muxer.setOrientationHint(rotation)
+                        muxer.start()
+                        val startUs = clip.trimStartMs * 1000L
+                        val endUs = clip.trimEndMs * 1000L
+                        extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                        val buffer = ByteBuffer.allocate(2 * 1024 * 1024)
+                        val info = MediaCodec.BufferInfo()
+                        while (true) {
+                            val sourceTrack = extractor.sampleTrackIndex
+                            val timeUs = extractor.sampleTime
+                            if (sourceTrack < 0 || timeUs < 0 || timeUs > endUs) break
+                            val outputTrack = trackMap[sourceTrack]
+                            if (outputTrack != null) {
+                                val mime = extractor.getTrackFormat(sourceTrack).getString(android.media.MediaFormat.KEY_MIME) ?: ""
+                                val beforeStart = timeUs < startUs
+                                // Keep the preceding video sync sample as the first decodable frame;
+                                // audio samples before the requested trim point are omitted.
+                                if (!beforeStart || mime.startsWith("video/")) {
+                                    buffer.clear()
+                                    val size = extractor.readSampleData(buffer, 0)
+                                    if (size < 0) break
+                                    info.offset = 0
+                                    info.size = size
+                                    info.presentationTimeUs = if (beforeStart) 0L else timeUs - startUs
+                                    info.flags = extractor.sampleFlags
+                                    muxer.writeSampleData(outputTrack, buffer, info)
+                                }
+                            }
+                            if (!extractor.advance()) break
+                        }
+                        muxer.stop()
+                    } finally {
+                        try { extractor.release() } catch (_: Exception) {}
+                        try { muxer.release() } catch (_: Exception) {}
+                    }
+                }
+                runOnUiThread { status.text = "Export complete · selected clip saved as MP4"; toast("MP4 export complete") }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    status.text = "Export failed · ${e.message ?: "media error"}"
+                    toast("Export failed: ${e.message ?: "media error"}")
+                }
+            }
+        }
+    }
+
+    private fun saveNow() {
+        try { VideoProjectStore.save(this, engine.project) }
+        catch (e: Exception) { status.text = "Save failed: ${e.message ?: "storage error"}" }
+    }
+
+    private fun seconds(ms: Long): String = String.format(Locale.US, "%.2f", ms / 1000.0)
+    private fun rounded(color: Int) = android.graphics.drawable.GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(14).toFloat()
+        setStroke(dp(1), 0xFF354256.toInt())
+    }
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+
+    override fun onStop() {
+        saveNow()
+        try { preview.stopPlayback() } catch (_: Exception) {}
+        super.onStop()
+    }
+}
