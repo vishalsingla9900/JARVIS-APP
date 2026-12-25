@@ -6,12 +6,25 @@ object Agent {
     @Volatile private var cancelled = false
     fun stop() { cancelled = true }
 
+    private fun recordAction(description: String) {
+        val prefs = Brain.p()
+        val history = try { org.json.JSONArray(prefs.getString("agent_action_history", "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        history.put(description.take(100))
+        while (history.length() > 10) history.remove(0)
+        prefs.edit().putString("agent_action_history", history.toString()).putString("agent_last_action", description.take(100)).apply()
+    }
+
     fun undoLastAction(): String {
         val service = JarvisService.i ?: return "Phone control चालू करो, तभी पीछे जा पाऊँगा।"
-        val last = Brain.p().getString("agent_last_action", "") ?: ""
+        val prefs = Brain.p()
+        val history = try { org.json.JSONArray(prefs.getString("agent_action_history", "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        val last = history.optString(history.length() - 1, prefs.getString("agent_last_action", "") ?: "")
         val correction = if (last.isBlank()) "User asked to undo the previous action; use Back and reassess the next screen." else "User undid the previous action ($last). Re-check the screen and choose a safer target next time."
         return if (service.global("back")) {
-            Brain.p().edit().putString("agent_last_correction", correction).putString("agent_last_action", "").apply()
+            if (history.length() > 0) history.remove(history.length() - 1)
+            prefs.edit().putString("agent_action_history", history.toString())
+                .putString("agent_last_correction", correction)
+                .putString("agent_last_action", history.optString(history.length() - 1, "")).apply()
             "एक कदम पीछे आ गया।"
         } else "इस स्क्रीन पर Back काम नहीं कर पाया।"
     }
@@ -92,13 +105,13 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                             log.add("click $id failed: node missing")
                         } else if (s.clickNode(node)) {
                             log.add("clicked $label")
-                            Brain.p().edit().putString("agent_last_action", "clicked " + label.take(80)).apply()
+                            recordAction("clicked " + label)
                         } else {
                             // Retry once by resolving the visible label again, then scroll one viewport and retry.
                             val retried = label.isNotBlank() && s.tap(label)
                             if (retried) {
                                 log.add("clicked $label after label re-resolution")
-                                Brain.p().edit().putString("agent_last_action", "clicked " + label.take(80)).apply()
+                                recordAction("clicked " + label)
                             } else {
                                 val scrollable = s.snapshot()?.nodes?.firstOrNull { it.isScrollable }
                                 val moved = scrollable != null && s.scrollNode(scrollable)
@@ -106,7 +119,7 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                                 val finalTry = moved && label.isNotBlank() && s.tap(label)
                                 if (finalTry) {
                                     log.add("clicked $label after one scroll retry")
-                                    Brain.p().edit().putString("agent_last_action", "clicked " + label.take(80)).apply()
+                                    recordAction("clicked " + label)
                                 } else log.add("click $id failed after click, label and one-scroll retries")
                             }
                         }
@@ -124,7 +137,7 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                             result = "I stopped before entering information into a sensitive field."
                             break
                         }
-                        if (node != null && s.setNodeText(node, text)) { log.add("typed into $id"); Brain.p().edit().putString("agent_last_action", "typed into a field").apply() } else log.add("type $id failed")
+                        if (node != null && s.setNodeText(node, text)) { log.add("typed into $id"); recordAction("typed into a field") } else log.add("type $id failed")
                     }
                     "enter" -> {
                         val label = (node?.text ?: node?.contentDescription ?: "").toString()
@@ -132,13 +145,13 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                             result = "I stopped before submitting a sensitive field."
                             break
                         }
-                        if (node != null && s.pressEnter(node)) { log.add("pressed enter"); Brain.p().edit().putString("agent_last_action", "submitted a field").apply() } else log.add("enter failed")
+                        if (node != null && s.pressEnter(node)) { log.add("pressed enter"); recordAction("submitted a field") } else log.add("enter failed")
                     }
-                    "scroll" -> { val sc = fresh.nodes.firstOrNull { it.isScrollable }; if (sc != null && s.scrollNode(sc)) { log.add("scrolled"); Brain.p().edit().putString("agent_last_action", "scrolled the screen").apply() } else log.add("scroll failed") }
-                    "swipe" -> { if (s.swipe(text)) { log.add("swiped $text"); Brain.p().edit().putString("agent_last_action", "swiped " + text).apply() } else log.add("swipe failed") }
+                    "scroll" -> { val sc = fresh.nodes.firstOrNull { it.isScrollable }; if (sc != null && s.scrollNode(sc)) { log.add("scrolled"); recordAction("scrolled the screen") } else log.add("scroll failed") }
+                    "swipe" -> { if (s.swipe(text)) { log.add("swiped $text"); recordAction("swiped " + text) } else log.add("swipe failed") }
                     "long_press" -> { if (text.isNotBlank() && s.longPress(listOf(text))) log.add("long pressed $text") else log.add("long press failed") }
                     "back", "home", "recents", "notifications", "quick", "power", "split", "lock", "screenshot" -> { if (s.global(type)) log.add(type) else log.add("$type failed") }
-                    "open_app" -> { if (Tools.openApp(text)) { log.add("opened $text"); Brain.p().edit().putString("agent_last_action", "opened " + text).apply() } else log.add("could not open $text") }
+                    "open_app" -> { if (Tools.openApp(text)) { log.add("opened $text"); recordAction("opened " + text) } else log.add("could not open $text") }
                     else -> log.add("waited")
                 }
                 Thread.sleep(1500)
