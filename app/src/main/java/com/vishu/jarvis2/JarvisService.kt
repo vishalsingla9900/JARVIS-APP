@@ -145,7 +145,25 @@ class JarvisService : AccessibilityService() {
         if (n.isPassword || !n.isVisibleToUser) return false
         n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val b = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
-        return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)
+        if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) return true
+        return pasteNodeText(n, text)
+    }
+
+    /** Fallback for editors that reject ACTION_SET_TEXT. Restore the previous clipboard immediately. */
+    private fun pasteNodeText(n: AccessibilityNodeInfo, text: String): Boolean {
+        if (n.isPassword || !n.isVisibleToUser) return false
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return false
+        val previous = if (clipboard.hasPrimaryClip()) clipboard.primaryClip else null
+        return try {
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("JARVIS text", text))
+            n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            val pasted = n.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            if (previous != null) clipboard.setPrimaryClip(previous) else clipboard.clearPrimaryClip()
+            pasted
+        } catch (_: Exception) {
+            try { if (previous != null) clipboard.setPrimaryClip(previous) else clipboard.clearPrimaryClip() } catch (_: Exception) {}
+            false
+        }
     }
 
     fun scrollNode(n: AccessibilityNodeInfo): Boolean = n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
