@@ -129,7 +129,7 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                         if (money.containsMatchIn(text)) { result = "I stopped before \"$text\". Please do that last step yourself."; break }
                         if (!ScreenShareService.active || ScreenShareService.latestJpeg == null) log.add("visual tap needs live screen sharing")
                         else if (x !in 0..1000 || y !in 0..1000 || !s.tapNormalized(x, y)) log.add("visual tap failed")
-                        else log.add("tapped visual target: " + text.take(60))
+                        else { log.add("tapped visual target: " + text.take(60)); recordAction("tapped visual target " + text) }
                     }
                     "type" -> {
                         val label = (node?.text ?: node?.contentDescription ?: "").toString()
@@ -149,8 +149,8 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                     }
                     "scroll" -> { val sc = fresh.nodes.firstOrNull { it.isScrollable }; if (sc != null && s.scrollNode(sc)) { log.add("scrolled"); recordAction("scrolled the screen") } else log.add("scroll failed") }
                     "swipe" -> { if (s.swipe(text)) { log.add("swiped $text"); recordAction("swiped " + text) } else log.add("swipe failed") }
-                    "long_press" -> { if (text.isNotBlank() && s.longPress(listOf(text))) log.add("long pressed $text") else log.add("long press failed") }
-                    "back", "home", "recents", "notifications", "quick", "power", "split", "lock", "screenshot" -> { if (s.global(type)) log.add(type) else log.add("$type failed") }
+                    "long_press" -> { if (text.isNotBlank() && s.longPress(listOf(text))) { log.add("long pressed $text"); recordAction("long pressed " + text) } else log.add("long press failed") }
+                    "back", "home", "recents", "notifications", "quick", "power", "split", "lock", "screenshot" -> { if (s.global(type)) { log.add(type); recordAction(type) } else log.add("$type failed") }
                     "open_app" -> { if (Tools.openApp(text)) { log.add("opened $text"); recordAction("opened " + text) } else log.add("could not open $text") }
                     else -> log.add("waited")
                 }
