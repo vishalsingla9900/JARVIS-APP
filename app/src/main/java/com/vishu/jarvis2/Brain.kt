@@ -948,9 +948,17 @@ Use these actions only for explicit requests to access the user's Google account
             changeState("Speaking")
             val profileId = AssistantProfiles.activeId(app)
             val baseSpeechRate = AssistantProfiles.rate(app, profileId)
-            // The response mood controls a small, bounded speaking-rate adjustment; it never changes pitch or identity.
-            val moodMultiplier = when (normalizedReplyMood(mood)) { "calm" -> 0.94f; "energetic" -> 1.06f; else -> 1.0f }
-            val speechRate = (baseSpeechRate * moodMultiplier).coerceIn(0.7f, 1.2f)
+            // Keep the selected voice identity; apply only subtle, bounded mood delivery changes.
+            val speechRate = (baseSpeechRate * when (normalizedReplyMood(mood)) {
+                "calm" -> 0.94f
+                "energetic" -> 1.06f
+                else -> 1.0f
+            }).coerceIn(0.7f, 1.2f)
+            val speechPitch = when (normalizedReplyMood(mood)) {
+                "calm" -> 0.97f
+                "energetic" -> 1.04f
+                else -> 1.0f
+            }
             if (flag("wave", true)) reg()
             main.removeCallbacks(watch)
             main.postDelayed(watch, 60000L + clean.length * 120L)
@@ -961,7 +969,8 @@ Use these actions only for explicit requests to access the user's Google account
                     notice("ElevenLabs voice unavailable: $reason. Android robotic fallback is disabled.")
                     finishSpeak()
                 },
-                onCompleted = { finishSpeak() }
+                onCompleted = { finishSpeak() },
+                pitch = speechPitch
             )
             // The microphone stays paused during cloud playback and its Android TTS fallback.
         }
