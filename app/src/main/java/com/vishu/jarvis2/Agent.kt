@@ -6,7 +6,7 @@ object Agent {
     @Volatile private var cancelled = false
     fun stop() { cancelled = true }
 
-    private val sensitiveField = Regex("(?i)(password|passcode|\\\\botp\\\\b|one.time|verification code|upi pin|\\\\bpin\\\\b|cvv|card number|पासवर्ड|ओटीपी|पिन|सीवीवी)")
+    private val sensitiveField = Regex("(?i)(password|passcode|\\botp\\b|one.time|verification code|upi pin|\\bpin\\b|cvv|card number|पासवर्ड|ओटीपी|पिन|सीवीवी)")
 
     private const val SYS = """You are JARVIS, a robust Android phone operator. Understand the user's intended task, not just exact wording. The GOAL may be Hindi, English, Hinglish, have speech-to-text spelling mistakes, missing punctuation, or common homophone substitutions. Treat words like "open", "khol", "kholo", "khol do", "kar", "karo", "घर" (when it clearly follows an app name and means "open/कर") as equivalent open/launch intent. App names may be spoken in Hindi or English (WhatsApp/व्हाट्सएप, YouTube/यूट्यूब, etc.). Do not say "text not found" merely because the user asked to open an app or navigate to a group.
 Match the user's language and script in every spoken "say" response: Hindi in Devanagari, Roman Hinglish in Roman script, English in English. Keep the wording natural and concise.
