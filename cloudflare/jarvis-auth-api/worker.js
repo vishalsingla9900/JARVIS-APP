@@ -33,7 +33,7 @@ async function googleOAuthCallback(url,e){if(!e.GOOGLE_CLIENT_ID||!e.GOOGLE_CLIE
 async function liveSession(req,e){
  const user=await me(req,e);
  if(!user)return json({success:false,error:"Unauthorized"},401);
- if(!e.OPENAI_API_KEY)return json({success:false,error:"Realtime backend key is not configured. Add OPENAI_API_KEY to this Worker."},503);
+ 
  let x;try{x=await req.json()}catch(_){return json({success:false,error:"Invalid JSON"},400)}
  const sdp=typeof x.sdp==="string"?x.sdp:"";
  const context=typeof x.context==="string"?x.context.trim().slice(0,6000):"";
