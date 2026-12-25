@@ -25,7 +25,7 @@ export default {
     if (request.method === "POST" && (requestPath === "/tts" || requestPath === "/tts/v2")) {
       if (requestPath === "/tts/v2") {
         const authorization = request.headers.get("Authorization") || "";
-        if (!/^Bearer\\s+\\S+$/.test(authorization)) {
+        if (!/^Bearer\s+\S+$/.test(authorization)) {
           return new Response(JSON.stringify({ success: false, error: "JARVIS sign-in required" }), {
             status: 401, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" }
           });
@@ -39,6 +39,7 @@ export default {
             status: 401, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" }
           });
         }
+      }
       try {
         if (!env.ELEVENLABS_API_KEY) return new Response(JSON.stringify({ success: false, error: "Voice service is not configured" }), { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } });
         const ttsBody = await request.json();
