@@ -1,0 +1,18 @@
+# Gradle / Android build outputs
+.gradle/
+**/build/
+local.properties
+
+# Signing material and private certificates
+*.jks
+*.keystore
+*.p12
+*.pfx
+
+# Local secrets
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/

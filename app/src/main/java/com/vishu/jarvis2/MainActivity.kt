@@ -83,6 +83,7 @@ class MainActivity : Activity() {
     private var orbV: OrbView? = null; private var hudView: HudDashboardView? = null; private var liveB: TextView? = null
     private var homeMic: ImageButton? = null
     private var homeWeb: WebView? = null
+    private var lastHomeChatPayload: String = ""
     private val tapTone by lazy { ToneGenerator(AudioManager.STREAM_SYSTEM, 32) }
     private fun tapBeep() { try { tapTone.startTone(ToneGenerator.TONE_PROP_BEEP2, 65) } catch (_: Exception) {} }
     private val navs = ArrayList<TextView>()
@@ -179,7 +180,7 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val url = URL("https://jarvis-auth-api.vishal1604422.workers.dev/google/status?device_id=" + Uri.encode(googleDeviceId()))
-                val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 10000; readTimeout = 10000 }
+                val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 10000; readTimeout = 10000; setRequestProperty("Authorization", "Bearer " + GoogleOAuth.sessionToken(this@MainActivity)) }
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
                 val data = JSONObject(response)
@@ -195,7 +196,7 @@ class MainActivity : Activity() {
             val profile = JSONObject()
             try {
                 val url = URL("https://jarvis-auth-api.vishal1604422.workers.dev/google/status?device_id=" + Uri.encode(googleDeviceId()))
-                val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 10000; readTimeout = 10000 }
+                val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 10000; readTimeout = 10000; setRequestProperty("Authorization", "Bearer " + GoogleOAuth.sessionToken(this@MainActivity)) }
                 val body = (if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
                 connection.disconnect()
                 val data = JSONObject(body)
@@ -793,7 +794,7 @@ class MainActivity : Activity() {
             Thread {
                 try {
                     val url = URL("https://jarvis-auth-api.vishal1604422.workers.dev/google/disconnect?device_id=" + Uri.encode(googleDeviceId()))
-                    val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "DELETE"; connectTimeout = 10000; readTimeout = 10000 }
+                    val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "DELETE"; connectTimeout = 10000; readTimeout = 10000; setRequestProperty("Authorization", "Bearer " + GoogleOAuth.sessionToken(this@MainActivity)) }
                     val response = (if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
                     connection.disconnect()
                     runOnUiThread { Tools.toast("Google disconnected"); refreshGoogleProfileForHome() }
@@ -819,20 +820,31 @@ class MainActivity : Activity() {
         if (Brain.pending.isNotBlank()) items.put(JSONObject().put("u", Brain.pending).put("a", "…"))
         else if (Brain.lastA.isNotBlank() && (items.length() == 0 || items.optJSONObject(items.length()-1)?.optString("a") != Brain.lastA))
             items.put(JSONObject().put("u", "").put("a", Brain.lastA))
-        web.evaluateJavascript("window.jarvisSetMessages && window.jarvisSetMessages(" + JSONObject.quote(items.toString()) + ")", null)
+        val payload = items.toString()
+        if (payload == lastHomeChatPayload) return
+        lastHomeChatPayload = payload
+        web.evaluateJavascript("window.jarvisSetMessages && window.jarvisSetMessages(" + JSONObject.quote(payload) + ")", null)
     }
 
     private fun home(): View {
+        lastHomeChatPayload = "" // A newly created WebView has no rendered chat yet.
         val web = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
             addJavascriptInterface(HomeBridge(), "JarvisNative")
             loadUrl("file:///android_asset/jarvis_home.html")
         }
         homeWeb = web
         web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return true
+                return !(uri.scheme == "file" && uri.path?.startsWith("/android_asset/") == true)
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 view?.evaluateJavascript("window.jarvisSetWake && window.jarvisSetWake(" + Brain.flag("wake", false) + ")", null)

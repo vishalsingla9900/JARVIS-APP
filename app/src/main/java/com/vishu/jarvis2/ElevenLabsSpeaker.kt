@@ -18,7 +18,7 @@ import java.net.URL
  * Cloud playback failures are reported to the caller; no silent Android TTS fallback.
  */
 object ElevenLabsSpeaker {
-    private const val ENDPOINT = "https://jarvis-ai-brain.vishal1604422.workers.dev/tts"
+    private const val ENDPOINT = "https://jarvis-ai-brain.vishal1604422.workers.dev/tts/v2"
     private val main = Handler(Looper.getMainLooper())
     private val lock = Any()
     private var generation = 0L
@@ -34,6 +34,11 @@ object ElevenLabsSpeaker {
         onUnavailable: (String) -> Unit,
         onCompleted: () -> Unit
     ) {
+        val sessionToken = GoogleOAuth.sessionToken(context)
+        if (sessionToken.isBlank()) {
+            main.post { onUnavailable("Sign in to JARVIS to use cloud voice") }
+            return
+        }
         val token = synchronized(lock) { ++generation }
         Thread {
             var downloaded: File? = null
@@ -45,6 +50,7 @@ object ElevenLabsSpeaker {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     setRequestProperty("Accept", "audio/mpeg")
+                    setRequestProperty("Authorization", "Bearer $sessionToken")
                 }
                 val responseBytes = try {
                     connection.outputStream.use {
