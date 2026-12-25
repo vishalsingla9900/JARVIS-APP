@@ -6,6 +6,16 @@ object Agent {
     @Volatile private var cancelled = false
     fun stop() { cancelled = true }
 
+    fun undoLastAction(): String {
+        val service = JarvisService.i ?: return "Phone control चालू करो, तभी पीछे जा पाऊँगा।"
+        val last = Brain.p().getString("agent_last_action", "") ?: ""
+        val correction = if (last.isBlank()) "User asked to undo the previous action; use Back and reassess the next screen." else "User undid the previous action ($last). Re-check the screen and choose a safer target next time."
+        return if (service.global("back")) {
+            Brain.p().edit().putString("agent_last_correction", correction).putString("agent_last_action", "").apply()
+            "एक कदम पीछे आ गया।"
+        } else "इस स्क्रीन पर Back काम नहीं कर पाया।"
+    }
+
     private val sensitiveField = Regex("(?i)(password|passcode|\\botp\\b|one.time|verification code|upi pin|\\bpin\\b|cvv|card number|पासवर्ड|ओटीपी|पिन|सीवीवी)")
 
     private const val SYS = """You are JARVIS, a robust Android phone operator. Understand the user's intended task, not just exact wording. The GOAL may be Hindi, English, Hinglish, have speech-to-text spelling mistakes, missing punctuation, or common homophone substitutions. Treat words like "open", "khol", "kholo", "khol do", "kar", "karo", "घर" (when it clearly follows an app name and means "open/कर") as equivalent open/launch intent. App names may be spoken in Hindi or English (WhatsApp/व्हाट्सएप, YouTube/यूट्यूब, etc.). Do not say "text not found" merely because the user asked to open an app or navigate to a group.
@@ -42,7 +52,9 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                 }
                 val screen = if (snap == null) "(screen not available)" else snap.text.ifEmpty { "(no readable controls on this screen)" }
                 val conversation = Brain.mem().take(12000)
+                val correction = Brain.p().getString("agent_last_correction", "") ?: ""
                 val prompt = "RECENT CONVERSATION CONTEXT (use this to resolve follow-ups and unfinished tasks):\n" + conversation +
+                    "\nUSER CORRECTION FROM LAST ACTION (if present, avoid repeating that mistake): " + correction +
                     "\nCURRENT GOAL: $goal\nPREVIOUS AGENT STEPS: " + log.takeLast(8).joinToString(" | ") +
                     "\nAPP: " + (snap?.pkg ?: "") + "\nSCREEN:\n" + screen
                 val frame = if (ScreenShareService.active && !s.isPrivateScreen()) ScreenShareService.latestJpeg?.copyOf() else null
@@ -76,7 +88,28 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                     "click" -> {
                         val label = (node?.text ?: node?.contentDescription ?: "").toString()
                         if (money.containsMatchIn(label)) { result = "I stopped before \"$label\". Please do that last step yourself."; break }
-                        if (node == null || !s.clickNode(node)) log.add("click $id failed") else log.add("clicked $label")
+                        if (node == null) {
+                            log.add("click $id failed: node missing")
+                        } else if (s.clickNode(node)) {
+                            log.add("clicked $label")
+                            Brain.p().edit().putString("agent_last_action", "clicked " + label.take(80)).apply()
+                        } else {
+                            // Retry once by resolving the visible label again, then scroll one viewport and retry.
+                            val retried = label.isNotBlank() && s.tap(label)
+                            if (retried) {
+                                log.add("clicked $label after label re-resolution")
+                                Brain.p().edit().putString("agent_last_action", "clicked " + label.take(80)).apply()
+                            } else {
+                                val scrollable = s.snapshot()?.nodes?.firstOrNull { it.isScrollable }
+                                val moved = scrollable != null && s.scrollNode(scrollable)
+                                if (moved) Thread.sleep(500)
+                                val finalTry = moved && label.isNotBlank() && s.tap(label)
+                                if (finalTry) {
+                                    log.add("clicked $label after one scroll retry")
+                                    Brain.p().edit().putString("agent_last_action", "clicked " + label.take(80)).apply()
+                                } else log.add("click $id failed after click, label and one-scroll retries")
+                            }
+                        }
                     }
                     "tap_xy" -> {
                         val x = act.optInt("x", -1); val y = act.optInt("y", -1)
@@ -91,7 +124,7 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                             result = "I stopped before entering information into a sensitive field."
                             break
                         }
-                        if (node != null && s.setNodeText(node, text)) log.add("typed into $id") else log.add("type $id failed")
+                        if (node != null && s.setNodeText(node, text)) { log.add("typed into $id"); Brain.p().edit().putString("agent_last_action", "typed into a field").apply() } else log.add("type $id failed")
                     }
                     "enter" -> {
                         val label = (node?.text ?: node?.contentDescription ?: "").toString()
@@ -99,13 +132,13 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                             result = "I stopped before submitting a sensitive field."
                             break
                         }
-                        if (node != null && s.pressEnter(node)) log.add("pressed enter") else log.add("enter failed")
+                        if (node != null && s.pressEnter(node)) { log.add("pressed enter"); Brain.p().edit().putString("agent_last_action", "submitted a field").apply() } else log.add("enter failed")
                     }
-                    "scroll" -> { val sc = fresh.nodes.firstOrNull { it.isScrollable }; if (sc != null && s.scrollNode(sc)) log.add("scrolled") else log.add("scroll failed") }
-                    "swipe" -> { if (s.swipe(text)) log.add("swiped $text") else log.add("swipe failed") }
+                    "scroll" -> { val sc = fresh.nodes.firstOrNull { it.isScrollable }; if (sc != null && s.scrollNode(sc)) { log.add("scrolled"); Brain.p().edit().putString("agent_last_action", "scrolled the screen").apply() } else log.add("scroll failed") }
+                    "swipe" -> { if (s.swipe(text)) { log.add("swiped $text"); Brain.p().edit().putString("agent_last_action", "swiped " + text).apply() } else log.add("swipe failed") }
                     "long_press" -> { if (text.isNotBlank() && s.longPress(listOf(text))) log.add("long pressed $text") else log.add("long press failed") }
                     "back", "home", "recents", "notifications", "quick", "power", "split", "lock", "screenshot" -> { if (s.global(type)) log.add(type) else log.add("$type failed") }
-                    "open_app" -> { log.add(if (Tools.openApp(text)) "opened $text" else "could not open $text") }
+                    "open_app" -> { if (Tools.openApp(text)) { log.add("opened $text"); Brain.p().edit().putString("agent_last_action", "opened " + text).apply() } else log.add("could not open $text") }
                     else -> log.add("waited")
                 }
                 Thread.sleep(1500)
