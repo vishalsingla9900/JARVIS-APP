@@ -11,14 +11,13 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.RelativeSizeSpan
 import androidx.media3.common.MediaItem
-import androidx.media3.common.OverlaySettings
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.OverlayEffect
-import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.effect.OverlaySettings
 import androidx.media3.effect.TextOverlay
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -211,7 +210,7 @@ class Media3ProjectExporter(
                     }
                     override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
                         val visible = presentationTimeUs >= localStartUs && presentationTimeUs < localEndUs
-                        return StaticOverlaySettings.Builder()
+                        return OverlaySettings.Builder()
                             .setAlphaScale(if (visible) 1f else 0f)
                             .setBackgroundFrameAnchor(0f, 1f - overlay.verticalPosition * 2f)
                             .setOverlayFrameAnchor(0f, 0f)
