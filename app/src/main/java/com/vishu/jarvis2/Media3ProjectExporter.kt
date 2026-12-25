@@ -7,10 +7,13 @@ import android.text.Spannable
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.text.style.RelativeSizeSpan
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
+import androidx.media3.effect.Brightness
+import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.StaticOverlaySettings
@@ -138,8 +141,11 @@ class Media3ProjectExporter(
                 .adjustLightness(grade.lightness)
                 .build()
         }
-        val activeText = project.textOverlays.filter {
-            it.startMs < clip.timelineEndMs && it.endMs > clip.timelineStartMs
+        if (grade.brightness != 0f) videoEffects += Brightness(grade.brightness)
+        if (grade.contrast != 0f) videoEffects += Contrast(grade.contrast)
+        val activeText = project.textOverlays.filter { overlay ->
+            overlay.startMs < clip.timelineEndMs && overlay.endMs > clip.timelineStartMs &&
+                project.tracks.firstOrNull { it.id == overlay.trackId }?.muted != true
         }
         if (activeText.isNotEmpty()) {
             val overlays = activeText.map { overlay ->
@@ -151,11 +157,12 @@ class Media3ProjectExporter(
                         return SpannableString(overlay.text).apply {
                             setSpan(ForegroundColorSpan(overlay.colorArgb), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                             setSpan(StyleSpan(Typeface.BOLD), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            setSpan(RelativeSizeSpan((overlay.fontSizeSp / 30f).coerceIn(0.4f, 3.2f)), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                         }
                     }
                     override fun getOverlaySettings(presentationTimeUs: Long): androidx.media3.effect.OverlaySettings {
                         return StaticOverlaySettings.Builder()
-                            .setBackgroundFrameAnchor(0f, 0f)
+                             .setBackgroundFrameAnchor(0f, 1f - overlay.verticalPosition * 2f)
                             .setOverlayFrameAnchor(0f, 0f)
                             .build()
                     }
