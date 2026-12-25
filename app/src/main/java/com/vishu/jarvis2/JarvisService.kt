@@ -130,7 +130,7 @@ class JarvisService : AccessibilityService() {
         // Last-resort coordinate fallback uses the live accessibility bounds, never guessed coordinates.
         if (Build.VERSION.SDK_INT < 24) return false
         val bounds = Rect()
-        (x ?: n).getBoundsInScreen(bounds)
+        n.getBoundsInScreen(bounds)
         if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
         val cx = bounds.exactCenterX()
         val cy = bounds.exactCenterY()
