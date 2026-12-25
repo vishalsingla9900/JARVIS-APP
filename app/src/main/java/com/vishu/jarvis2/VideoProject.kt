@@ -6,9 +6,20 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
+enum class TimelineTrackType { VIDEO, AUDIO, TEXT, EFFECT }
+
+data class TimelineTrack(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val type: TimelineTrackType,
+    val muted: Boolean = false,
+    val locked: Boolean = false,
+    val order: Int = 0
+)
+
 /**
- * Non-destructive project model. Source media is never modified by timeline operations.
- * All time values are milliseconds on the source-media timebase.
+ * Non-destructive source-media reference placed on a timeline track.
+ * Source time and timeline time are separate millisecond timebases.
  */
 data class VideoClip(
     val id: String = UUID.randomUUID().toString(),
@@ -16,72 +27,199 @@ data class VideoClip(
     val displayName: String,
     val sourceDurationMs: Long,
     val trimStartMs: Long = 0L,
-    val trimEndMs: Long = sourceDurationMs
+    val trimEndMs: Long = sourceDurationMs,
+    val trackId: String = "video-1",
+    val timelineStartMs: Long = 0L
 ) {
     val durationMs: Long get() = (trimEndMs - trimStartMs).coerceAtLeast(0L)
+    val timelineEndMs: Long get() = timelineStartMs + durationMs
 }
 
 data class VideoProject(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "My Video Project",
     val clips: List<VideoClip> = emptyList(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val tracks: List<TimelineTrack> = listOf(
+        TimelineTrack(id = "video-1", name = "Video 1", type = TimelineTrackType.VIDEO)
+    )
 )
 
-/** Editing operations mutate only project metadata, never the original video files. */
+/** Editing operations mutate project metadata only; original media is never rewritten. */
 class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
-    private var projectState: VideoProject = initial
-    private val undoStack = ArrayDeque<List<VideoClip>>()
-    private val redoStack = ArrayDeque<List<VideoClip>>()
+    private data class Snapshot(
+        val clips: List<VideoClip>,
+        val tracks: List<TimelineTrack>
+    )
+
+    private var projectState: VideoProject = normalize(initial)
+    private val undoStack = ArrayDeque<Snapshot>()
+    private val redoStack = ArrayDeque<Snapshot>()
 
     val project: VideoProject get() = projectState
     val canUndo: Boolean get() = undoStack.isNotEmpty()
     val canRedo: Boolean get() = redoStack.isNotEmpty()
 
+    private fun normalize(project: VideoProject): VideoProject {
+        val tracks = if (project.tracks.isEmpty()) {
+            listOf(TimelineTrack(id = "video-1", name = "Video 1", type = TimelineTrackType.VIDEO))
+        } else project.tracks.mapIndexed { index, track -> track.copy(order = index) }
+        val defaultVideoTrack = tracks.firstOrNull { it.type == TimelineTrackType.VIDEO }?.id ?: "video-1"
+        val validIds = tracks.mapTo(HashSet()) { it.id }
+        val clips = project.clips.map { clip ->
+            clip.copy(trackId = if (clip.trackId in validIds) clip.trackId else defaultVideoTrack)
+        }
+        return project.copy(clips = clips, tracks = tracks)
+    }
+
+    private fun snapshot() = Snapshot(projectState.clips.toList(), projectState.tracks.toList())
+
     private fun checkpoint() {
-        undoStack.addLast(projectState.clips.toList())
+        undoStack.addLast(snapshot())
         while (undoStack.size > 100) undoStack.removeFirst()
         redoStack.clear()
     }
 
-    private fun changed(clips: List<VideoClip>) {
-        projectState = projectState.copy(clips = clips, updatedAt = System.currentTimeMillis())
+    private fun changed(
+        clips: List<VideoClip> = projectState.clips,
+        tracks: List<TimelineTrack> = projectState.tracks
+    ) {
+        projectState = projectState.copy(
+            clips = clips,
+            tracks = tracks.mapIndexed { index, track -> track.copy(order = index) },
+            updatedAt = System.currentTimeMillis()
+        )
     }
 
-    fun add(clips: List<VideoClip>) {
-        if (clips.isEmpty()) return
+    fun track(trackId: String): TimelineTrack? = projectState.tracks.firstOrNull { it.id == trackId }
+
+    fun clipsOnTrack(trackId: String): List<VideoClip> =
+        projectState.clips.filter { it.trackId == trackId }.sortedBy { it.timelineStartMs }
+
+    fun addTrack(type: TimelineTrackType, name: String? = null): TimelineTrack {
+        val count = projectState.tracks.count { it.type == type } + 1
+        val defaultName = when (type) {
+            TimelineTrackType.VIDEO -> "Video"
+            TimelineTrackType.AUDIO -> "Audio"
+            TimelineTrackType.TEXT -> "Text"
+            TimelineTrackType.EFFECT -> "Effects"
+        }
+        val created = TimelineTrack(
+            name = name?.takeIf { it.isNotBlank() } ?: "$defaultName $count",
+            type = type,
+            order = projectState.tracks.size
+        )
         checkpoint()
-        changed(projectState.clips + clips)
+        changed(tracks = projectState.tracks + created)
+        return created
+    }
+
+    fun setTrackMuted(trackId: String, muted: Boolean): Boolean {
+        val index = projectState.tracks.indexOfFirst { it.id == trackId }
+        if (index < 0 || projectState.tracks[index].muted == muted) return false
+        checkpoint()
+        val tracks = projectState.tracks.toMutableList()
+        tracks[index] = tracks[index].copy(muted = muted)
+        changed(tracks = tracks)
+        return true
+    }
+
+    fun setTrackLocked(trackId: String, locked: Boolean): Boolean {
+        val index = projectState.tracks.indexOfFirst { it.id == trackId }
+        if (index < 0 || projectState.tracks[index].locked == locked) return false
+        checkpoint()
+        val tracks = projectState.tracks.toMutableList()
+        tracks[index] = tracks[index].copy(locked = locked)
+        changed(tracks = tracks)
+        return true
+    }
+
+    fun moveTrack(trackId: String, offset: Int): Boolean {
+        val from = projectState.tracks.indexOfFirst { it.id == trackId }
+        val to = from + offset
+        if (from < 0 || to !in projectState.tracks.indices) return false
+        checkpoint()
+        val tracks = projectState.tracks.toMutableList()
+        val item = tracks.removeAt(from)
+        tracks.add(to, item)
+        changed(tracks = tracks)
+        return true
+    }
+
+    fun moveToTrack(clipId: String, targetTrackId: String): Boolean {
+        val index = projectState.clips.indexOfFirst { it.id == clipId }
+        val target = track(targetTrackId) ?: return false
+        if (index < 0 || target.type != TimelineTrackType.VIDEO || target.locked) return false
+        val old = projectState.clips[index]
+        if (old.trackId == targetTrackId) return false
+        val nextStart = clipsOnTrack(targetTrackId).maxOfOrNull { it.timelineEndMs } ?: 0L
+        checkpoint()
+        val clips = projectState.clips.toMutableList()
+        clips[index] = old.copy(trackId = targetTrackId, timelineStartMs = nextStart)
+        changed(clips = clips)
+        return true
+    }
+
+    fun add(clips: List<VideoClip>, trackId: String? = null) {
+        if (clips.isEmpty()) return
+        val target = trackId?.let(::track)
+            ?: projectState.tracks.firstOrNull { it.type == TimelineTrackType.VIDEO && !it.locked }
+            ?: return
+        if (target.type != TimelineTrackType.VIDEO || target.locked) return
+        checkpoint()
+        var nextStart = clipsOnTrack(target.id).maxOfOrNull { it.timelineEndMs } ?: 0L
+        val positioned = clips.map { clip ->
+            clip.copy(trackId = target.id, timelineStartMs = nextStart).also {
+                nextStart += it.durationMs
+            }
+        }
+        changed(clips = projectState.clips + positioned)
     }
 
     fun delete(clipId: String) {
-        if (projectState.clips.none { it.id == clipId }) return
+        val clip = projectState.clips.firstOrNull { it.id == clipId } ?: return
+        if (track(clip.trackId)?.locked == true) return
         checkpoint()
-        changed(projectState.clips.filterNot { it.id == clipId })
+        changed(clips = projectState.clips.filterNot { it.id == clipId })
     }
 
     fun move(clipId: String, offset: Int) {
         val from = projectState.clips.indexOfFirst { it.id == clipId }
         val to = from + offset
         if (from < 0 || to !in projectState.clips.indices) return
+        val clip = projectState.clips[from]
+        if (track(clip.trackId)?.locked == true) return
+        val sameTrackItems = clipsOnTrack(clip.trackId)
+        val trackFrom = sameTrackItems.indexOfFirst { it.id == clipId }
+        val trackTo = trackFrom + offset
+        if (trackFrom < 0 || trackTo !in sameTrackItems.indices) return
         checkpoint()
-        val items = projectState.clips.toMutableList()
-        val item = items.removeAt(from)
-        items.add(to, item)
-        changed(items)
+        val reordered = sameTrackItems.toMutableList()
+        val item = reordered.removeAt(trackFrom)
+        reordered.add(trackTo, item)
+        var cursor = 0L
+        val positions = reordered.associate { current ->
+            current.id to current.copy(timelineStartMs = cursor).also { cursor += it.durationMs }
+        }
+        changed(clips = projectState.clips.map { positions[it.id] ?: it })
     }
 
     fun trim(clipId: String, startMs: Long, endMs: Long): Boolean {
         val index = projectState.clips.indexOfFirst { it.id == clipId }
         if (index < 0) return false
         val old = projectState.clips[index]
+        if (track(old.trackId)?.locked == true) return false
         val start = startMs.coerceIn(0L, old.sourceDurationMs)
         val end = endMs.coerceIn(0L, old.sourceDurationMs)
         if (end <= start || start == old.trimStartMs && end == old.trimEndMs) return false
         checkpoint()
         val items = projectState.clips.toMutableList()
-        items[index] = old.copy(trimStartMs = start, trimEndMs = end)
-        changed(items)
+        items[index] = old.copy(
+            trimStartMs = start,
+            trimEndMs = end,
+            timelineStartMs = (old.timelineStartMs + start - old.trimStartMs).coerceAtLeast(0L)
+        )
+        changed(clips = items)
         return true
     }
 
@@ -89,29 +227,37 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
         val index = projectState.clips.indexOfFirst { it.id == clipId }
         if (index < 0) return false
         val clip = projectState.clips[index]
+        if (track(clip.trackId)?.locked == true) return false
         if (sourcePositionMs <= clip.trimStartMs || sourcePositionMs >= clip.trimEndMs) return false
         checkpoint()
+        val leftDuration = sourcePositionMs - clip.trimStartMs
         val left = clip.copy(id = UUID.randomUUID().toString(), trimEndMs = sourcePositionMs)
-        val right = clip.copy(id = UUID.randomUUID().toString(), trimStartMs = sourcePositionMs)
+        val right = clip.copy(
+            id = UUID.randomUUID().toString(),
+            trimStartMs = sourcePositionMs,
+            timelineStartMs = clip.timelineStartMs + leftDuration
+        )
         val items = projectState.clips.toMutableList()
         items.removeAt(index)
         items.add(index, right)
         items.add(index, left)
-        changed(items)
+        changed(clips = items)
         return true
     }
 
     fun undo(): Boolean {
         if (undoStack.isEmpty()) return false
-        redoStack.addLast(projectState.clips.toList())
-        changed(undoStack.removeLast())
+        redoStack.addLast(snapshot())
+        val previous = undoStack.removeLast()
+        changed(previous.clips, previous.tracks)
         return true
     }
 
     fun redo(): Boolean {
         if (redoStack.isEmpty()) return false
-        undoStack.addLast(projectState.clips.toList())
-        changed(redoStack.removeLast())
+        undoStack.addLast(snapshot())
+        val next = redoStack.removeLast()
+        changed(next.clips, next.tracks)
         return true
     }
 
@@ -122,7 +268,8 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
 
 /** Versioned local project storage with atomic replacement and a last-known-good backup. */
 object VideoProjectStore {
-    private const val FORMAT_VERSION = 1
+    private const val FORMAT_VERSION = 2
+
     private fun directory(context: Context): File =
         File(context.filesDir, "video_creator/projects").apply { mkdirs() }
 
@@ -133,9 +280,7 @@ object VideoProjectStore {
         val backup = File(dir, "${project.id}.json.bak")
         val payload = encode(project.copy(updatedAt = System.currentTimeMillis())).toString(2)
         temp.writeText(payload, Charsets.UTF_8)
-        if (target.exists()) {
-            target.copyTo(backup, overwrite = true)
-        }
+        if (target.exists()) target.copyTo(backup, overwrite = true)
         if (!temp.renameTo(target)) {
             temp.copyTo(target, overwrite = true)
             temp.delete()
@@ -158,17 +303,26 @@ object VideoProjectStore {
         return read(file) ?: read(File(directory(context), "$id.json.bak"))
     }
 
-    private fun read(file: File): VideoProject? {
-        return try {
-            if (!file.exists()) null else decode(JSONObject(file.readText(Charsets.UTF_8)))
-        } catch (_: Exception) { null }
-    }
+    private fun read(file: File): VideoProject? = try {
+        if (!file.exists()) null else decode(JSONObject(file.readText(Charsets.UTF_8)))
+    } catch (_: Exception) { null }
 
     private fun encode(project: VideoProject) = JSONObject().apply {
         put("formatVersion", FORMAT_VERSION)
         put("id", project.id)
         put("name", project.name)
         put("updatedAt", project.updatedAt)
+        put("tracks", JSONArray().apply {
+            project.tracks.forEach { track ->
+                put(JSONObject()
+                    .put("id", track.id)
+                    .put("name", track.name)
+                    .put("type", track.type.name)
+                    .put("muted", track.muted)
+                    .put("locked", track.locked)
+                    .put("order", track.order))
+            }
+        })
         put("clips", JSONArray().apply {
             project.clips.forEach { clip ->
                 put(JSONObject()
@@ -177,13 +331,39 @@ object VideoProjectStore {
                     .put("displayName", clip.displayName)
                     .put("sourceDurationMs", clip.sourceDurationMs)
                     .put("trimStartMs", clip.trimStartMs)
-                    .put("trimEndMs", clip.trimEndMs))
+                    .put("trimEndMs", clip.trimEndMs)
+                    .put("trackId", clip.trackId)
+                    .put("timelineStartMs", clip.timelineStartMs))
             }
         })
     }
 
     private fun decode(json: JSONObject): VideoProject {
-        require(json.optInt("formatVersion") == FORMAT_VERSION) { "Unsupported project version" }
+        val version = json.optInt("formatVersion", 1)
+        require(version in 1..FORMAT_VERSION) { "Unsupported project version" }
+
+        val tracks = ArrayList<TimelineTrack>()
+        val trackArray = json.optJSONArray("tracks")
+        if (trackArray != null) {
+            for (i in 0 until trackArray.length()) {
+                val item = trackArray.optJSONObject(i) ?: continue
+                val type = runCatching {
+                    TimelineTrackType.valueOf(item.optString("type", "VIDEO"))
+                }.getOrDefault(TimelineTrackType.VIDEO)
+                tracks.add(TimelineTrack(
+                    id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
+                    name = item.optString("name").ifBlank { "${type.name.lowercase().replaceFirstChar { it.uppercase() }} ${i + 1}" },
+                    type = type,
+                    muted = item.optBoolean("muted", false),
+                    locked = item.optBoolean("locked", false),
+                    order = item.optInt("order", i)
+                ))
+            }
+        }
+        if (tracks.isEmpty()) {
+            tracks.add(TimelineTrack(id = "video-1", name = "Video 1", type = TimelineTrackType.VIDEO))
+        }
+
         val clips = ArrayList<VideoClip>()
         val array = json.optJSONArray("clips") ?: JSONArray()
         for (i in 0 until array.length()) {
@@ -198,7 +378,9 @@ object VideoProjectStore {
                     displayName = item.optString("displayName", "Video"),
                     sourceDurationMs = duration,
                     trimStartMs = start,
-                    trimEndMs = end
+                    trimEndMs = end,
+                    trackId = item.optString("trackId").ifBlank { "video-1" },
+                    timelineStartMs = item.optLong("timelineStartMs", 0L).coerceAtLeast(0L)
                 ))
             }
         }
@@ -206,7 +388,8 @@ object VideoProjectStore {
             id = json.optString("id").ifBlank { UUID.randomUUID().toString() },
             name = json.optString("name", "My Video Project"),
             clips = clips,
-            updatedAt = json.optLong("updatedAt", System.currentTimeMillis())
+            updatedAt = json.optLong("updatedAt", System.currentTimeMillis()),
+            tracks = tracks.sortedBy { it.order }
         )
     }
 }
