@@ -40,6 +40,7 @@ class VideoCreatorActivity : Activity() {
     companion object {
         private const val PICK_MEDIA = 7101
         private const val EXPORT_MEDIA = 7102
+        private const val PICK_AUDIO = 7103
     }
 
     private val bg = Color.rgb(12, 15, 22)
@@ -92,7 +93,8 @@ class VideoCreatorActivity : Activity() {
         })
 
         val toolbar = row()
-        toolbar.addView(button("＋ Add videos") { pickVideos() }, params(0, dp(48), 1f))
+        toolbar.addView(button("＋ Video") { pickVideos() }, params(0, dp(48), 1f))
+        toolbar.addView(button("＋ Audio") { pickAudio() }, params(0, dp(48), 1f))
         toolbar.addView(button("Undo") { if (engine.undo()) { if (engine.project.clips.none { it.id == selectedClipId }) selectedClipId = engine.project.clips.firstOrNull()?.id; saveNow(); refresh(); selected()?.let { select(it) } } }, params(0, dp(48), 1f))
         toolbar.addView(button("Redo") { if (engine.redo()) { if (engine.project.clips.none { it.id == selectedClipId }) selectedClipId = engine.project.clips.firstOrNull()?.id; saveNow(); refresh(); selected()?.let { select(it) } } }, params(0, dp(48), 1f))
         root.addView(toolbar)
@@ -156,6 +158,16 @@ class VideoCreatorActivity : Activity() {
         setContentView(root)
     }
 
+    private fun pickAudio() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, PICK_AUDIO)
+    }
+
     private fun pickVideos() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -191,6 +203,25 @@ class VideoCreatorActivity : Activity() {
                     toast("${clips.size} video(s) added")
                 } else toast("Could not read the selected video")
             }
+            PICK_AUDIO -> {
+                val uris = LinkedHashSet<Uri>()
+                data.data?.let { uris.add(it) }
+                data.clipData?.let { selection ->
+                    for (i in 0 until selection.itemCount) selection.getItemAt(i).uri?.let { uris.add(it) }
+                }
+                val audio = uris.mapNotNull { uri ->
+                    try {
+                        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } catch (_: Exception) { }
+                    readAudioClip(uri)
+                }
+                if (audio.isNotEmpty()) {
+                    engine.addAudio(audio)
+                    saveNow()
+                    refresh()
+                    toast("${audio.size} audio file(s) added to timeline")
+                } else toast("Could not read the selected audio")
+            }
             EXPORT_MEDIA -> {
                 val clip = exportClip ?: return
                 val destination = data.data ?: return
@@ -213,6 +244,20 @@ class VideoCreatorActivity : Activity() {
         finally { try { retriever.release() } catch (_: Exception) {} }
     }
 
+    private fun readAudioClip(uri: Uri): AudioClip? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(this, uri)
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            if (duration <= 0L) return null
+            val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: "Audio ${System.currentTimeMillis()}"
+            AudioClip(sourceUri = uri.toString(), displayName = name, sourceDurationMs = duration)
+        } catch (_: Exception) { null }
+        finally { try { retriever.release() } catch (_: Exception) {} }
+    }
+
     private fun selected(): VideoClip? = engine.project.clips.firstOrNull { it.id == selectedClipId }
 
     private fun addTrack(type: TimelineTrackType) {
@@ -231,7 +276,7 @@ class VideoCreatorActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) }
             }
             card.addView(label(
-                "${track.name} · ${track.type.name} · ${engine.clipsOnTrack(track.id).size} item(s)",
+                "${track.name} · ${track.type.name} · ${engine.clipsOnTrack(track.id).size + engine.audioClipsOnTrack(track.id).size} item(s)",
                 11f, accent
             ))
             val controls = row()
@@ -257,8 +302,9 @@ class VideoCreatorActivity : Activity() {
 
         clipList.removeAllViews()
         val clips = engine.project.clips
-        if (clips.isEmpty()) {
-            clipList.addView(label("No clips yet. Tap ＋ Add videos to import media from this device.", 13f, 0xFFADB8C9.toInt()).apply {
+        val audioClips = engine.project.audioClips
+        if (clips.isEmpty() && audioClips.isEmpty()) {
+            clipList.addView(label("No media yet. Add video or audio from this device.", 13f, 0xFFADB8C9.toInt()).apply {
                 setPadding(dp(14), dp(22), dp(14), dp(22))
                 background = rounded(panel)
             })
@@ -283,6 +329,37 @@ class VideoCreatorActivity : Activity() {
             card.addView(controls)
             clipList.addView(card)
         }
+        audioClips.forEachIndexed { index, clip ->
+            val card = column().apply {
+                background = rounded(panel)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+            }
+            val head = row()
+            head.addView(label("♫ ${index + 1}. ${clip.displayName}", 13f).apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            }, params(0, dp(30), 1f))
+            head.addView(button("×") {
+                if (engine.deleteAudio(clip.id)) { saveNow(); refresh() }
+                else toast("Audio track is locked")
+            }, params(dp(44), dp(40)))
+            card.addView(head)
+            val trackName = engine.track(clip.trackId)?.name ?: "Audio"
+            card.addView(label("${trackName} · timeline ${seconds(clip.timelineStartMs)}s · source ${seconds(clip.trimStartMs)}s–${seconds(clip.trimEndMs)}s · ${seconds(clip.durationMs)}s", 10f, 0xFFADB8C9.toInt()))
+            val controls = row()
+            controls.addView(button("↑") {
+                if (engine.moveAudio(clip.id, -1)) { saveNow(); refresh() }
+            }, params(0, dp(38), 1f))
+            controls.addView(button("↓") {
+                if (engine.moveAudio(clip.id, 1)) { saveNow(); refresh() }
+            }, params(0, dp(38), 1f))
+            controls.addView(button("Trim 1s") {
+                val start = (clip.trimStartMs + 1000L).coerceAtMost(clip.trimEndMs - 1L)
+                if (engine.trimAudio(clip.id, start, clip.trimEndMs)) { saveNow(); refresh() }
+            }, params(0, dp(38), 1f))
+            card.addView(controls)
+            clipList.addView(card)
+        }
         val current = selected()
         if (current != null) {
             trimStart.setText(seconds(current.trimStartMs))
@@ -290,7 +367,7 @@ class VideoCreatorActivity : Activity() {
         } else {
             trimStart.setText(""); trimEnd.setText("")
         }
-        status.text = "${clips.size} clip(s) · ${seconds(clips.sumOf { it.durationMs })}s on timeline · Autosaved"
+        status.text = "${clips.size} video · ${audioClips.size} audio · ${seconds(maxOf(clips.maxOfOrNull { it.timelineEndMs } ?: 0L, audioClips.maxOfOrNull { it.timelineEndMs } ?: 0L))}s project · Autosaved"
     }
 
     private fun select(clip: VideoClip) {
