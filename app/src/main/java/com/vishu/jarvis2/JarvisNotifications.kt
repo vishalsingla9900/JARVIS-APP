@@ -199,8 +199,35 @@ class JarvisNotificationListener : NotificationListenerService() {
         }
     }
 
+    private var lastEventSpokenAt = 0L
+    private val eventSensitive = Regex("(?i)(otp|one.time|verification code|password|passcode|upi|bank|payment|transaction|cvv|pin|पासवर्ड|ओटीपी|बैंक|भुगतान)")
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         JarvisNotifications.record(sbn, packageName)
+        announceEvent(sbn)
+    }
+
+    private fun announceEvent(sbn: StatusBarNotification) {
+        val enabled = try { Brain.flag("event_triggers", false) && Brain.on } catch (_: UninitializedPropertyAccessException) { false }
+        if (!enabled || sbn.packageName == packageName || sbn.isOngoing ||
+            (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+        val sourcePackage = sbn.packageName.lowercase()
+        if (listOf("bank", "upi", "paytm", "phonepe", "gpay", "wallet", "authenticator").any { sourcePackage.contains(it) }) return
+        val title = sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val body = sbn.notification.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val isCall = sbn.notification.category == Notification.CATEGORY_CALL
+        if (title.isBlank() && body.isBlank() && !isCall) return
+        val content = (if (isCall) "Incoming call. " else "") +
+            listOf(title, body).filter { it.isNotBlank() }.joinToString(". ").take(180)
+        if (eventSensitive.containsMatchIn(content)) return
+        val now = System.currentTimeMillis()
+        if (now - lastEventSpokenAt < 8000L) return
+        lastEventSpokenAt = now
+        val appLabel = try {
+            val info = packageManager.getApplicationInfo(sbn.packageName, 0)
+            packageManager.getApplicationLabel(info).toString()
+        } catch (_: Exception) { "An app" }
+        Brain.say("New notification from $appLabel. $content")
     }
 
     override fun onListenerDisconnected() {
