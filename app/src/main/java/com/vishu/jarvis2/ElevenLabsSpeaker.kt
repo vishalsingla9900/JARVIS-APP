@@ -31,7 +31,7 @@ object ElevenLabsSpeaker {
         speed: Float,
         volume: Float,
         onStarted: () -> Unit,
-        onUnavailable: () -> Unit,
+        onUnavailable: (String) -> Unit,
         onCompleted: () -> Unit
     ) {
         val token = synchronized(lock) { ++generation }
@@ -98,7 +98,7 @@ object ElevenLabsSpeaker {
                                         onStarted()
                                     } catch (_: Exception) {
                                         releasePlayer()
-                                        onUnavailable()
+                                        onUnavailable("Cloud audio could not be started")
                                     }
                                 } else {
                                     releasePlayer()
@@ -124,7 +124,7 @@ object ElevenLabsSpeaker {
                 }
             } catch (e: Exception) {
                 downloaded?.delete()
-                Log.w("ElevenLabsSpeaker", "Cloud TTS failed; using the existing Android fallback: ${e.message}")
+                Log.w("ElevenLabsSpeaker", "Cloud TTS failed: ${e.message}")
                 main.post {
                     if (token == currentGeneration()) onUnavailable()
                 }
