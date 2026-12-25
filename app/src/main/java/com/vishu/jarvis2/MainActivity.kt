@@ -179,7 +179,7 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val url = URL("https://jarvis-auth-api.vishal1604422.workers.dev/google/status?device_id=" + Uri.encode(googleDeviceId()))
-                val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 10000; readTimeout = 10000 }
+                val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 10000; readTimeout = 10000; setRequestProperty("Authorization", "Bearer " + GoogleOAuth.sessionToken(this@MainActivity)) }
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
                 val data = JSONObject(response)
@@ -195,7 +195,7 @@ class MainActivity : Activity() {
             val profile = JSONObject()
             try {
                 val url = URL("https://jarvis-auth-api.vishal1604422.workers.dev/google/status?device_id=" + Uri.encode(googleDeviceId()))
-                val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 10000; readTimeout = 10000 }
+                val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "GET"; connectTimeout = 10000; readTimeout = 10000; setRequestProperty("Authorization", "Bearer " + GoogleOAuth.sessionToken(this@MainActivity)) }
                 val body = (if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
                 connection.disconnect()
                 val data = JSONObject(body)
@@ -793,7 +793,7 @@ class MainActivity : Activity() {
             Thread {
                 try {
                     val url = URL("https://jarvis-auth-api.vishal1604422.workers.dev/google/disconnect?device_id=" + Uri.encode(googleDeviceId()))
-                    val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "DELETE"; connectTimeout = 10000; readTimeout = 10000 }
+                    val connection = (url.openConnection() as HttpURLConnection).apply { requestMethod = "DELETE"; connectTimeout = 10000; readTimeout = 10000; setRequestProperty("Authorization", "Bearer " + GoogleOAuth.sessionToken(this@MainActivity)) }
                     val response = (if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
                     connection.disconnect()
                     runOnUiThread { Tools.toast("Google disconnected"); refreshGoogleProfileForHome() }
