@@ -63,6 +63,30 @@ class Media3ProjectExporter(
         val baseTrack = compositorTrackOrder.last()
         val baseClip = project.clips.filter { it.trackId == baseTrack.id }.minBy { it.timelineStartMs }
         val baseVideoSize = readVideoSize(baseClip)
+        val renderDurationMs = maxOf(
+            project.clips.maxOfOrNull { it.timelineEndMs } ?: 0L,
+            project.audioClips.filter { clip -> project.tracks.firstOrNull { it.id == clip.trackId }?.muted != true }
+                .maxOfOrNull { it.timelineEndMs } ?: 0L,
+            project.textOverlays.filter { overlay -> project.tracks.firstOrNull { it.id == overlay.trackId }?.muted != true }
+                .maxOfOrNull { it.endMs } ?: 0L
+        )
+        val activeAudioTrackCount = project.tracks.count { it.type == TimelineTrackType.AUDIO && !it.muted }
+        val renderPlan = VideoRenderResourceManager.prepare(
+            context = context,
+            width = baseVideoSize.first,
+            height = baseVideoSize.second,
+            durationMs = renderDurationMs,
+            videoTrackCount = compositorTrackOrder.size,
+            audioTrackCount = activeAudioTrackCount
+        )
+        val resourceNotice = buildString {
+            append("Resource preflight · ")
+            append("CPU parallelism recommendation: ${renderPlan.cpuWorkerBudget} · ")
+            append("RAM free: ${VideoDeviceCapabilities.formatBytes(renderPlan.availableRamBytes)} · ")
+            append("temp space: ${VideoDeviceCapabilities.formatBytes(renderPlan.availableTemporaryBytes)} · ")
+            append("thermal: ${renderPlan.thermalStatus}")
+            if (renderPlan.warnings.isNotEmpty()) append(" · " + renderPlan.warnings.joinToString(" "))
+        }
         val videoSequences = compositorTrackOrder.mapNotNull { track ->
             val clips = project.clips.filter { it.trackId == track.id }.sortedBy { it.timelineStartMs }
             if (clips.isEmpty()) return@mapNotNull null
@@ -154,7 +178,7 @@ class Media3ProjectExporter(
         val temp = File(context.cacheDir, "jarvis-video-export-${System.currentTimeMillis()}.mp4")
         outputFile = temp
         finished.set(false)
-        onProgress("Rendering ${videoSequences.size} video track(s), ${audioSequences.size + embeddedAudioSequences.size} audio layer(s), text and color effects…")
+        onProgress("$resourceNotice\nRendering ${videoSequences.size} video track(s), ${audioSequences.size + embeddedAudioSequences.size} audio layer(s), text and color effects…")
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                 if (!finished.compareAndSet(false, true)) return
