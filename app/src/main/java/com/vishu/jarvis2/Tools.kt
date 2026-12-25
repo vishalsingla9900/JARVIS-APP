@@ -242,8 +242,8 @@ object Tools {
 
     private fun normalizeAppName(value: String): String =
         value.lowercase(Locale.ROOT)
-            .replace(Regex("\b(app|application)\b", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("[^\p{L}\p{N}]"), "")
+            .replace(Regex("\\b(app|application)\\b", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("[^\\p{L}\\p{N}]"), "")
             .trim()
 
     private fun appNameSimilarity(a: String, b: String): Double {
