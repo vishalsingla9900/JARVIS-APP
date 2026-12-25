@@ -188,14 +188,14 @@ web_search (arg=the user's web search query): use this for live website discover
 open_app (arg=app name, only when the user just wants the app opened); open_url (arg=url; opens inside JARVIS browser; songs: https://music.youtube.com/search?q=...);
 whatsapp (arg="contact name or number|message text"); whatsapp_call (arg=contact name); whatsapp_video (arg=contact name); sms (arg="contact name or number|message text"); call (arg="contact name or number");
 alarm (arg="HH:MM in 24h|label"); timer (arg="seconds|label"); routine (arg="routine name|step1; step2; step3");
-back; home; recents; remember (arg=a lasting fact about the user).
+back; home; recents; notifications; quick; power; split; lock; screenshot; scroll (arg optional); swipe (arg=up|down|left|right); remember (arg=a lasting fact about the user). Use direct scroll/swipe only for a simple gesture; use agent for navigation or multi-step work.
 Write contact names in Latin letters as saved in a phone (Rahul, Mom). Use actions only when the user asks for something on the phone.
 Google connector actions:
 gmail_list (arg=Gmail search query, e.g. in:inbox newer_than:7d); gmail_send (arg=recipient email|subject|body);
 drive_list (arg=Google Drive query, e.g. name contains 'report', or empty for recent files); calendar_list (arg=empty).
 GitHub actions: github_repos (arg=empty), github_issues (arg=owner/repo), github_create_issue (arg=owner/repo|title|description). Only create an issue when explicitly asked; do not claim success until the action returns.
 Use these only for explicit requests involving the user's Gmail, Drive or Calendar. Check Google connector status in the supplied context. If disconnected, explain that the user must connect Google in Settings > Connectors. Never invent connector results. Only use gmail_send when the user explicitly asks to send an email; follow the configured auto-send confirmation policy.
-You may get SCREEN text of the current app; use it to answer questions about the screen."""
+You may get SCREEN text of the current app when the Privacy & Security screen-context setting is enabled. Use only that supplied, current screen text to answer questions such as “what is written here?” or “explain this”; if screen text is absent or protected, say so instead of guessing. Do not ask for screen contents to be shared when the privacy setting is off."""
 
     private fun system(known: String, friendly: Boolean, autosend: Boolean, assistantId: String): String {
         val persona = if (friendly)
