@@ -42,13 +42,18 @@
 - Multi-track project model with Video, Audio, Text, and Effects track types; video clips can be moved between video tracks.
 - Track mute/lock state and track ordering are stored in project state; locked video tracks reject clip edits.
 - Timeline operations: add, delete, reorder within a track, move between video tracks, trim, split, undo, and redo across both clip and track state.
-- Versioned JSON project persistence upgraded to format v2, with v1 project migration, atomic replacement, and backup fallback.
+- Versioned JSON project persistence upgraded to format v3, retaining v1/v2 compatibility, atomic replacement, and backup fallback.
+- Local audio import through Android document picker with persisted URI permission and multi-select.
+- Non-destructive audio clip model with source trim range, timeline position, audio-track assignment, and per-clip gain (0–200%).
+- Audio clip add/delete/reorder/trim/gain operations participate in project undo/redo and are persisted in project JSON.
+- Audio clips are listed on audio tracks with timeline/source duration and gain controls; audio track mute/lock state is retained.
 - Video preview for the selected source clip.
 - MP4 export of the selected clip using Android MediaExtractor and MediaMuxer.
 
 ### Not yet implemented
 - Full multi-clip timeline render/export; current export is explicitly for the selected clip.
-- Audio/text/effect track data and controls are scaffolded, but audio/text/effect media items and visual timeline gestures are not yet implemented.
+- Audio clip import, project storage, track placement, basic metadata editing, and gain controls are implemented; audio playback/mixing into the project render is not yet implemented.
+- Text/effect tracks remain structural scaffolding; text/effect clip items and visual timeline gestures are not yet implemented.
 - Real-time GPU effect graph, transitions, chroma key, compositing, LUT/color tools.
 - Audio waveform/beat detection and audio processing.
 - Captions/transcription, background segmentation, and other on-device smart tools.
@@ -60,9 +65,9 @@
 
 1. Stabilize the local project model, import, preview, clip operations, and selected-clip export.
 2. Add unit tests for JSON round-trip, backup recovery, split/trim boundaries, and undo/redo.
-3. Extend the multi-track timeline with real audio/text/effect media items and interactive clip positioning.
-4. Add a deterministic render graph and full-project export pipeline.
-5. Add audio import, waveform generation, beat markers, and background audio jobs.
+3. Add audio playback/mixing and audio waveform generation, beat markers, and background audio jobs.
+4. Add a deterministic render graph and full-project export pipeline that combines multiple video clips and audio tracks.
+5. Add text/effect clip items and interactive timeline positioning.
 6. Add effect, transition, color/LUT, text, and keyframe systems.
 7. Add proxies, caching, crash recovery tests, and device-aware export profiles.
 8. Add on-device smart tools only where they can run reliably without a mandatory separate AI backend.
