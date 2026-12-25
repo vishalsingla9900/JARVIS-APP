@@ -1,1 +1,14 @@
-{"name":"jarvis-auth-api","private":true,"version":"1.0.0","scripts":{"build":"node --check worker.js","deploy":"wrangler deploy"},"devDependencies":{"wrangler":"^4.0.0"}}
+{
+  "name": "jarvis-auth-api",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node --check worker.js",
+    "deploy": "wrangler deploy",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "type": "module"
+}
