@@ -355,11 +355,15 @@ class Media3ProjectExporter(
     }
 
     fun cancel() {
-        try { transformer?.cancel() } catch (_: Exception) { }
+        val activeTransformer = transformer ?: return
+        if (!finished.compareAndSet(false, true)) return
+        try { activeTransformer.cancel() } catch (_: Exception) { }
         outputFile?.delete()
+        outputFile = null
         blackFrameFile?.delete()
         blackFrameFile = null
         transformer = null
+        onFailure("Export cancelled")
     }
 
     private fun validateNoOverlap(items: List<Pair<Long, Long>>, label: String) {
