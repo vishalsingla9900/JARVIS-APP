@@ -145,3 +145,51 @@ test("repeated failed sign-ins are rate limited by client IP", async () => {
   );
   assert.equal(blocked.status, 429);
 });
+
+test("realtime session accepts an API key supplied by Android settings", async () => {
+  const env = {
+    USERS_DB: {
+      prepare() {
+        return {
+          bind() {
+            return {
+              async first() {
+                return { id: "user-1", email: "user@example.com", display_name: "JARVIS User" };
+              }
+            };
+          }
+        };
+      }
+    }
+  };
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(String(url), "https://api.openai.com/v1/live/sessions");
+    assert.equal(options.headers.Authorization, "Bearer test-openai-key");
+    return new Response(JSON.stringify({
+      session: { id: "session-1" },
+      transport: { sdp: "answer-sdp" }
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+
+  try {
+    const response = await worker.fetch(
+      new Request("https://jarvis-auth-api.test/live/session", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer valid-jarvis-session",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ sdp: "offer-sdp", openai_api_key: "test-openai-key" })
+      }),
+      env
+    );
+    assert.equal(response.status, 201);
+    const body = await response.json();
+    assert.equal(body.success, true);
+    assert.equal(body.transport.sdp, "answer-sdp");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
