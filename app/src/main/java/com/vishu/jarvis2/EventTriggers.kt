@@ -8,7 +8,8 @@ import android.content.IntentFilter
 /** Opt-in system events; never forwards notification or battery data to a cloud provider. */
 class EventTriggerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (!Brain.flag("event_triggers", false) || !Brain.on) return
+        val enabled = try { Brain.flag("event_triggers", false) && Brain.on } catch (_: UninitializedPropertyAccessException) { false }
+        if (!enabled) return
         when (intent?.action) {
             Intent.ACTION_BATTERY_LOW -> Brain.say("Phone की battery low है।")
             Intent.ACTION_POWER_CONNECTED -> Brain.say("Phone charging पर लग गया है।")
@@ -31,7 +32,8 @@ class JarvisNotificationListener : android.service.notification.NotificationList
     private val sensitive = Regex("(?i)(otp|one.time|verification code|password|passcode|upi|bank|payment|transaction|cvv|pin|पासवर्ड|ओटीपी|बैंक|भुगतान)")
 
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
-        if (sbn == null || !Brain.flag("event_triggers", false) || !Brain.on) return
+        val enabled = try { Brain.flag("event_triggers", false) && Brain.on } catch (_: UninitializedPropertyAccessException) { false }
+        if (sbn == null || !enabled) return
         if (sbn.packageName == packageName || sbn.isOngoing || (sbn.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0) return
         val sourcePackage = sbn.packageName.lowercase()
         if (listOf("bank", "upi", "paytm", "phonepe", "gpay", "wallet", "authenticator").any { sourcePackage.contains(it) }) return
