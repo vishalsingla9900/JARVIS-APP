@@ -28,6 +28,7 @@ import android.content.pm.PackageManager
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 
 /**
@@ -56,7 +57,8 @@ class VideoCreatorActivity : Activity() {
     private lateinit var trimEnd: EditText
     private var selectedClipId: String? = null
     private var exportClip: VideoClip? = null
-    private val waveformCache = HashMap<String, FloatArray>()
+    private val waveformCache = ConcurrentHashMap<String, FloatArray>()
+    private val waveformJobs = HashSet<String>()
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun label(text: String, size: Float = 14f, color: Int = Color.WHITE) =
@@ -331,19 +333,18 @@ class VideoCreatorActivity : Activity() {
                 setSamples(waveformCache[clip.id] ?: FloatArray(0))
             }
             card.addView(waveformView)
-            if (!waveformCache.containsKey(clip.id)) {
+            if (!waveformCache.containsKey(clip.id) && waveformJobs.add(clip.id)) {
                 thread(name = "jarvis-waveform-${clip.id.take(8)}") {
                     val samples = runCatching {
                         AudioWaveformGenerator.generate(this, Uri.parse(clip.sourceUri))
                     }.getOrNull()
-                    if (samples != null) {
-                        waveformCache[clip.id] = samples
-                        runOnUiThread {
+                    runOnUiThread {
+                        waveformJobs.remove(clip.id)
+                        if (samples != null) {
+                            waveformCache[clip.id] = samples
                             if (!isFinishing && waveformView.parent != null) waveformView.setSamples(samples)
-                        }
-                    } else {
-                        runOnUiThread {
-                            if (!isFinishing && waveformView.parent != null) waveformView.setUnavailable()
+                        } else if (!isFinishing && waveformView.parent != null) {
+                            waveformView.setUnavailable()
                         }
                     }
                 }
