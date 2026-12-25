@@ -47,6 +47,7 @@ For the most private operation, disable screen-text sharing and memory, use an o
 ## 5. Voice behaviour and Android versions
 
 - Android 12 (API 31) and later can expose the dedicated on-device SpeechRecognizer API when the installed recognition service supports it.
+- Emotional response adaptation is prompt-based: the model may use wording and recent context, and vocal prosody only on providers/requests that receive raw audio. There is no dedicated Hume/SER classifier or validated mood score yet; transcript-only paths cannot measure vocal tone.
 - Android 11 cannot call that API. It can only request offline recognition through the standard recognizer intent; the provider may ignore that preference.
 - Playback protection pauses command recognition while Android reports active music playback. This is a playback gate, not biometric speaker verification. It can also prevent the user from speaking commands while music or a reel is playing.
 - Echo cancellation, noise suppression and automatic gain control are enabled when supported by the device's audio stack. Hardware and OEM behaviour varies.
@@ -66,7 +67,7 @@ For the most private operation, disable screen-text sharing and memory, use an o
 | `AssistantProfiles.kt` | Active JARVIS/NOVA profile, identity prompt and per-profile voice preferences |
 | `JarvisMemory.kt` | Profile-isolated encrypted facts and recent turns |
 | `Brain.kt` | Main voice/chat orchestration, privacy-aware context, action dispatch and activity logging |
-| `gemini.kt` | LLM provider routing, prompt construction, HTTP transport and speech transcription |
+| `gemini.kt` | LLM provider routing, prompt construction, HTTP transport, speech transcription and cautious context-aware emotional response guidance |
 | `JarvisVoice.kt` | TTS, wake word and Android speech-recognizer lifecycle |
 | `Ear.kt` | Microphone capture, VAD and optional audio effects |
 | `Agent.kt` | Primary one-action-at-a-time visual/accessibility automation |
