@@ -322,8 +322,9 @@ class VideoCreatorActivity : Activity() {
                         val startUs = clip.trimStartMs * 1000L
                         val endUs = clip.trimEndMs * 1000L
                         extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-                        val buffer = ByteBuffer.allocate(2 * 1024 * 1024)
+                        val buffer = ByteBuffer.allocate(8 * 1024 * 1024)
                         val info = MediaCodec.BufferInfo()
+                        var wrotePreRollVideoSync = false
                         while (true) {
                             val sourceTrack = extractor.sampleTrackIndex
                             val timeUs = extractor.sampleTime
@@ -334,7 +335,9 @@ class VideoCreatorActivity : Activity() {
                                 val beforeStart = timeUs < startUs
                                 // Keep the preceding video sync sample as the first decodable frame;
                                 // audio samples before the requested trim point are omitted.
-                                if (!beforeStart || mime.startsWith("video/")) {
+                                val keepPreRollSync = beforeStart && mime.startsWith("video/") &&
+                                    !wrotePreRollVideoSync && (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0
+                                if (!beforeStart || keepPreRollSync) {
                                     buffer.clear()
                                     val size = extractor.readSampleData(buffer, 0)
                                     if (size < 0) break
@@ -343,6 +346,7 @@ class VideoCreatorActivity : Activity() {
                                     info.presentationTimeUs = if (beforeStart) 0L else timeUs - startUs
                                     info.flags = extractor.sampleFlags
                                     muxer.writeSampleData(outputTrack, buffer, info)
+                                    if (keepPreRollSync) wrotePreRollVideoSync = true
                                 }
                             }
                             if (!extractor.advance()) break
