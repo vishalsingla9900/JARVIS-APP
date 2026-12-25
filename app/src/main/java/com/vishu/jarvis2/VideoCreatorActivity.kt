@@ -289,10 +289,13 @@ class VideoCreatorActivity : Activity() {
                 val pfd = contentResolver.openFileDescriptor(destination, "w")
                     ?: throw IllegalStateException("Cannot open destination")
                 pfd.use { descriptor ->
+                    val sourcePfd = contentResolver.openFileDescriptor(Uri.parse(clip.sourceUri), "r")
+                        ?: throw IllegalStateException("Cannot open source video")
+                    sourcePfd.use { sourceDescriptor ->
                     val extractor = MediaExtractor()
                     val muxer = MediaMuxer(descriptor.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
                     try {
-                        extractor.setDataSource(descriptor.fileDescriptor)
+                        extractor.setDataSource(sourceDescriptor.fileDescriptor)
                         val trackMap = HashMap<Int, Int>()
                         var videoTracks = 0
                         var rotation = 0
@@ -346,6 +349,7 @@ class VideoCreatorActivity : Activity() {
                     } finally {
                         try { extractor.release() } catch (_: Exception) {}
                         try { muxer.release() } catch (_: Exception) {}
+                    }
                     }
                 }
                 runOnUiThread { status.text = "Export complete · selected clip saved as MP4"; toast("MP4 export complete") }
