@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.AlarmClock
+import android.provider.Settings
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.telephony.SmsManager
@@ -56,6 +57,9 @@ object Tools {
         val short = l.length <= 30
         if (short && has(l, "^(pause listening|stop listening|listening band|सुनना बंद)")) return Brain.pause()
         if (short && has(l, "^(bas|stop|never ?mind|ruk|ruko|chup|बस|रुको|रुक|चुप)(\\s|$)")) { Agent.stop(); return "" }
+        if (short && has(l, "^(undo|undo last action|galti ho gayi|wrong ho gaya|peeche jao|pichhe jao|गलती हो गई|गलत हो गया|पीछे जाओ)$")) return Agent.undoLastAction()
+        if (short && has(l, "^(event alerts on|notification alerts on|alerts on|अलर्ट चालू)$")) { Brain.p().edit().putBoolean("event_triggers", true).apply(); launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); return "Event alerts चालू हैं। Notifications के लिए Android की Notification access setting में JARVIS को अनुमति भी दें।" }
+        if (short && has(l, "^(event alerts off|notification alerts off|alerts off|अलर्ट बंद)$")) { Brain.p().edit().putBoolean("event_triggers", false).apply(); return "Event alerts बंद कर दिए।" }
         if (short && has(l, "^(back|go back|peeche|pichhe|वापस|पीछे)$")) return quickGlobal("back", "पीछे वाले पेज पर आ गया।")
         if (short && has(l, "^(home|go home|home screen|होम|होम स्क्रीन)$")) return quickGlobal("home", "होम स्क्रीन पर आ गया।")
         if (short && has(l, "^(recents|recent apps|recent app|हाल के ऐप्स)$")) return quickGlobal("recents", "Recent apps खोल दिए।")
