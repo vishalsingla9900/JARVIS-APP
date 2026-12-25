@@ -769,7 +769,7 @@ class MainActivity : Activity() {
             }
         }
         @JavascriptInterface fun openTab(index: Int) {
-            runOnUiThread { if (index in 0..5) show(index) }
+            runOnUiThread { if (index in 0..5) show(index) else if (index == 6) startActivity(Intent(this@MainActivity, VideoCreatorActivity::class.java)) }
         }
         @JavascriptInterface fun newChat() {
             runOnUiThread {

@@ -20,7 +20,7 @@ check(hasStableSigning) {
 
 android {
     namespace = "com.vishu.jarvis2"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.vishu.jarvis2"
@@ -59,5 +59,7 @@ android {
 
 dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation("androidx.media3:media3-transformer:1.5.1")
+    implementation("androidx.media3:media3-effect:1.5.1")
     implementation("io.github.webrtc-sdk:android-prefixed-stripped:150.7871.10")
 }
