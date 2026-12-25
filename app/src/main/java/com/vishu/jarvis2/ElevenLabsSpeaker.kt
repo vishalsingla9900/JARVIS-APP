@@ -15,7 +15,7 @@ import java.net.URL
 /**
  * Shared cloud voice for every JARVIS installation.
  * The ElevenLabs key stays on the Cloudflare Worker; Android receives audio only.
- * Android TextToSpeech remains the offline/error fallback in the existing callers.
+ * Cloud playback failures are reported to the caller; no silent Android TTS fallback.
  */
 object ElevenLabsSpeaker {
     private const val ENDPOINT = "https://jarvis-ai-brain.vishal1604422.workers.dev/tts"
@@ -111,14 +111,14 @@ object ElevenLabsSpeaker {
                             media.setOnErrorListener { _, _, _ ->
                                 releasePlayer()
                                 if (token == currentGeneration()) {
-                                    if (started) onCompleted() else onUnavailable()
+                                    if (started) onCompleted() else onUnavailable("Cloud audio playback failed")
                                 }
                                 true
                             }
                             media.prepareAsync()
                         } catch (_: Exception) {
                             releasePlayer()
-                            if (token == currentGeneration()) onUnavailable()
+                            if (token == currentGeneration()) onUnavailable("Cloud audio could not be prepared")
                         }
                     }
                 }
@@ -126,7 +126,7 @@ object ElevenLabsSpeaker {
                 downloaded?.delete()
                 Log.w("ElevenLabsSpeaker", "Cloud TTS failed: ${e.message}")
                 main.post {
-                    if (token == currentGeneration()) onUnavailable()
+                    if (token == currentGeneration()) onUnavailable(e.message ?: "Cloud TTS request failed")
                 }
             }
         }.start()
