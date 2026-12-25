@@ -39,8 +39,10 @@ class JarvisNotificationListener : android.service.notification.NotificationList
         if (listOf("bank", "upi", "paytm", "phonepe", "gpay", "wallet", "authenticator").any { sourcePackage.contains(it) }) return
         val title = sbn.notification.extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val body = sbn.notification.extras?.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-        if (title.isBlank() && body.isBlank()) return
-        val content = listOf(title, body).filter { it.isNotBlank() }.joinToString(". ").take(180)
+        val isCall = sbn.notification.category == android.app.Notification.CATEGORY_CALL
+        if (title.isBlank() && body.isBlank() && !isCall) return
+        val content = (if (isCall) "Incoming call. " else "") +
+            listOf(title, body).filter { it.isNotBlank() }.joinToString(". ").take(180)
         if (sensitive.containsMatchIn(content)) return
         val now = System.currentTimeMillis()
         if (now - lastSpokenAt < 8000L) return
