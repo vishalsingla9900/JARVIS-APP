@@ -1,11 +1,24 @@
 package com.vishu.jarvis2
 
 import android.content.Context
+import android.graphics.Typeface
 import android.net.Uri
+import android.text.Spannable
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.audio.ChannelMixingAudioProcessor
+import androidx.media3.common.audio.ChannelMixingMatrix
+import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.effect.TextOverlay
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
@@ -14,11 +27,10 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Hardware-accelerated full-project MP4 export.
- *
- * Video clips are concatenated in timeline order. Audio tracks are mixed as
- * parallel Composition sequences. The exporter rejects timeline gaps/overlaps
- * rather than silently producing a file with incorrect synchronization.
+ * Renders the complete project using Media3 Transformer.
+ * Each video track is a time-aligned sequence, so independent tracks are
+ * composited by Composition instead of being concatenated into one stream.
+ * Audio tracks are independent sequences and are mixed by Composition.
  */
 @UnstableApi
 class Media3ProjectExporter(
@@ -32,55 +44,52 @@ class Media3ProjectExporter(
     private var outputFile: File? = null
 
     fun start(project: VideoProject, destination: Uri) {
-        val videoTrackIds = project.tracks.filter { it.type == TimelineTrackType.VIDEO && !it.muted }
-            .sortedBy { it.order }.map { it.id }
-        val videoClips = project.clips.filter { it.trackId in videoTrackIds }
-            .sortedBy { it.timelineStartMs }
-        require(videoClips.isNotEmpty()) { "Add at least one video clip before exporting" }
-        validateContinuous(videoClips.map { it.timelineStartMs to it.durationMs }, "Video")
-
-        val videoItems = videoClips.map { clip ->
-            val mediaItem = MediaItem.Builder()
-                .setUri(Uri.parse(clip.sourceUri))
-                .setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(clip.trimStartMs)
-                        .setEndPositionMs(clip.trimEndMs)
-                        .build()
-                )
-                .build()
-            EditedMediaItem.Builder(mediaItem).build()
-        }
-        val sequences = ArrayList<EditedMediaItemSequence>()
-        sequences += EditedMediaItemSequence.Builder(videoItems).build()
-
-        project.tracks.filter { it.type == TimelineTrackType.AUDIO && !it.muted }
+        require(project.clips.isNotEmpty()) { "Add at least one video clip before exporting" }
+        val activeVideoTracks = project.tracks
+            .filter { it.type == TimelineTrackType.VIDEO && !it.muted }
             .sortedBy { it.order }
-            .forEach { track ->
+        val videoSequences = activeVideoTracks.mapNotNull { track ->
+            val clips = project.clips.filter { it.trackId == track.id }.sortedBy { it.timelineStartMs }
+            if (clips.isEmpty()) return@mapNotNull null
+            validateNoOverlap(clips.map { it.timelineStartMs to it.durationMs }, "Video track ${track.name}")
+            val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO))
+            var cursorMs = 0L
+            clips.forEach { clip ->
+                if (clip.timelineStartMs > cursorMs) builder.addGap((clip.timelineStartMs - cursorMs) * 1_000L)
+                val item = buildVideoItem(project, clip)
+                builder.addItem(item)
+                cursorMs = clip.timelineEndMs
+            }
+            builder.build()
+        }
+        require(videoSequences.isNotEmpty()) { "No unmuted video clips are available to render" }
+
+        val audioSequences = project.tracks
+            .filter { it.type == TimelineTrackType.AUDIO && !it.muted }
+            .sortedBy { it.order }
+            .mapNotNull { track ->
                 val clips = project.audioClips.filter { it.trackId == track.id }
                     .sortedBy { it.timelineStartMs }
-                if (clips.isNotEmpty()) {
-                    validateContinuous(clips.map { it.timelineStartMs to it.durationMs }, "Audio track ${track.name}")
-                    val audioItems = clips.map { clip ->
-                        val mediaItem = MediaItem.Builder()
-                            .setUri(Uri.parse(clip.sourceUri))
-                            .setClippingConfiguration(
-                                MediaItem.ClippingConfiguration.Builder()
-                                    .setStartPositionMs(clip.trimStartMs)
-                                    .setEndPositionMs(clip.trimEndMs)
-                                    .build()
-                            )
-                            .build()
-                        EditedMediaItem.Builder(mediaItem).build()
-                    }
-                    sequences += EditedMediaItemSequence.Builder(audioItems).build()
+                if (clips.isEmpty()) return@mapNotNull null
+                validateNoOverlap(clips.map { it.timelineStartMs to it.durationMs }, "Audio track ${track.name}")
+                val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
+                var cursorMs = 0L
+                clips.forEach { clip ->
+                    if (clip.timelineStartMs > cursorMs) builder.addGap((clip.timelineStartMs - cursorMs) * 1_000L)
+                    builder.addItem(buildAudioItem(clip))
+                    cursorMs = clip.timelineEndMs
                 }
+                builder.build()
             }
 
+        val sequences = ArrayList<EditedMediaItemSequence>(videoSequences.size + audioSequences.size)
+        sequences.addAll(videoSequences)
+        sequences.addAll(audioSequences)
         val composition = Composition.Builder(sequences).build()
         val temp = File(context.cacheDir, "jarvis-video-export-${System.currentTimeMillis()}.mp4")
         outputFile = temp
-        onProgress("Preparing hardware-accelerated project render…")
+        finished.set(false)
+        onProgress("Rendering ${videoSequences.size} video track(s), ${audioSequences.size} audio track(s), text and color effects…")
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                 if (!finished.compareAndSet(false, true)) return
@@ -111,23 +120,86 @@ class Media3ProjectExporter(
         transformer?.start(composition, temp.absolutePath)
     }
 
+    private fun buildVideoItem(project: VideoProject, clip: VideoClip): EditedMediaItem {
+        val mediaItem = MediaItem.Builder()
+            .setUri(Uri.parse(clip.sourceUri))
+            .setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionMs(clip.trimStartMs)
+                    .setEndPositionMs(clip.trimEndMs)
+                    .build()
+            ).build()
+        val videoEffects = ArrayList<androidx.media3.common.Effect>()
+        val grade = project.effectSettings
+        if (grade.hueDegrees != 0f || grade.saturation != 0f || grade.lightness != 0f) {
+            videoEffects += HslAdjustment.Builder()
+                .adjustHue(grade.hueDegrees)
+                .adjustSaturation(grade.saturation)
+                .adjustLightness(grade.lightness)
+                .build()
+        }
+        val activeText = project.textOverlays.filter {
+            it.startMs < clip.timelineEndMs && it.endMs > clip.timelineStartMs
+        }
+        if (activeText.isNotEmpty()) {
+            val overlays = activeText.map { overlay ->
+                val localStartUs = (overlay.startMs - clip.timelineStartMs).coerceAtLeast(0L) * 1_000L
+                val localEndUs = (overlay.endMs - clip.timelineStartMs).coerceAtMost(clip.durationMs) * 1_000L
+                object : TextOverlay() {
+                    override fun getText(presentationTimeUs: Long): SpannableString {
+                        if (presentationTimeUs < localStartUs || presentationTimeUs >= localEndUs) return SpannableString("")
+                        return SpannableString(overlay.text).apply {
+                            setSpan(ForegroundColorSpan(overlay.colorArgb), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            setSpan(StyleSpan(Typeface.BOLD), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
+                    }
+                    override fun getOverlaySettings(presentationTimeUs: Long): androidx.media3.effect.OverlaySettings {
+                        return StaticOverlaySettings.Builder()
+                            .setBackgroundFrameAnchor(0f, 0f)
+                            .setOverlayFrameAnchor(0f, 0f)
+                            .build()
+                    }
+                }
+            }
+            videoEffects += OverlayEffect(overlays)
+        }
+        return EditedMediaItem.Builder(mediaItem)
+            .setRemoveAudio(true)
+            .setEffects(Effects(emptyList(), videoEffects))
+            .build()
+    }
+
+    private fun buildAudioItem(clip: AudioClip): EditedMediaItem {
+        val mediaItem = MediaItem.Builder()
+            .setUri(Uri.parse(clip.sourceUri))
+            .setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionMs(clip.trimStartMs)
+                    .setEndPositionMs(clip.trimEndMs)
+                    .build()
+            ).build()
+        val gain = clip.gain.coerceIn(0f, 2f)
+        val processor = ChannelMixingAudioProcessor()
+        processor.putChannelMixingMatrix(ChannelMixingMatrix(1, 1, floatArrayOf(gain)))
+        processor.putChannelMixingMatrix(ChannelMixingMatrix(2, 2, floatArrayOf(gain, 0f, 0f, gain)))
+        return EditedMediaItem.Builder(mediaItem)
+            .setRemoveVideo(true)
+            .setEffects(Effects(listOf(processor), emptyList()))
+            .build()
+    }
+
     fun cancel() {
         try { transformer?.cancel() } catch (_: Exception) { }
         outputFile?.delete()
         transformer = null
     }
 
-    private fun validateContinuous(items: List<Pair<Long, Long>>, label: String) {
-        val ordered = items.sortedBy { it.first }
+    private fun validateNoOverlap(items: List<Pair<Long, Long>>, label: String) {
         var cursor = 0L
-        ordered.forEach { (start, duration) ->
-            if (start != cursor) {
-                throw IllegalArgumentException(
-                    "$label timeline has a gap or overlap near ${start}ms. Arrange clips edge-to-edge before export."
-                )
-            }
-            if (duration <= 0L) throw IllegalArgumentException("$label contains an empty clip")
-            cursor += duration
+        items.sortedBy { it.first }.forEach { (start, duration) ->
+            require(duration > 0L) { "$label contains an empty clip" }
+            require(start >= cursor) { "$label has overlapping clips. Move overlaps to separate video tracks." }
+            cursor = start + duration
         }
     }
 }
