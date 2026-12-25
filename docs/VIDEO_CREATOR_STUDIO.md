@@ -38,15 +38,17 @@
 - Home sidebar entry **Video Creator** below Connectors.
 - Native Android Video Creator workspace activity.
 - Local video import through Android document picker, including multi-select and persisted read permission.
-- Non-destructive clip project model with source URI, duration, trim in/out, and clip ordering.
-- Timeline operations: add, delete, reorder, trim, split, undo, and redo.
-- Versioned JSON project persistence in app-private storage, atomic replacement, and backup fallback.
+- Non-destructive clip project model with source URI, source trim range, timeline position, and track assignment.
+- Multi-track project model with Video, Audio, Text, and Effects track types; video clips can be moved between video tracks.
+- Track mute/lock state and track ordering are stored in project state; locked video tracks reject clip edits.
+- Timeline operations: add, delete, reorder within a track, move between video tracks, trim, split, undo, and redo across both clip and track state.
+- Versioned JSON project persistence upgraded to format v2, with v1 project migration, atomic replacement, and backup fallback.
 - Video preview for the selected source clip.
 - MP4 export of the selected clip using Android MediaExtractor and MediaMuxer.
 
 ### Not yet implemented
 - Full multi-clip timeline render/export; current export is explicitly for the selected clip.
-- Multiple video/audio/text/effect tracks and visual timeline gestures.
+- Audio/text/effect track data and controls are scaffolded, but audio/text/effect media items and visual timeline gestures are not yet implemented.
 - Real-time GPU effect graph, transitions, chroma key, compositing, LUT/color tools.
 - Audio waveform/beat detection and audio processing.
 - Captions/transcription, background segmentation, and other on-device smart tools.
@@ -58,12 +60,12 @@
 
 1. Stabilize the local project model, import, preview, clip operations, and selected-clip export.
 2. Add unit tests for JSON round-trip, backup recovery, split/trim boundaries, and undo/redo.
-3. Build a true multi-track timeline data model and timeline UI.
+3. Extend the multi-track timeline with real audio/text/effect media items and interactive clip positioning.
 4. Add a deterministic render graph and full-project export pipeline.
-5. Add audio tracks and waveform/background jobs.
+5. Add audio import, waveform generation, beat markers, and background audio jobs.
 6. Add effect, transition, color/LUT, text, and keyframe systems.
 7. Add proxies, caching, crash recovery tests, and device-aware export profiles.
-8. Add on-device AI-assisted tools only where they can run reliably without a mandatory separate AI backend.
+8. Add on-device smart tools only where they can run reliably without a mandatory separate AI backend.
 
 ## Verification rule
 
