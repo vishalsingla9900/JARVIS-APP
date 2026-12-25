@@ -142,6 +142,7 @@ class JarvisService : AccessibilityService() {
     }
 
     fun setNodeText(n: AccessibilityNodeInfo, text: String): Boolean {
+        if (n.isPassword || !n.isVisibleToUser) return false
         n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val b = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
         return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)
