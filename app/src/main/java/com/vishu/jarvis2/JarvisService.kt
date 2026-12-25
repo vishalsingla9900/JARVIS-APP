@@ -158,10 +158,10 @@ class JarvisService : AccessibilityService() {
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("JARVIS text", text))
             n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
             val pasted = n.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-            if (previous != null) clipboard.setPrimaryClip(previous) else clipboard.clearPrimaryClip()
+            if (previous != null) clipboard.setPrimaryClip(previous) else if (Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip()
             pasted
         } catch (_: Exception) {
-            try { if (previous != null) clipboard.setPrimaryClip(previous) else clipboard.clearPrimaryClip() } catch (_: Exception) {}
+            try { if (previous != null) clipboard.setPrimaryClip(previous) else if (Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip() } catch (_: Exception) {}
             false
         }
     }
