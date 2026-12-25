@@ -56,6 +56,7 @@ class VideoCreatorActivity : Activity() {
     private lateinit var trimEnd: EditText
     private var selectedClipId: String? = null
     private var exportClip: VideoClip? = null
+    private val waveformCache = HashMap<String, FloatArray>()
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun label(text: String, size: Float = 14f, color: Int = Color.WHITE) =
@@ -323,6 +324,30 @@ class VideoCreatorActivity : Activity() {
             card.addView(head)
             val trackName = engine.track(clip.trackId)?.name ?: "Video"
             card.addView(label("${trackName} · timeline ${seconds(clip.timelineStartMs)}s · source ${seconds(clip.trimStartMs)}s–${seconds(clip.trimEndMs)}s · ${seconds(clip.durationMs)}s", 10f, 0xFFADB8C9.toInt()))
+            val waveformView = AudioWaveformView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, dp(48)).apply {
+                    topMargin = dp(6); bottomMargin = dp(4)
+                }
+                setSamples(waveformCache[clip.id] ?: FloatArray(0))
+            }
+            card.addView(waveformView)
+            if (!waveformCache.containsKey(clip.id)) {
+                thread(name = "jarvis-waveform-${clip.id.take(8)}") {
+                    val samples = runCatching {
+                        AudioWaveformGenerator.generate(this, Uri.parse(clip.sourceUri))
+                    }.getOrNull()
+                    if (samples != null) {
+                        waveformCache[clip.id] = samples
+                        runOnUiThread {
+                            if (!isFinishing && waveformView.parent != null) waveformView.setSamples(samples)
+                        }
+                    } else {
+                        runOnUiThread {
+                            if (!isFinishing && waveformView.parent != null) waveformView.setUnavailable()
+                        }
+                    }
+                }
+            }
             val controls = row()
             controls.addView(button("↑") { engine.move(clip.id, -1); saveNow(); refresh() }, params(0, dp(38), 1f))
             controls.addView(button("↓") { engine.move(clip.id, 1); saveNow(); refresh() }, params(0, dp(38), 1f))
