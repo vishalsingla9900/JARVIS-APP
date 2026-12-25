@@ -48,6 +48,7 @@ For the most private operation, disable screen-text sharing and memory, use an o
 
 - Android 12 (API 31) and later can expose the dedicated on-device SpeechRecognizer API when the installed recognition service supports it.
 - Emotional response adaptation is prompt-based: the model may use wording and recent context, and vocal prosody only on providers/requests that receive raw audio. There is no dedicated Hume/SER classifier or validated mood score yet; transcript-only paths cannot measure vocal tone.
+- The structured assistant response uses `heard`, `say`, `display`, `mood` and `actions`; action entries use the runtime parser's `type`/`arg` fields. The `mood` field is a response-delivery hint, not a diagnosis: it currently makes a small bounded TTS speed adjustment (calm 0.94×, friendly 1.0×, energetic 1.06×); it does not yet select a different voice or control pitch/prosody.
 - Android 11 cannot call that API. It can only request offline recognition through the standard recognizer intent; the provider may ignore that preference.
 - Playback protection pauses command recognition while Android reports active music playback. This is a playback gate, not biometric speaker verification. It can also prevent the user from speaking commands while music or a reel is playing.
 - Echo cancellation, noise suppression and automatic gain control are enabled when supported by the device's audio stack. Hardware and OEM behaviour varies.
