@@ -92,7 +92,7 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                     "open_app" -> { log.add(if (Tools.openApp(text)) "opened $text" else "could not open $text") }
                     else -> log.add("waited")
                 }
-                Thread.sleep(1400)
+                Thread.sleep(1500)
             }
         } catch (e: Exception) { result = "I could not finish: " + (e.message ?: "unknown error") }
         finally { running = false }
