@@ -929,15 +929,21 @@ Use these actions only for explicit requests to access the user's Google account
 
     fun speak(t: String) {
         main.post {
+            val clean = t.trim()
+            if (clean.isEmpty()) {
+                // Never start a cloud TTS request for an empty UI/streaming placeholder.
+                finishSpeak()
+                return@post
+            }
             speaking = true
             changeState("Speaking")
             val profileId = AssistantProfiles.activeId(app)
             val speechRate = AssistantProfiles.rate(app, profileId)
             if (flag("wave", true)) reg()
             main.removeCallbacks(watch)
-            main.postDelayed(watch, 60000L + t.length * 120L)
+            main.postDelayed(watch, 60000L + clean.length * 120L)
             ElevenLabsSpeaker.speak(
-                app, t, speechRate, 1f,
+                app, clean, speechRate, 1f,
                 onStarted = {},
                 onUnavailable = { reason ->
                     notice("ElevenLabs voice unavailable: $reason. Android robotic fallback is disabled.")
