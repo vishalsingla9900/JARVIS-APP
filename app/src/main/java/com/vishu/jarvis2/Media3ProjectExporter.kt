@@ -114,11 +114,17 @@ class Media3ProjectExporter(
         val compositionBuilder = Composition.Builder(sequences)
         if (videoSequences.size > 1) {
             val videoInputCount = videoSequences.size
+            val compositorTrackIntervals = compositorTrackOrder.map { track ->
+                project.clips.filter { it.trackId == track.id }.map { it.timelineStartMs to it.timelineEndMs }
+            }
             compositionBuilder.setVideoCompositorSettings(object : VideoCompositorSettings {
                 override fun getOutputSize(inputSizes: List<Size>): Size = inputSizes.last()
 
                 override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
                     if (inputId == videoInputCount - 1) return OverlaySettings.Builder().build()
+                    val timelineMs = presentationTimeUs / 1_000L
+                    val isActive = compositorTrackIntervals[inputId].any { timelineMs >= it.first && timelineMs < it.second }
+                    if (!isActive) return OverlaySettings.Builder().setAlphaScale(0f).build()
                     val anchors = arrayOf(
                         0.66f to 0.66f,
                         0.66f to -0.66f,
