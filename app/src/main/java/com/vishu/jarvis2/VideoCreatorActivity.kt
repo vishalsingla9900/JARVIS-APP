@@ -17,6 +17,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.MediaController
 import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.ArrayAdapter
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.VideoView
@@ -62,6 +64,7 @@ class VideoCreatorActivity : Activity() {
     private val waveformJobs = HashSet<String>()
     private lateinit var audioTimelinePlayer: AudioTimelinePlayer
     private var projectExporter: Media3ProjectExporter? = null
+    private var selectedExportProfile = VideoDeviceCapabilities.ExportProfile("HD Landscape · 720p · 30 FPS", 1280, 720, 30, 5_000_000)
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun label(text: String, size: Float = 14f, color: Int = Color.WHITE) =
@@ -688,12 +691,39 @@ class VideoCreatorActivity : Activity() {
 
     private fun beginProjectExport() {
         if (engine.project.clips.isEmpty()) return toast("Add video clips first")
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "video/mp4"
-            putExtra(Intent.EXTRA_TITLE, "JARVIS-Video-Project.mp4")
+        val report = VideoDeviceCapabilities.inspect(this)
+        val profiles = report.profiles.ifEmpty { listOf(selectedExportProfile) }
+        val picker = Spinner(this).apply {
+            adapter = ArrayAdapter(this@VideoCreatorActivity, android.R.layout.simple_spinner_dropdown_item, profiles.map { it.label })
+            setSelection(profiles.indexOfFirst { it.width == selectedExportProfile.width && it.height == selectedExportProfile.height && it.frameRate == selectedExportProfile.frameRate }.coerceAtLeast(0))
         }
-        startActivityForResult(intent, EXPORT_PROJECT)
+        val bitrate = SeekBar(this).apply {
+            max = 38
+            progress = ((selectedExportProfile.bitrateBps / 1_000_000f).toInt() - 2).coerceIn(0, 38)
+        }
+        val bitrateLabel = label("Video bitrate · ${bitrate.progress + 2} Mbps", 13f, accent)
+        bitrate.setOnSeekBarChangeListener(simpleSeek { bitrateLabel.text = "Video bitrate · ${it + 2} Mbps" })
+        val content = column().apply {
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(label("Resolution · aspect ratio · frame rate", 12f, accent))
+            addView(picker, params(-1, dp(52)))
+            addView(bitrateLabel)
+            addView(bitrate, params(-1, dp(44)))
+            addView(label("The list contains profiles reported by this device. Output uses fit/letterbox to avoid stretching.", 11f, 0xFFADB8C9.toInt()))
+        }
+        AlertDialog.Builder(this).setTitle("Export settings").setView(content)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Choose save location") { _, _ ->
+                selectedExportProfile = profiles[picker.selectedItemPosition.coerceIn(profiles.indices)].copy(
+                    bitrateBps = (bitrate.progress + 2) * 1_000_000
+                )
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "video/mp4"
+                    putExtra(Intent.EXTRA_TITLE, "JARVIS-Video-Project.mp4")
+                }
+                startActivityForResult(intent, EXPORT_PROJECT)
+            }.show()
     }
 
     private fun exportProjectTo(destination: Uri) {
@@ -720,7 +750,7 @@ class VideoCreatorActivity : Activity() {
         )
         projectExporter = exporter
         try {
-            exporter.start(engine.project, destination)
+            exporter.start(engine.project, destination, selectedExportProfile)
         } catch (error: Exception) {
             status.text = "Project export unavailable · ${error.message ?: "invalid timeline"}"
             toast("Export: ${error.message ?: "invalid timeline"}")

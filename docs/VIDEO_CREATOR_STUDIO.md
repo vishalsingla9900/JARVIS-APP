@@ -48,7 +48,7 @@
 - Chroma key, glow, motion blur, RGB curves, color wheels and .cube LUT import.
 - Beat detection, beat markers, audio denoise/voice cleanup and caption transcription.
 - Speed curves, slow motion/time-lapse and optical-flow interpolation.
-- User-selectable export resolution, frame rate, bitrate and portrait/landscape presets; the current device scan reports supported H.264 profiles but does not yet expose a complete export-profile selector.
+- Device-reported export profile picker for landscape/portrait resolution and frame rate, plus user-adjustable H.264 video bitrate. Media3 applies output scaling with fit/letterboxing and frame-rate limiting during render; hardware encoder fallback remains device-dependent.
 - Proxy generation, thumbnail/project preview caching, background render queue and crash/recovery instrumentation.
 - On-device background segmentation and other local smart tools where device capability allows.
 

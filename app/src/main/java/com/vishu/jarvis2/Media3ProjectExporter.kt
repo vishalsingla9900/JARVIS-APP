@@ -19,6 +19,10 @@ import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.OverlaySettings
+import androidx.media3.effect.Presentation
+import androidx.media3.effect.FrameDropEffect
+import androidx.media3.transformer.DefaultEncoderFactory
+import androidx.media3.transformer.VideoEncoderSettings
 import androidx.media3.effect.TextOverlay
 import androidx.media3.effect.VideoCompositorSettings
 import androidx.media3.transformer.Composition
@@ -50,8 +54,11 @@ class Media3ProjectExporter(
     private val finished = AtomicBoolean(false)
     private var outputFile: File? = null
     private var blackFrameFile: File? = null
+    private var profileOutputWidth: Int = 1280
+    private var profileOutputHeight: Int = 720
+    private var profileFrameRate: Int = 30
 
-    fun start(project: VideoProject, destination: Uri) {
+    fun start(project: VideoProject, destination: Uri, profile: VideoDeviceCapabilities.ExportProfile) {
         require(project.clips.isNotEmpty()) { "Add at least one video clip before exporting" }
         val activeVideoTracks = project.tracks
             .filter { it.type == TimelineTrackType.VIDEO && !it.muted }
@@ -62,7 +69,11 @@ class Media3ProjectExporter(
         require(compositorTrackOrder.isNotEmpty()) { "No unmuted video clips are available to render" }
         val baseTrack = compositorTrackOrder.last()
         val baseClip = project.clips.filter { it.trackId == baseTrack.id }.minBy { it.timelineStartMs }
-        val baseVideoSize = readVideoSize(baseClip)
+        val sourceVideoSize = readVideoSize(baseClip)
+        profileOutputWidth = profile.width
+        profileOutputHeight = profile.height
+        profileFrameRate = profile.frameRate
+        val outputSize = profile.width to profile.height
         val renderDurationMs = maxOf(
             project.clips.maxOfOrNull { it.timelineEndMs } ?: 0L,
             project.audioClips.filter { clip -> project.tracks.firstOrNull { it.id == clip.trackId }?.muted != true }
@@ -75,8 +86,8 @@ class Media3ProjectExporter(
         val activeAudioTrackCount = project.tracks.count { it.type == TimelineTrackType.AUDIO && !it.muted }
         val renderPlan = VideoRenderResourceManager.prepare(
             context = context,
-            width = baseVideoSize.first,
-            height = baseVideoSize.second,
+            width = outputSize.first,
+            height = outputSize.second,
             durationMs = renderDurationMs,
             videoTrackCount = compositorTrackOrder.size,
             audioTrackCount = activeAudioTrackCount
@@ -97,7 +108,7 @@ class Media3ProjectExporter(
             var cursorMs = 0L
             clips.forEach { clip ->
                 if (clip.timelineStartMs > cursorMs) {
-                    items += buildBlackGapItem(clip.timelineStartMs - cursorMs, baseVideoSize.first, baseVideoSize.second)
+                    items += buildBlackGapItem(clip.timelineStartMs - cursorMs, outputSize.first, outputSize.second, profile.frameRate)
                 }
                 items += buildVideoItems(project, clip)
                 cursorMs = clip.timelineEndMs
@@ -150,7 +161,7 @@ class Media3ProjectExporter(
                 project.clips.filter { it.trackId == track.id }.map { it.timelineStartMs to it.timelineEndMs }
             }
             compositionBuilder.setVideoCompositorSettings(object : VideoCompositorSettings {
-                override fun getOutputSize(inputSizes: List<Size>): Size = inputSizes.last()
+                override fun getOutputSize(inputSizes: List<Size>): Size = Size(outputSize.first, outputSize.second)
 
                 override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
                     if (inputId == videoInputCount - 1) return OverlaySettings.Builder().build()
@@ -213,7 +224,15 @@ class Media3ProjectExporter(
                 onFailure(exportException.message ?: "Media3 render failed on this device")
             }
         }
-        transformer = Transformer.Builder(context).addListener(listener).build()
+        val encoderFactory = DefaultEncoderFactory.Builder(context)
+            .setRequestedVideoEncoderSettings(
+                VideoEncoderSettings.Builder().setBitrate(profile.bitrateBps).build()
+            )
+            .build()
+        transformer = Transformer.Builder(context)
+            .setEncoderFactory(encoderFactory)
+            .addListener(listener)
+            .build()
         transformer?.start(composition, temp.absolutePath)
     }
 
@@ -235,7 +254,7 @@ class Media3ProjectExporter(
         }
     }
 
-    private fun buildBlackGapItem(durationMs: Long, width: Int, height: Int): EditedMediaItem {
+    private fun buildBlackGapItem(durationMs: Long, width: Int, height: Int, frameRate: Int): EditedMediaItem {
         require(durationMs > 0L) { "Video gap duration must be positive" }
         val file = blackFrameFile ?: File(context.cacheDir, "jarvis-black-frame.png").also { target ->
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -251,7 +270,7 @@ class Media3ProjectExporter(
             .setUri(Uri.fromFile(file))
             .setImageDurationMs(durationMs)
             .build()
-        return EditedMediaItem.Builder(mediaItem).setFrameRate(30).build()
+        return EditedMediaItem.Builder(mediaItem).setFrameRate(frameRate).build()
     }
 
     private fun buildVideoItems(project: VideoProject, clip: VideoClip): List<EditedMediaItem> {
@@ -288,6 +307,12 @@ class Media3ProjectExporter(
                     .build()
             ).build()
         val videoEffects = ArrayList<androidx.media3.common.Effect>()
+        videoEffects += Presentation.createForWidthAndHeight(
+            profileOutputWidth,
+            profileOutputHeight,
+            Presentation.LAYOUT_SCALE_TO_FIT
+        )
+        videoEffects += FrameDropEffect.createDefaultFrameDropEffect(profileFrameRate.toFloat())
         val grade = project.effectSettings
         if (grade.hueDegrees != 0f || grade.saturation != 0f || grade.lightness != 0f) {
             videoEffects += HslAdjustment.Builder()

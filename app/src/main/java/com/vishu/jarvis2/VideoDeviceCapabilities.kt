@@ -31,6 +31,7 @@ object VideoDeviceCapabilities {
         val width: Int,
         val height: Int,
         val frameRate: Int,
+        val bitrateBps: Int,
         val mimeType: String = "video/avc"
     )
 
@@ -48,10 +49,12 @@ object VideoDeviceCapabilities {
     )
 
     private val candidates = listOf(
-        ExportProfile("HD · 720p · 30 FPS", 1280, 720, 30),
-        ExportProfile("Full HD · 1080p · 30 FPS", 1920, 1080, 30),
-        ExportProfile("Full HD · 1080p · 60 FPS", 1920, 1080, 60),
-        ExportProfile("4K · 2160p · 30 FPS", 3840, 2160, 30)
+        ExportProfile("HD Landscape · 720p · 30 FPS", 1280, 720, 30, 5_000_000),
+        ExportProfile("Full HD Landscape · 1080p · 30 FPS", 1920, 1080, 30, 8_000_000),
+        ExportProfile("Full HD Landscape · 1080p · 60 FPS", 1920, 1080, 60, 12_000_000),
+        ExportProfile("HD Portrait · 720p · 30 FPS", 720, 1280, 30, 5_000_000),
+        ExportProfile("Full HD Portrait · 1080p · 30 FPS", 1080, 1920, 30, 8_000_000),
+        ExportProfile("4K Landscape · 2160p · 30 FPS", 3840, 2160, 30, 35_000_000)
     )
 
     fun inspect(context: Context): Report {
@@ -64,8 +67,8 @@ object VideoDeviceCapabilities {
         val avcEncoders = encoders.filter { it.mimeType.equals("video/avc", ignoreCase = true) }
         val profiles = candidates.filter { profile ->
             avcEncoders.any { encoder ->
-                encoder.maxWidth >= profile.width &&
-                    encoder.maxHeight >= profile.height &&
+                encoder.maxWidth >= minOf(profile.width, profile.height) &&
+                    encoder.maxHeight >= maxOf(profile.width, profile.height) &&
                     encoder.maxFrameRate >= profile.frameRate &&
                     supports(profile, encoder.name)
             }
@@ -121,7 +124,10 @@ object VideoDeviceCapabilities {
             ?: return false
         return runCatching {
             val caps = codec.getCapabilitiesForType(profile.mimeType).videoCapabilities
-            caps != null && caps.areSizeAndRateSupported(profile.width, profile.height, profile.frameRate.toDouble())
+            caps != null && (
+                caps.areSizeAndRateSupported(profile.width, profile.height, profile.frameRate.toDouble()) ||
+                    caps.areSizeAndRateSupported(profile.height, profile.width, profile.frameRate.toDouble())
+                )
         }.getOrDefault(false)
     }
 
