@@ -61,6 +61,15 @@ data class TextOverlayClip(
     val verticalPosition: Float = 0.82f
 )
 
+data class VideoEffectClip(
+    val id: String = UUID.randomUUID().toString(),
+    val effectType: String,
+    val startMs: Long,
+    val endMs: Long,
+    val trackId: String,
+    val intensity: Float = 0.25f
+)
+
 data class VideoEffectSettings(
     val hueDegrees: Float = 0f,
     val saturation: Float = 0f,
@@ -79,7 +88,8 @@ data class VideoProject(
     ),
     val audioClips: List<AudioClip> = emptyList(),
     val textOverlays: List<TextOverlayClip> = emptyList(),
-    val effectSettings: VideoEffectSettings = VideoEffectSettings()
+    val effectSettings: VideoEffectSettings = VideoEffectSettings(),
+    val effectClips: List<VideoEffectClip> = emptyList()
 )
 
 /** Editing operations mutate project metadata only; original media is never rewritten. */
@@ -89,7 +99,8 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
         val audioClips: List<AudioClip>,
         val tracks: List<TimelineTrack>,
         val textOverlays: List<TextOverlayClip>,
-        val effectSettings: VideoEffectSettings
+        val effectSettings: VideoEffectSettings,
+        val effectClips: List<VideoEffectClip>
     )
 
     private var projectState: VideoProject = normalize(initial)
@@ -108,9 +119,12 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
             if (ordered.any { it.type == TimelineTrackType.VIDEO }) ordered
             else ordered + TimelineTrack(id = "video-1", name = "Video 1", type = TimelineTrackType.VIDEO, order = ordered.size)
         }
-        val normalizedTracks = if (project.audioClips.isNotEmpty() && tracks.none { it.type == TimelineTrackType.AUDIO }) {
+        val withAudioTrack = if (project.audioClips.isNotEmpty() && tracks.none { it.type == TimelineTrackType.AUDIO }) {
             tracks + TimelineTrack(id = "audio-1", name = "Audio 1", type = TimelineTrackType.AUDIO, order = tracks.size)
         } else tracks
+        val normalizedTracks = if (project.effectClips.isNotEmpty() && withAudioTrack.none { it.type == TimelineTrackType.EFFECT }) {
+            withAudioTrack + TimelineTrack(id = "effects-1", name = "Effects 1", type = TimelineTrackType.EFFECT, order = withAudioTrack.size)
+        } else withAudioTrack
         val defaultVideoTrack = normalizedTracks.first { it.type == TimelineTrackType.VIDEO }.id
         val defaultAudioTrack = normalizedTracks.firstOrNull { it.type == TimelineTrackType.AUDIO }?.id
         val validIds = normalizedTracks.mapTo(HashSet()) { it.id }
@@ -126,10 +140,14 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
         val overlays = project.textOverlays.map { overlay ->
             overlay.copy(trackId = normalizedTracks.firstOrNull { it.id == overlay.trackId && it.type == TimelineTrackType.TEXT }?.id ?: textTrack ?: overlay.trackId)
         }
-        return project.copy(clips = clips, audioClips = audioClips, tracks = normalizedTracks.mapIndexed { i, t -> t.copy(order = i) }, textOverlays = overlays)
+        val effectTrack = normalizedTracks.firstOrNull { it.type == TimelineTrackType.EFFECT }?.id
+        val effects = project.effectClips.map { effect ->
+            effect.copy(trackId = normalizedTracks.firstOrNull { it.id == effect.trackId && it.type == TimelineTrackType.EFFECT }?.id ?: effectTrack ?: effect.trackId)
+        }
+        return project.copy(clips = clips, audioClips = audioClips, tracks = normalizedTracks.mapIndexed { i, t -> t.copy(order = i) }, textOverlays = overlays, effectClips = effects)
     }
 
-    private fun snapshot() = Snapshot(projectState.clips.toList(), projectState.audioClips.toList(), projectState.tracks.toList(), projectState.textOverlays.toList(), projectState.effectSettings)
+    private fun snapshot() = Snapshot(projectState.clips.toList(), projectState.audioClips.toList(), projectState.tracks.toList(), projectState.textOverlays.toList(), projectState.effectSettings, projectState.effectClips.toList())
 
     private fun checkpoint() {
         undoStack.addLast(snapshot())
@@ -142,7 +160,8 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
         tracks: List<TimelineTrack> = projectState.tracks,
         audioClips: List<AudioClip> = projectState.audioClips,
         textOverlays: List<TextOverlayClip> = projectState.textOverlays,
-        effectSettings: VideoEffectSettings = projectState.effectSettings
+        effectSettings: VideoEffectSettings = projectState.effectSettings,
+        effectClips: List<VideoEffectClip> = projectState.effectClips
     ) {
         projectState = projectState.copy(
             clips = clips,
@@ -150,6 +169,7 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
             tracks = tracks.mapIndexed { index, track -> track.copy(order = index) },
             textOverlays = textOverlays,
             effectSettings = effectSettings,
+            effectClips = effectClips,
             updatedAt = System.currentTimeMillis()
         )
     }
@@ -248,6 +268,26 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
         if (track(overlay.trackId)?.locked == true) return false
         checkpoint()
         changed(textOverlays = projectState.textOverlays.filterNot { it.id == id })
+        return true
+    }
+
+    fun addEffectClip(effectType: String, startMs: Long, endMs: Long, intensity: Float): Boolean {
+        val safeType = effectType.trim().uppercase()
+        val supportedTypes = setOf("BRIGHTNESS", "CONTRAST", "SATURATION", "HUE", "LIGHTNESS")
+        if (safeType !in supportedTypes || startMs < 0L || endMs <= startMs) return false
+        var target = projectState.tracks.firstOrNull { it.type == TimelineTrackType.EFFECT && !it.locked }
+        if (target == null) target = addTrack(TimelineTrackType.EFFECT)
+        checkpoint()
+        val clip = VideoEffectClip(effectType = safeType, startMs = startMs, endMs = endMs, trackId = target.id, intensity = intensity.coerceIn(-1f, 1f))
+        changed(effectClips = projectState.effectClips + clip)
+        return true
+    }
+
+    fun deleteEffectClip(id: String): Boolean {
+        val clip = projectState.effectClips.firstOrNull { it.id == id } ?: return false
+        if (track(clip.trackId)?.locked == true) return false
+        checkpoint()
+        changed(effectClips = projectState.effectClips.filterNot { it.id == id })
         return true
     }
 
@@ -410,7 +450,7 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
         if (undoStack.isEmpty()) return false
         redoStack.addLast(snapshot())
         val previous = undoStack.removeLast()
-        changed(clips = previous.clips, tracks = previous.tracks, audioClips = previous.audioClips, textOverlays = previous.textOverlays, effectSettings = previous.effectSettings)
+        changed(clips = previous.clips, tracks = previous.tracks, audioClips = previous.audioClips, textOverlays = previous.textOverlays, effectSettings = previous.effectSettings, effectClips = previous.effectClips)
         return true
     }
 
@@ -418,7 +458,7 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
         if (redoStack.isEmpty()) return false
         undoStack.addLast(snapshot())
         val next = redoStack.removeLast()
-        changed(clips = next.clips, tracks = next.tracks, audioClips = next.audioClips, textOverlays = next.textOverlays, effectSettings = next.effectSettings)
+        changed(clips = next.clips, tracks = next.tracks, audioClips = next.audioClips, textOverlays = next.textOverlays, effectSettings = next.effectSettings, effectClips = next.effectClips)
         return true
     }
 
@@ -429,7 +469,7 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
 
 /** Versioned local project storage with atomic replacement and a last-known-good backup. */
 object VideoProjectStore {
-    private const val FORMAT_VERSION = 4
+    private const val FORMAT_VERSION = 5
 
     private fun directory(context: Context): File =
         File(context.filesDir, "video_creator/projects").apply { mkdirs() }
@@ -521,6 +561,17 @@ object VideoProjectStore {
                     .put("gain", clip.gain.toDouble()))
             }
         })
+        put("effectClips", JSONArray().apply {
+            project.effectClips.forEach { clip ->
+                put(JSONObject()
+                    .put("id", clip.id)
+                    .put("effectType", clip.effectType)
+                    .put("startMs", clip.startMs)
+                    .put("endMs", clip.endMs)
+                    .put("trackId", clip.trackId)
+                    .put("intensity", clip.intensity.toDouble()))
+            }
+        })
     }
 
     private fun decode(json: JSONObject): VideoProject {
@@ -605,6 +656,25 @@ object VideoProjectStore {
                 verticalPosition = item.optDouble("verticalPosition", 0.82).toFloat().coerceIn(0.05f, 0.95f)
             ))
         }
+        val effectClips = ArrayList<VideoEffectClip>()
+        val effectArray = json.optJSONArray("effectClips") ?: JSONArray()
+        val supportedEffectTypes = setOf("BRIGHTNESS", "CONTRAST", "SATURATION", "HUE", "LIGHTNESS")
+        for (i in 0 until effectArray.length()) {
+            val item = effectArray.optJSONObject(i) ?: continue
+            val effectType = item.optString("effectType").uppercase()
+            val start = item.optLong("startMs", 0L).coerceAtLeast(0L)
+            val end = item.optLong("endMs", 0L)
+            if (effectType in supportedEffectTypes && end > start) {
+                effectClips.add(VideoEffectClip(
+                    id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
+                    effectType = effectType,
+                    startMs = start,
+                    endMs = end,
+                    trackId = item.optString("trackId").ifBlank { "effects-1" },
+                    intensity = item.optDouble("intensity", 0.25).toFloat().coerceIn(-1f, 1f)
+                ))
+            }
+        }
         val effectJson = json.optJSONObject("effectSettings") ?: JSONObject()
         val effectSettings = VideoEffectSettings(
             hueDegrees = effectJson.optDouble("hueDegrees", 0.0).toFloat().coerceIn(-180f, 180f),
@@ -621,7 +691,8 @@ object VideoProjectStore {
             tracks = tracks.sortedBy { it.order },
             audioClips = audioClips,
             textOverlays = textOverlays,
-            effectSettings = effectSettings
+            effectSettings = effectSettings,
+            effectClips = effectClips
         )
     }
 }

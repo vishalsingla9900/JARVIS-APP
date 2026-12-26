@@ -68,6 +68,8 @@ class Media3ProjectExporter(
             project.audioClips.filter { clip -> project.tracks.firstOrNull { it.id == clip.trackId }?.muted != true }
                 .maxOfOrNull { it.timelineEndMs } ?: 0L,
             project.textOverlays.filter { overlay -> project.tracks.firstOrNull { it.id == overlay.trackId }?.muted != true }
+                .maxOfOrNull { it.endMs } ?: 0L,
+            project.effectClips.filter { clip -> project.tracks.firstOrNull { it.id == clip.trackId }?.muted != true }
                 .maxOfOrNull { it.endMs } ?: 0L
         )
         val activeAudioTrackCount = project.tracks.count { it.type == TimelineTrackType.AUDIO && !it.muted }
@@ -97,7 +99,7 @@ class Media3ProjectExporter(
                 if (clip.timelineStartMs > cursorMs) {
                     items += buildBlackGapItem(clip.timelineStartMs - cursorMs, baseVideoSize.first, baseVideoSize.second)
                 }
-                items += buildVideoItem(project, clip)
+                items += buildVideoItems(project, clip)
                 cursorMs = clip.timelineEndMs
             }
             EditedMediaItemSequence.Builder(items).build()
@@ -252,13 +254,37 @@ class Media3ProjectExporter(
         return EditedMediaItem.Builder(mediaItem).setFrameRate(30).build()
     }
 
-    private fun buildVideoItem(project: VideoProject, clip: VideoClip): EditedMediaItem {
+    private fun buildVideoItems(project: VideoProject, clip: VideoClip): List<EditedMediaItem> {
+        val activeEffects = project.effectClips.filter { effect ->
+            effect.startMs < clip.timelineEndMs && effect.endMs > clip.timelineStartMs &&
+                project.tracks.firstOrNull { it.id == effect.trackId }?.muted != true
+        }
+        val boundaries = (listOf(clip.timelineStartMs, clip.timelineEndMs) + activeEffects.flatMap { effect ->
+            listOf(effect.startMs.coerceIn(clip.timelineStartMs, clip.timelineEndMs), effect.endMs.coerceIn(clip.timelineStartMs, clip.timelineEndMs))
+        }).distinct().sorted()
+        return boundaries.zipWithNext().mapNotNull { (segmentStartMs, segmentEndMs) ->
+            if (segmentEndMs <= segmentStartMs) return@mapNotNull null
+            val segmentEffects = activeEffects.filter { it.startMs <= segmentStartMs && it.endMs >= segmentEndMs }
+            buildVideoItem(project, clip, segmentStartMs, segmentEndMs, segmentEffects)
+        }
+    }
+
+    private fun buildVideoItem(
+        project: VideoProject,
+        clip: VideoClip,
+        segmentStartMs: Long,
+        segmentEndMs: Long,
+        segmentEffects: List<VideoEffectClip>
+    ): EditedMediaItem {
+        val sourceStartMs = clip.trimStartMs + (segmentStartMs - clip.timelineStartMs).coerceAtLeast(0L)
+        val segmentDurationMs = (segmentEndMs - segmentStartMs).coerceAtLeast(1L)
+        val sourceEndMs = (sourceStartMs + segmentDurationMs).coerceAtMost(clip.trimEndMs)
         val mediaItem = MediaItem.Builder()
             .setUri(Uri.parse(clip.sourceUri))
             .setClippingConfiguration(
                 MediaItem.ClippingConfiguration.Builder()
-                    .setStartPositionMs(clip.trimStartMs)
-                    .setEndPositionMs(clip.trimEndMs)
+                    .setStartPositionMs(sourceStartMs)
+                    .setEndPositionMs(sourceEndMs)
                     .build()
             ).build()
         val videoEffects = ArrayList<androidx.media3.common.Effect>()
@@ -272,14 +298,24 @@ class Media3ProjectExporter(
         }
         if (grade.brightness != 0f) videoEffects += Brightness(grade.brightness)
         if (grade.contrast != 0f) videoEffects += Contrast(grade.contrast)
+        segmentEffects.forEach { effect ->
+            val strength = effect.intensity.coerceIn(-1f, 1f)
+            when (effect.effectType) {
+                "BRIGHTNESS" -> if (strength != 0f) videoEffects += Brightness(strength)
+                "CONTRAST" -> if (strength != 0f) videoEffects += Contrast(strength)
+                "SATURATION" -> if (strength != 0f) videoEffects += HslAdjustment.Builder().adjustSaturation(strength * 100f).build()
+                "HUE" -> if (strength != 0f) videoEffects += HslAdjustment.Builder().adjustHue(strength * 180f).build()
+                "LIGHTNESS" -> if (strength != 0f) videoEffects += HslAdjustment.Builder().adjustLightness(strength * 100f).build()
+            }
+        }
         val activeText = project.textOverlays.filter { overlay ->
-            overlay.startMs < clip.timelineEndMs && overlay.endMs > clip.timelineStartMs &&
+            overlay.startMs < segmentEndMs && overlay.endMs > segmentStartMs &&
                 project.tracks.firstOrNull { it.id == overlay.trackId }?.muted != true
         }
         if (activeText.isNotEmpty()) {
             val overlays = activeText.map { overlay ->
-                val localStartUs = (overlay.startMs - clip.timelineStartMs).coerceAtLeast(0L) * 1_000L
-                val localEndUs = (overlay.endMs - clip.timelineStartMs).coerceAtMost(clip.durationMs) * 1_000L
+                val localStartUs = (overlay.startMs - segmentStartMs).coerceAtLeast(0L) * 1_000L
+                val localEndUs = (overlay.endMs - segmentStartMs).coerceAtMost(segmentDurationMs) * 1_000L
                 object : TextOverlay() {
                     override fun getText(presentationTimeUs: Long): SpannableString {
                         return SpannableString(overlay.text).apply {

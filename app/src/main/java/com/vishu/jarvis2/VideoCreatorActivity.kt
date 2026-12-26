@@ -129,7 +129,8 @@ class VideoCreatorActivity : Activity() {
         root.addView(trackActions)
 
         val deviceActions = row()
-        deviceActions.addView(button("Device & Export Readiness") { showDeviceCapabilities() }, params(-1, dp(40)))
+        deviceActions.addView(button("Add timed FX") { showEffectClipDialog() }, params(0, dp(40), 1f))
+        deviceActions.addView(button("Device & Export Readiness") { showDeviceCapabilities() }, params(0, dp(40), 1f))
         root.addView(deviceActions)
 
         trackList = column().apply { setPadding(0, dp(4), 0, dp(4)) }
@@ -309,7 +310,7 @@ class VideoCreatorActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) }
             }
             card.addView(label(
-                "${track.name} · ${track.type.name} · ${engine.clipsOnTrack(track.id).size + engine.audioClipsOnTrack(track.id).size} item(s)",
+                "${track.name} · ${track.type.name} · ${engine.clipsOnTrack(track.id).size + engine.audioClipsOnTrack(track.id).size + engine.project.textOverlays.count { it.trackId == track.id } + engine.project.effectClips.count { it.trackId == track.id }} item(s)",
                 11f, accent
             ))
             val controls = row()
@@ -446,6 +447,16 @@ class VideoCreatorActivity : Activity() {
             card.addView(button("×") { if (engine.deleteTextOverlay(overlay.id)) { saveNow(); refresh() } }, params(dp(44), dp(38)))
             trackList.addView(card)
         }
+        engine.project.effectClips.forEach { effect ->
+            val card = row().apply {
+                background = rounded(panel)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) }
+            }
+            card.addView(label("FX · ${effect.effectType} · ${seconds(effect.startMs)}s–${seconds(effect.endMs)}s · ${if (effect.intensity >= 0f) "+" else ""}${(effect.intensity * 100).toInt()}%", 11f, accent), params(0, dp(38), 1f))
+            card.addView(button("×") { if (engine.deleteEffectClip(effect.id)) { saveNow(); refresh() } else toast("Effects track is locked") }, params(dp(44), dp(38)))
+            trackList.addView(card)
+        }
         val current = selected()
         if (current != null) {
             trimStart.setText(seconds(current.trimStartMs))
@@ -453,7 +464,7 @@ class VideoCreatorActivity : Activity() {
         } else {
             trimStart.setText(""); trimEnd.setText("")
         }
-        status.text = "${clips.size} video · ${audioClips.size} audio · ${seconds(maxOf(clips.maxOfOrNull { it.timelineEndMs } ?: 0L, audioClips.maxOfOrNull { it.timelineEndMs } ?: 0L))}s project · Autosaved"
+        status.text = "${clips.size} video · ${audioClips.size} audio · ${engine.project.textOverlays.size} text · ${engine.project.effectClips.size} FX · ${seconds(maxOf(clips.maxOfOrNull { it.timelineEndMs } ?: 0L, audioClips.maxOfOrNull { it.timelineEndMs } ?: 0L, engine.project.textOverlays.maxOfOrNull { it.endMs } ?: 0L, engine.project.effectClips.maxOfOrNull { it.endMs } ?: 0L))}s project · Autosaved"
     }
 
     private fun showDeviceCapabilities() {
@@ -510,6 +521,41 @@ class VideoCreatorActivity : Activity() {
                 if (engine.addTextOverlay(textInput.text.toString(), start, end)) {
                     saveNow(); refresh(); toast("Text overlay added to project render")
                 } else toast("Enter text and a valid time range")
+            }.show()
+    }
+
+    private fun showEffectClipDialog() {
+        val clip = selected() ?: return toast("Select a video clip first")
+        val effectTypes = arrayOf("BRIGHTNESS", "CONTRAST", "SATURATION", "HUE", "LIGHTNESS")
+        val typePicker = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@VideoCreatorActivity, android.R.layout.simple_spinner_dropdown_item, effectTypes)
+        }
+        val startInput = EditText(this).apply { hint = "Start seconds"; setTextColor(Color.WHITE); setText(seconds(clip.timelineStartMs)) }
+        val endInput = EditText(this).apply { hint = "End seconds"; setTextColor(Color.WHITE); setText(seconds(clip.timelineEndMs)) }
+        val intensity = SeekBar(this).apply { max = 200; progress = 125 }
+        val intensityLabel = label("Strength · +25%", 12f, accent)
+        intensity.setOnSeekBarChangeListener(simpleSeek { value ->
+            val signed = value - 100
+            intensityLabel.text = "Strength · ${if (signed >= 0) "+" else ""}$signed%"
+        })
+        val content = column().apply {
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(label("Effect type", 12f, accent))
+            addView(typePicker, params(-1, dp(48)))
+            addView(startInput, params(-1, dp(48)))
+            addView(endInput, params(-1, dp(48)))
+            addView(intensityLabel)
+            addView(intensity, params(-1, dp(42)))
+        }
+        AlertDialog.Builder(this).setTitle("Add timed effect clip").setView(content)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Add effect") { _, _ ->
+                val start = ((startInput.text.toString().toDoubleOrNull() ?: 0.0) * 1000).toLong()
+                val end = ((endInput.text.toString().toDoubleOrNull() ?: 0.0) * 1000).toLong()
+                val strength = (intensity.progress - 100) / 100f
+                if (engine.addEffectClip(typePicker.selectedItem.toString(), start, end, strength)) {
+                    saveNow(); refresh(); toast("Timed effect added to the export timeline")
+                } else toast("Enter a valid effect time range")
             }.show()
     }
 
