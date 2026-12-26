@@ -70,7 +70,26 @@ class VideoCreatorActivity : Activity() {
     private fun label(text: String, size: Float = 14f, color: Int = Color.WHITE) =
         TextView(this).apply { this.text = text; textSize = size; setTextColor(color) }
     private fun button(text: String, action: () -> Unit) =
-        Button(this).apply { this.text = text; isAllCaps = false; setOnClickListener { action() } }
+        TextView(this).apply {
+            this.text = text
+            textSize = 12.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(0xFFF2F8FF.toInt())
+            gravity = Gravity.CENTER
+            minHeight = dp(40)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            isClickable = true
+            isFocusable = true
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x665B7D99, 0x333C5870)
+            ).apply {
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), 0x66D9F2FF)
+            }
+            elevation = dp(2).toFloat()
+            setOnClickListener { action() }
+        }
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     private fun params(width: Int, height: Int, weight: Float = 0f) =
@@ -89,7 +108,13 @@ class VideoCreatorActivity : Activity() {
     }
 
     private fun buildScreen() {
-        val root = column().apply { setBackgroundColor(bg); setPadding(dp(16), dp(8), dp(16), dp(12)) }
+        val root = column().apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF09131F.toInt(), 0xFF102337.toInt(), 0xFF0A1725.toInt())
+            )
+            setPadding(dp(16), dp(8), dp(16), dp(12))
+        }
         val header = row()
         header.addView(button("‹ Back") { finish() }, params(dp(86), dp(48)))
         header.addView(label("VIDEO CREATOR", 18f, accent).apply {
@@ -130,6 +155,12 @@ class VideoCreatorActivity : Activity() {
         trackActions.addView(button("Text") { showTextOverlayDialog() }, params(0, dp(40), 1f))
         trackActions.addView(button("Color") { showColorGradeDialog() }, params(0, dp(40), 1f))
         root.addView(trackActions)
+
+        val advancedActions = row()
+        advancedActions.addView(button("Chroma Key") { showChromaKeyDialog() }, params(0, dp(40), 1f))
+        advancedActions.addView(button("LUT Looks") { showLutDialog() }, params(0, dp(40), 1f))
+        advancedActions.addView(button("Beat Detect") { detectBeats() }, params(0, dp(40), 1f))
+        root.addView(advancedActions)
 
         val deviceActions = row()
         deviceActions.addView(button("Add timed FX") { showEffectClipDialog() }, params(0, dp(40), 1f))
@@ -607,6 +638,87 @@ class VideoCreatorActivity : Activity() {
             }.show()
     }
 
+    private fun showChromaKeyDialog() {
+        val current = engine.project.effectSettings
+        val enabled = android.widget.Switch(this).apply {
+            text = "Enable chroma key"
+            setTextColor(Color.WHITE)
+            isChecked = current.chromaKeyEnabled
+        }
+        val colors = arrayOf("Green screen", "Blue screen", "Red screen")
+        val values = intArrayOf(Color.GREEN, Color.BLUE, Color.RED)
+        val picker = Spinner(this).apply {
+            adapter = ArrayAdapter(this@VideoCreatorActivity, android.R.layout.simple_spinner_dropdown_item, colors)
+            setSelection(values.indexOf(current.chromaKeyColorArgb).coerceAtLeast(0))
+        }
+        val strength = SeekBar(this).apply { max = 100; progress = (current.chromaKeyStrength * 100f).toInt() }
+        val strengthLabel = label("Key strength · ${strength.progress}%", 12f, accent)
+        strength.setOnSeekBarChangeListener(simpleSeek { strengthLabel.text = "Key strength · $it%" })
+        val content = column().apply {
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(enabled)
+            addView(label("Background color", 12f, accent))
+            addView(picker, params(-1, dp(48)))
+            addView(strengthLabel); addView(strength, params(-1, dp(42)))
+            addView(label("Keyed pixels become transparent. Place replacement footage on a lower video track.", 11f, 0xFFB8C9D8.toInt()))
+        }
+        AlertDialog.Builder(this).setTitle("Chroma Key").setView(content)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Apply") { _, _ ->
+                engine.setEffectSettings(current.copy(
+                    chromaKeyEnabled = enabled.isChecked,
+                    chromaKeyColorArgb = values[picker.selectedItemPosition.coerceIn(values.indices)],
+                    chromaKeyStrength = strength.progress / 100f
+                ))
+                saveNow(); refresh(); toast("Chroma key saved for project export")
+            }.show()
+    }
+
+    private fun showLutDialog() {
+        val presets = arrayOf("None", "Cinematic", "Warm", "Cool", "Vintage")
+        val keys = arrayOf("NONE", "CINEMATIC", "WARM", "COOL", "VINTAGE")
+        val picker = Spinner(this).apply {
+            adapter = ArrayAdapter(this@VideoCreatorActivity, android.R.layout.simple_spinner_dropdown_item, presets)
+            setSelection(keys.indexOf(engine.project.effectSettings.lutPreset).coerceAtLeast(0))
+        }
+        val content = column().apply {
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(label("GPU 3D color lookup preset", 12f, accent))
+            addView(picker, params(-1, dp(50)))
+        }
+        AlertDialog.Builder(this).setTitle("LUT Looks").setView(content)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Apply") { _, _ ->
+                engine.setEffectSettings(engine.project.effectSettings.copy(lutPreset = keys[picker.selectedItemPosition.coerceIn(keys.indices)]))
+                saveNow(); refresh(); toast("LUT look saved for project export")
+            }.show()
+    }
+
+    private fun detectBeats() {
+        val audio = engine.project.audioClips.firstOrNull() ?: return toast("Add an audio clip first")
+        val samples = waveformCache[audio.id]
+        if (samples != null) {
+            val markers = VideoBeatDetector.detect(samples, audio.durationMs)
+            status.text = if (markers.isEmpty()) "No clear beat peaks found" else
+                "Beat markers · " + markers.take(14).joinToString(" · ") { seconds(it) + "s" }
+            toast("${markers.size} beat markers detected")
+            return
+        }
+        if (!waveformJobs.add(audio.id)) return toast("Audio analysis is already running")
+        status.text = "Analyzing audio peaks…"
+        thread(name = "jarvis-beat-detect") {
+            val decoded = runCatching { AudioWaveformGenerator.generate(this, Uri.parse(audio.sourceUri)) }.getOrNull()
+            val markers = decoded?.let { VideoBeatDetector.detect(it, audio.durationMs) }.orEmpty()
+            runOnUiThread {
+                waveformJobs.remove(audio.id)
+                if (decoded != null) waveformCache[audio.id] = decoded
+                status.text = if (markers.isEmpty()) "No clear beat peaks found" else
+                    "Beat markers · " + markers.take(14).joinToString(" · ") { seconds(it) + "s" }
+                toast("${markers.size} beat markers detected")
+            }
+        }
+    }
+
     private fun showColorGradeDialog() {
         val current = engine.project.effectSettings
         val hue = SeekBar(this).apply { max = 360; progress = (current.hueDegrees + 180).toInt() }
@@ -848,8 +960,9 @@ class VideoCreatorActivity : Activity() {
 
     private fun seconds(ms: Long): String = String.format(Locale.US, "%.2f", ms / 1000.0)
     private fun rounded(color: Int) = android.graphics.drawable.GradientDrawable().apply {
-        setColor(color); cornerRadius = dp(14).toFloat()
-        setStroke(dp(1), 0xFF354256.toInt())
+        setColor((color and 0x00FFFFFF) or 0x6630445A)
+        cornerRadius = dp(18).toFloat()
+        setStroke(dp(1), 0x55E4F5FF)
     }
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 

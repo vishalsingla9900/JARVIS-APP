@@ -75,7 +75,11 @@ data class VideoEffectSettings(
     val saturation: Float = 0f,
     val lightness: Float = 0f,
     val brightness: Float = 0f,
-    val contrast: Float = 0f
+    val contrast: Float = 0f,
+    val chromaKeyEnabled: Boolean = false,
+    val chromaKeyColorArgb: Int = android.graphics.Color.GREEN,
+    val chromaKeyStrength: Float = 0.85f,
+    val lutPreset: String = "NONE"
 )
 
 data class VideoProject(
@@ -322,7 +326,15 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
     }
 
     fun setEffectSettings(settings: VideoEffectSettings) {
-        val safe = settings.copy(hueDegrees = settings.hueDegrees.coerceIn(-180f, 180f), saturation = settings.saturation.coerceIn(-100f, 100f), lightness = settings.lightness.coerceIn(-100f, 100f), brightness = settings.brightness.coerceIn(-1f, 1f), contrast = settings.contrast.coerceIn(-1f, 1f))
+        val safe = settings.copy(
+            hueDegrees = settings.hueDegrees.coerceIn(-180f, 180f),
+            saturation = settings.saturation.coerceIn(-100f, 100f),
+            lightness = settings.lightness.coerceIn(-100f, 100f),
+            brightness = settings.brightness.coerceIn(-1f, 1f),
+            contrast = settings.contrast.coerceIn(-1f, 1f),
+            chromaKeyStrength = settings.chromaKeyStrength.coerceIn(0f, 1f),
+            lutPreset = settings.lutPreset.uppercase().takeIf { it in setOf("NONE", "CINEMATIC", "WARM", "COOL", "VINTAGE") } ?: "NONE"
+        )
         if (safe == projectState.effectSettings) return
         checkpoint()
         changed(effectSettings = safe)
@@ -576,7 +588,11 @@ object VideoProjectStore {
         })
         put("effectSettings", JSONObject().put("hueDegrees", project.effectSettings.hueDegrees.toDouble())
              .put("saturation", project.effectSettings.saturation.toDouble()).put("lightness", project.effectSettings.lightness.toDouble())
-            .put("brightness", project.effectSettings.brightness.toDouble()).put("contrast", project.effectSettings.contrast.toDouble()))
+            .put("brightness", project.effectSettings.brightness.toDouble()).put("contrast", project.effectSettings.contrast.toDouble())
+            .put("chromaKeyEnabled", project.effectSettings.chromaKeyEnabled)
+            .put("chromaKeyColorArgb", project.effectSettings.chromaKeyColorArgb)
+            .put("chromaKeyStrength", project.effectSettings.chromaKeyStrength.toDouble())
+            .put("lutPreset", project.effectSettings.lutPreset))
         put("audioClips", JSONArray().apply {
             project.audioClips.forEach { clip ->
                 put(JSONObject()
@@ -711,7 +727,11 @@ object VideoProjectStore {
             saturation = effectJson.optDouble("saturation", 0.0).toFloat().coerceIn(-100f, 100f),
             lightness = effectJson.optDouble("lightness", 0.0).toFloat().coerceIn(-100f, 100f),
             brightness = effectJson.optDouble("brightness", 0.0).toFloat().coerceIn(-1f, 1f),
-            contrast = effectJson.optDouble("contrast", 0.0).toFloat().coerceIn(-1f, 1f)
+            contrast = effectJson.optDouble("contrast", 0.0).toFloat().coerceIn(-1f, 1f),
+            chromaKeyEnabled = effectJson.optBoolean("chromaKeyEnabled", false),
+            chromaKeyColorArgb = effectJson.optInt("chromaKeyColorArgb", android.graphics.Color.GREEN),
+            chromaKeyStrength = effectJson.optDouble("chromaKeyStrength", 0.85).toFloat().coerceIn(0f, 1f),
+            lutPreset = effectJson.optString("lutPreset", "NONE").uppercase().takeIf { it in setOf("NONE", "CINEMATIC", "WARM", "COOL", "VINTAGE") } ?: "NONE"
         )
         return VideoProject(
             id = json.optString("id").ifBlank { UUID.randomUUID().toString() },

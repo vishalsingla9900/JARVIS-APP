@@ -21,6 +21,7 @@ import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.OverlaySettings
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.FrameDropEffect
+import androidx.media3.effect.GaussianBlurWithFrameOverlaid
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.VideoEncoderSettings
 import androidx.media3.effect.TextOverlay
@@ -323,6 +324,8 @@ class Media3ProjectExporter(
         }
         if (grade.brightness != 0f) videoEffects += Brightness(grade.brightness)
         if (grade.contrast != 0f) videoEffects += Contrast(grade.contrast)
+        if (grade.chromaKeyEnabled) videoEffects += VideoCreatorAdvancedEffects.chromaKey(grade.chromaKeyColorArgb, grade.chromaKeyStrength)
+        VideoCreatorAdvancedEffects.lut(grade.lutPreset)?.let { videoEffects += it }
         segmentEffects.forEach { effect ->
             val strength = effect.intensity.coerceIn(-1f, 1f)
             when (effect.effectType) {
