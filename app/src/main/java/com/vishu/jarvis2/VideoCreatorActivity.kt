@@ -444,6 +444,7 @@ class VideoCreatorActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) }
             }
             card.addView(label("TEXT · " + overlay.text + " · " + seconds(overlay.startMs) + "s–" + seconds(overlay.endMs) + "s", 11f, accent), params(0, dp(38), 1f))
+            card.addView(button("Edit") { showEditTextOverlayDialog(overlay) }, params(dp(62), dp(38)))
             card.addView(button("×") { if (engine.deleteTextOverlay(overlay.id)) { saveNow(); refresh() } }, params(dp(44), dp(38)))
             trackList.addView(card)
         }
@@ -521,6 +522,50 @@ class VideoCreatorActivity : Activity() {
                 if (engine.addTextOverlay(textInput.text.toString(), start, end)) {
                     saveNow(); refresh(); toast("Text overlay added to project render")
                 } else toast("Enter text and a valid time range")
+            }.show()
+    }
+
+    private fun showEditTextOverlayDialog(overlay: TextOverlayClip) {
+        val textInput = EditText(this).apply { setText(overlay.text); setTextColor(Color.WHITE); setHintTextColor(0xFF8994A6.toInt()) }
+        val startInput = EditText(this).apply { hint = "Start seconds"; setTextColor(Color.WHITE); setText(seconds(overlay.startMs)) }
+        val endInput = EditText(this).apply { hint = "End seconds"; setTextColor(Color.WHITE); setText(seconds(overlay.endMs)) }
+        val fontSize = SeekBar(this).apply { max = 84; progress = (overlay.fontSizeSp.toInt() - 12).coerceIn(0, 84) }
+        val fontLabel = label("Font size · ${fontSize.progress + 12}sp", 12f, accent)
+        fontSize.setOnSeekBarChangeListener(simpleSeek { fontLabel.text = "Font size · ${it + 12}sp" })
+        val position = SeekBar(this).apply { max = 90; progress = ((overlay.verticalPosition - 0.05f) * 100f).toInt().coerceIn(0, 90) }
+        val positionLabel = label("Vertical position · ${position.progress + 5}%", 12f, accent)
+        position.setOnSeekBarChangeListener(simpleSeek { positionLabel.text = "Vertical position · ${it + 5}%" })
+        val colorNames = arrayOf("White", "Cyan", "Yellow", "Red")
+        val colorValues = intArrayOf(Color.WHITE, accent, Color.YELLOW, Color.RED)
+        val colorPicker = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@VideoCreatorActivity, android.R.layout.simple_spinner_dropdown_item, colorNames)
+            setSelection(colorValues.indexOf(overlay.colorArgb).coerceAtLeast(0))
+        }
+        val content = column().apply {
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(textInput, params(-1, dp(52)))
+            addView(startInput, params(-1, dp(48)))
+            addView(endInput, params(-1, dp(48)))
+            addView(fontLabel); addView(fontSize, params(-1, dp(42)))
+            addView(positionLabel); addView(position, params(-1, dp(42)))
+            addView(label("Text color", 12f, accent)); addView(colorPicker, params(-1, dp(48)))
+        }
+        AlertDialog.Builder(this).setTitle("Edit text overlay").setView(content)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val start = ((startInput.text.toString().toDoubleOrNull() ?: 0.0) * 1000).toLong()
+                val end = ((endInput.text.toString().toDoubleOrNull() ?: 0.0) * 1000).toLong()
+                val saved = engine.updateTextOverlay(
+                    overlay.id,
+                    textInput.text.toString(),
+                    start,
+                    end,
+                    (fontSize.progress + 12).toFloat(),
+                    colorValues[colorPicker.selectedItemPosition.coerceIn(colorValues.indices)],
+                    (position.progress + 5) / 100f
+                )
+                if (saved) { saveNow(); refresh(); toast("Text overlay updated for project export") }
+                else toast("No change saved · check the text and time range")
             }.show()
     }
 

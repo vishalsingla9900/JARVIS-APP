@@ -291,6 +291,36 @@ class VideoTimelineEngine(initial: VideoProject = VideoProject()) {
         return true
     }
 
+    fun updateTextOverlay(
+        id: String,
+        text: String,
+        startMs: Long,
+        endMs: Long,
+        fontSizeSp: Float,
+        colorArgb: Int,
+        verticalPosition: Float
+    ): Boolean {
+        val index = projectState.textOverlays.indexOfFirst { it.id == id }
+        if (index < 0 || track(projectState.textOverlays[index].trackId)?.locked == true) return false
+        val safeText = text.trim().take(240)
+        if (safeText.isBlank() || startMs < 0L || endMs <= startMs) return false
+        val old = projectState.textOverlays[index]
+        val updated = old.copy(
+            text = safeText,
+            startMs = startMs,
+            endMs = endMs,
+            fontSizeSp = fontSizeSp.coerceIn(12f, 96f),
+            colorArgb = colorArgb,
+            verticalPosition = verticalPosition.coerceIn(0.05f, 0.95f)
+        )
+        if (updated == old) return false
+        checkpoint()
+        val overlays = projectState.textOverlays.toMutableList()
+        overlays[index] = updated
+        changed(textOverlays = overlays)
+        return true
+    }
+
     fun setEffectSettings(settings: VideoEffectSettings) {
         val safe = settings.copy(hueDegrees = settings.hueDegrees.coerceIn(-180f, 180f), saturation = settings.saturation.coerceIn(-100f, 100f), lightness = settings.lightness.coerceIn(-100f, 100f), brightness = settings.brightness.coerceIn(-1f, 1f), contrast = settings.contrast.coerceIn(-1f, 1f))
         if (safe == projectState.effectSettings) return

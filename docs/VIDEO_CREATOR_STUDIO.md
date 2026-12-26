@@ -37,14 +37,14 @@
 ### Implemented on `main`
 - Home sidebar entry **Video Creator** below Connectors and a native Android editing workspace.
 - Local multi-select video/audio import with persisted URI read access.
-- Non-destructive multi-track project model for video, audio, text and effects; trim, split, reorder, track mute/lock, undo/redo, autosave and versioned JSON recovery.
+- Non-destructive multi-track project model for video, audio, text and effects; trim, split, reorder, track mute/lock, text overlay editing, undo/redo, autosave and versioned JSON recovery.
 - PCM waveform generation and synchronized multi-clip audio preview.
 - Full-project MP4 export through AndroidX Media3 Transformer, including video-track compositing, audio-track mixing, embedded source audio, timed text overlays, project-wide HSL/brightness/contrast grading and device/resource preflight.
 - Timed effect clips on Effects tracks for brightness, contrast, saturation, hue and lightness. Effect boundaries split source clips into render segments so each effect is applied only during its saved timeline range.
 - Export cancellation and safe local project persistence.
 
 ### Remaining roadmap
-- Visual drag-and-drop timeline editing, dedicated text/effect clip editing, transitions and keyframe animation.
+- Visual drag-and-drop timeline editing, effect-clip editing, transitions and keyframe animation.
 - Chroma key, glow, motion blur, RGB curves, color wheels and .cube LUT import.
 - Beat detection, beat markers, audio denoise/voice cleanup and caption transcription.
 - Speed curves, slow motion/time-lapse and optical-flow interpolation.
