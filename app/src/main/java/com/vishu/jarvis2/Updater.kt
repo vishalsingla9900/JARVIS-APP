@@ -88,23 +88,67 @@ object Updater {
             return
         }
         val f = File(ctx.cacheDir, "update.apk")
+        val partial = File(ctx.cacheDir, "update.apk.part")
         var conn: HttpURLConnection? = null
         try {
             progress("Downloading update…")
-            conn = URL(url).openConnection() as HttpURLConnection
-            conn.connectTimeout = 20000
-            conn.readTimeout = 90000
-            conn.instanceFollowRedirects = true
-            conn.setRequestProperty("User-Agent", "JARVIS-Android-Updater")
-            conn.connect()
-            val code = conn.responseCode
-            if (code !in 200..299) throw Exception("Download server returned HTTP $code")
-            val expected = conn.contentLengthLong
-            conn.inputStream.use { input -> f.outputStream().use { output -> input.copyTo(output) } }
-            if (!f.exists() || f.length() < 500_000L || (expected > 0 && f.length() != expected)) {
-                throw Exception("APK download incomplete (${f.length()} bytes). Please retry on a stable connection.")
+            partial.delete()
+            var downloadUrl = url
+            var redirects = 0
+            var expected = -1L
+            while (true) {
+                conn = URL(downloadUrl).openConnection() as HttpURLConnection
+                conn.connectTimeout = 25000
+                conn.readTimeout = 120000
+                conn.instanceFollowRedirects = false
+                conn.setRequestProperty("User-Agent", "JARVIS-Android-Updater")
+                conn.setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream, */*")
+                conn.setRequestProperty("Cache-Control", "no-cache")
+                conn.connect()
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val location = conn.getHeaderField("Location")
+                        ?: throw Exception("Download redirect did not include a destination.")
+                    if (++redirects > 6) throw Exception("Too many APK download redirects.")
+                    val next = URL(URL(downloadUrl), location)
+                    if (next.protocol != "https") throw Exception("APK download redirected to an insecure URL.")
+                    conn.disconnect()
+                    conn = null
+                    downloadUrl = next.toString()
+                    continue
+                }
+                if (code !in 200..299) throw Exception("Download server returned HTTP $code")
+                expected = conn.contentLengthLong
+                val mime = conn.contentType.orEmpty().lowercase()
+                if (mime.contains("text/html")) throw Exception("Download server returned a web page instead of the APK.")
+                conn.inputStream.use { input ->
+                    partial.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (count > 0) output.write(buffer, 0, count)
+                        }
+                        output.flush()
+                    }
+                }
+                break
             }
-            val actualDigest = MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+            if (!partial.exists() || partial.length() < 500_000L || (expected > 0 && partial.length() != expected)) {
+                throw Exception("APK download incomplete (${partial.length()} bytes; expected ${expected}). Please retry on a stable connection.")
+            }
+            if (f.exists()) f.delete()
+            if (!partial.renameTo(f)) throw Exception("Could not finalize the downloaded APK file.")
+            val digest = MessageDigest.getInstance("SHA-256")
+            f.inputStream().buffered().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count > 0) digest.update(buffer, 0, count)
+                }
+            }
+            val actualDigest = digest.digest().joinToString("") { "%02x".format(it) }
             if (apkSha256.isBlank() || !actualDigest.equals(apkSha256, true)) {
                 throw Exception("Downloaded APK checksum does not match the GitHub release. Download cancelled for safety.")
             }
@@ -142,6 +186,7 @@ object Updater {
             }
         } catch (e: Exception) {
             f.delete()
+            partial.delete()
             progress("Update failed: ${e.message ?: e.javaClass.simpleName}")
         } finally {
             conn?.disconnect()
