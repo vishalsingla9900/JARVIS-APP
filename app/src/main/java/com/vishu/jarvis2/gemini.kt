@@ -519,10 +519,6 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
                 parsed.put("links", links)
                 return parsed.toString()
             }
-            textOut.append("\n\nSources:\n")
-            citations.entries.take(8).forEach { (url, title) ->
-                textOut.append("• ").append(title).append(" — ").append(url).append('\n')
-            }
         }
         return textOut.toString()
     }
