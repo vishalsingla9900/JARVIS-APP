@@ -473,7 +473,9 @@ object Brain {
                         val h = j?.optString("heard", "") ?: ""
                         val say = j?.optString("say", "") ?: ""
                         val display = j?.optString("display", "")?.ifBlank { say } ?: say
-                        val mood = normalizedReplyMood(j?.optString("mood", "friendly"))
+                        val links = j?.optJSONArray("links") ?: JSONArray()
+                val followUps = j?.optJSONArray("follow_ups") ?: JSONArray()
+                val mood = normalizedReplyMood(j?.optString("mood", "friendly"))
                         val acts = j?.optJSONArray("actions")
                         main.post { onHeard(h, say, display, acts, assistantId, mood) }
                     } catch (e: Exception) {
@@ -707,12 +709,35 @@ object Brain {
         JarvisMemory.addTurn(app, assistantId, user, reply)
     }
 
-    private fun done(u: String, a: String, speech: String = a, mood: String = "friendly") {
+    private fun safeReplyLinks(raw: JSONArray): JSONArray {
+        val clean = JSONArray()
+        for (i in 0 until minOf(raw.length(), 8)) {
+            val item = raw.optJSONObject(i) ?: continue
+            val value = item.optString("url").trim()
+            val uri = try { Uri.parse(value) } catch (_: Exception) { null }
+            if (uri?.scheme.equals("https", true) && !uri?.host.isNullOrBlank() && uri?.userInfo == null) {
+                clean.put(JSONObject().put("title", item.optString("title").trim().ifBlank { uri?.host ?: "Source" }.take(120))
+                    .put("url", value.take(2048)).put("description", item.optString("description").trim().take(240)))
+            }
+        }
+        return clean
+    }
+
+    private fun safeFollowUps(raw: JSONArray): JSONArray {
+        val clean = JSONArray()
+        for (i in 0 until minOf(raw.length(), 2)) {
+            val value = raw.optString(i).trim()
+            if (value.isNotBlank() && value.length <= 180) clean.put(value)
+        }
+        return clean
+    }
+
+    private fun done(u: String, a: String, speech: String = a, mood: String = "friendly", links: JSONArray = JSONArray(), followUps: JSONArray = JSONArray()) {
         busy = false
         pending = ""; lastU = u; lastA = a
         if (flag("privacy_activity_log", true)) {
             val l = arr("act")
-            l.put(JSONObject().put("t", SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date())).put("u", u).put("a", a))
+            l.put(JSONObject().put("t", SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date())).put("u", u).put("a", a).put("s", speech).put("links", safeReplyLinks(links)).put("follow_ups", safeFollowUps(followUps)))
             // Keep the complete activity archive. The active chat uses chat_start_index
             // to show only the current session; trimming this array breaks that index
             // once it reaches 50 and makes new turns replace/disappear from the screen.
@@ -769,8 +794,8 @@ object Brain {
                     Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, image = frame)
                 }
                 val j = Llm.parse(raw)
-                val say = if (j == null) "माफ़ करना, जवाब का फ़ॉर्मेट सही नहीं आया। एक बार फिर पूछो।" else j.optString("say", "").ifBlank { "Okay" }
-                val display = if (j == null) say else j.optString("display", "").ifBlank { say }
+                val say = if (j == null) "माफ़ करना, जवाब का फ़ॉर्मेट सही नहीं आया। एक बार फिर पूछो।" else j.optString("voice_script", j.optString("say", "")).ifBlank { "Okay" }
+                val display = if (j == null) say else j.optString("ui_markdown", j.optString("display", "")).ifBlank { say }
                 val mood = normalizedReplyMood(j?.optString("mood", "friendly"))
                 runActs(j?.optJSONArray("actions")) { results, agentReply ->
                     if (agentReply != null) {
@@ -780,18 +805,20 @@ object Brain {
                     } else if (results.isBlank()) {
                         addHistory("model", display)
                         JarvisMemory.addTurn(app, assistantId, prompt, display)
-                        main.post { done(shown, display, say, mood) }
+                        main.post { done(shown, display, say, mood, links, followUps) }
                     } else {
                         try {
                             val synthesisPrompt = "SYNTHESIS ONLY: Do not run another web search or perform actions. The user asked: $prompt\n\nUse live web results for factual claims and preserve action outcomes exactly. Never turn 'requested', 'attempted', 'unknown' or 'not confirmed' into 'completed'. A provider message ID is a provider receipt; a button tap is not proof of delivery. Include exact source URLs for factual web claims. Do not repeat raw page dumps.\n\n$results"
                             val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, allowTools = false)
                             val finalJson = Llm.parse(finalRaw)
-                            val finalSay = if (finalJson == null) "वेब स्रोत मिल गए हैं, लेकिन जवाब को व्यवस्थित नहीं कर पाया।" else finalJson.optString("say", "").ifBlank { say }
-                            val finalDisplay = finalJson?.optString("display", "")?.ifBlank { finalSay } ?: finalSay
+                            val finalSay = if (finalJson == null) "वेब स्रोत मिल गए हैं, लेकिन जवाब को व्यवस्थित नहीं कर पाया।" else finalJson.optString("voice_script", finalJson.optString("say", "")).ifBlank { say }
+                            val finalDisplay = finalJson?.optString("ui_markdown", finalJson.optString("display", ""))?.ifBlank { finalSay } ?: finalSay
+                            val finalLinks = finalJson?.optJSONArray("links") ?: JSONArray()
+                            val finalFollowUps = finalJson?.optJSONArray("follow_ups") ?: JSONArray()
                             val finalMood = normalizedReplyMood(finalJson?.optString("mood", mood) ?: mood)
                             addHistory("model", finalDisplay)
                             JarvisMemory.addTurn(app, assistantId, prompt, finalDisplay)
-                            main.post { done(shown, finalDisplay, finalSay, finalMood) }
+                            main.post { done(shown, finalDisplay, finalSay, finalMood, finalLinks, finalFollowUps) }
                         } catch (researchError: Exception) {
                             val fallback = say + "\n\nवेब स्रोत मिल गए हैं, लेकिन उनका सार तैयार नहीं हो पाया। नीचे स्रोतों की जानकारी देखें।"
                             addHistory("model", fallback)
