@@ -112,7 +112,7 @@ Never press buttons that pay, buy, transfer money, place an order, delete, unins
                         val sendButton = Regex("(?i)^(send|send message|send now|भेजें|भेजो|संदेश भेजें)$").containsMatchIn(label.trim())
                         if (sendButton && !sendApprovalAvailable) {
                             pendingSendGoal = goal
-                            result = "संदेश तैयार है। भेजने से पहले पुष्टि चाहिए। क्या इसे अभी भेज दूँ?"
+                            result = "आपने यह काम कहा था: ${goal.take(180)}। संदेश भेजने के बाद उसे वापस लेने की गारंटी नहीं है। क्या अभी भेज दूँ?"
                             break
                         }
                         if (money.containsMatchIn(label)) { result = "I stopped before \"$label\". Please do that last step yourself."; break }
