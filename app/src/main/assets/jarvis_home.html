@@ -195,7 +195,7 @@ function renderAnswerText(target,raw,allowedLinks=[]){
   let label=match[1]||match[3],url=match[2]||match[3];
   url=url.replace(/[.,!?;:]+$/,'');
   let parsedUrl;try{parsedUrl=new URL(url)}catch(e){parsedUrl=null}
-  if(!parsedUrl||parsedUrl.protocol!=="https:"||!parsedUrl.hostname||parsedUrl.username||parsedUrl.password||!allowedLinks.some(value=>{try{return new URL(value).href===parsedUrl.href}catch(e){return false}})){target.appendChild(document.createTextNode(match[0]));last=pattern.lastIndex;continue}
+  if(!parsedUrl||parsedUrl.protocol!=="https:"||!parsedUrl.hostname||parsedUrl.username||parsedUrl.password||!allowedLinks.some(value=>{try{return new URL(value).href===parsedUrl.href}catch(e){return false}})){target.appendChild(document.createTextNode(match[1]||parsedUrl?.hostname||"Source"));last=pattern.lastIndex;continue}
   url=parsedUrl.href;
   const card=document.createElement('div');card.className='chat-link';
   const link=document.createElement('a');link.className='chat-link-anchor';link.href=url;link.textContent=label;link.setAttribute('role','link');link.setAttribute('aria-label','Open website '+label);
