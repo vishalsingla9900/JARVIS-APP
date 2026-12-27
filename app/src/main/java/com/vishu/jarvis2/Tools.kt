@@ -404,26 +404,31 @@ object Tools {
 
 
     fun whatsappCall(name: String, video: Boolean): String {
-        if (!granted(Manifest.permission.READ_CONTACTS)) { note = "Allow Contacts permission in JARVIS Settings so I can find $name."; toast(note); return note }
-        val mime = if (video) "vnd.android.cursor.item/vnd.com.whatsapp.video.call" else "vnd.android.cursor.item/vnd.com.whatsapp.voip.call"
-        var id = -1L
-        ctx().contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(ContactsContract.Data._ID, ContactsContract.Data.DISPLAY_NAME),
-            ContactsContract.Data.MIMETYPE + "=? AND " + ContactsContract.Data.DISPLAY_NAME + " LIKE ?", arrayOf(mime, "%" + name.trim() + "%"), null)?.use { c ->
-            if (c.moveToFirst()) id = c.getLong(0)
+        if (!granted(Manifest.permission.READ_CONTACTS)) {
+            return "Allow Contacts permission in JARVIS Settings so I can find $name."
         }
-        val s = JarvisService.i
-        if (id >= 0) {
-            launch(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://com.android.contacts/data/$id"), mime).setPackage("com.whatsapp"))
-        } else {
-            val num = resolve(name) ?: return note
-            launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + norm(num))).setPackage("com.whatsapp"))
-            if (s == null) return "Chat opened. Turn on Phone control so I can press the call button."
-            Thread.sleep(3000)
-            val label = if (video) listOf("Video call", "वीडियो कॉल") else listOf("Voice call", "Audio call", "वॉइस कॉल")
-            if (!s.tapAny(label)) return "I opened the chat but could not find the call button."
-        }
-        if (s != null && Brain.flag("autosend", true)) repeat(4) { Thread.sleep(1500); if (s.tapAny(listOf("Call", "CALL", "कॉल"))) return "" }
-        return ""
+        val matches = ContactResolver.findAll(ctx(), name, min = 0.55)
+        val contact = matches.firstOrNull { it.score >= 0.72 }
+            ?: return "'$name' नाम का contact नहीं मिला।"
+        val tied = matches.dropWhile { it != contact }.drop(1).firstOrNull { contact.score - it.score < 0.08 }
+        if (tied != null) return "इस नाम से कई contacts मिले: ${contact.name} और ${tied.name}। किसको कॉल करनी है?"
+        val packageName = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull {
+            try { ctx().packageManager.getPackageInfo(it, 0); true } catch (_: Exception) { false }
+        } ?: return "WhatsApp app installed नहीं है।"
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + norm(contact.number)))
+            .setPackage(packageName)
+        if (!launch(intent)) return "WhatsApp chat नहीं खुल पाई।"
+        val service = JarvisService.i ?: return "WhatsApp chat खुल गई, लेकिन Phone control नहीं है; call नहीं की।"
+        Thread.sleep(2800)
+        val snapshot = service.snapshot()
+        val visible = snapshot?.text.orEmpty()
+        if (snapshot?.pkg !in listOf("com.whatsapp", "com.whatsapp.w4b") ||
+            !visible.contains(contact.name, ignoreCase = true)
+        ) return "सही WhatsApp recipient verify नहीं हुआ; call नहीं की।"
+        val labels = if (video) listOf("Video call", "वीडियो कॉल") else listOf("Voice call", "Audio call", "वॉइस कॉल")
+        if (!service.tapAny(labels)) return "सही chat खुली है, लेकिन call button नहीं मिला।"
+        ActionReceipts.record("whatsapp_call", "unknown", "call_control_tapped", "connection_unconfirmed")
+        return "WhatsApp call button दबाया गया; call connect होने की पुष्टि नहीं है।"
     }
 
     fun sms(target: String, msg: String): String {
