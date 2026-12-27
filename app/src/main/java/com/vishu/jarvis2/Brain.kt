@@ -578,7 +578,7 @@ object Brain {
     }
 
     private fun confirmationRequired(type: String): Boolean =
-        type in setOf("whatsapp", "sms", "gmail_send", "call", "whatsapp_call", "whatsapp_video")
+        type in setOf("whatsapp", "sms", "gmail_send", "call", "whatsapp_call", "whatsapp_video", "github_create_issue")
 
     private fun confirmationPrompt(type: String, arg: String): String {
         val parts = split2(arg)
@@ -594,6 +594,10 @@ object Brain {
             "call" -> "$destination को फोन कॉल लगानी है। कॉल शुरू कर दूँ?"
             "whatsapp_call" -> "$destination को WhatsApp voice call करनी है। शुरू करूँ?"
             "whatsapp_video" -> "$destination को WhatsApp video call करनी है। शुरू करूँ?"
+            "github_create_issue" -> {
+                val fields = arg.split('|', limit = 3)
+                "GitHub repository ${fields.getOrElse(0) { destination }} में '${fields.getOrElse(1) { "" }}' शीर्षक वाला issue बनाना है। यह repository में दिखाई देगा। बनाऊँ?"
+            }
             else -> "इस बाहरी कार्रवाई से पहले पुष्टि चाहिए। आगे बढ़ूँ?"
         }
     }
