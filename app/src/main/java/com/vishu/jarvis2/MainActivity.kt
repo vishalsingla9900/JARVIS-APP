@@ -886,8 +886,16 @@ class MainActivity : Activity() {
             items.put(JSONObject().put("u", o.optString("u")).put("a", o.optString("a")).put("s", o.optString("s", o.optString("a"))).put("links", o.optJSONArray("links") ?: JSONArray()).put("follow_ups", o.optJSONArray("follow_ups") ?: JSONArray()))
         }
         if (Brain.pending.isNotBlank()) items.put(JSONObject().put("u", Brain.pending).put("a", "…"))
-        else if (Brain.lastA.isNotBlank() && (items.length() == 0 || items.optJSONObject(items.length()-1)?.optString("a") != Brain.lastA))
-            items.put(JSONObject().put("u", "").put("a", Brain.lastA).put("s", Brain.lastA).put("links", JSONArray()).put("follow_ups", JSONArray()))
+        else {
+            val lastLogged = items.optJSONObject(items.length() - 1)
+            val userChanged = Brain.lastU.isNotBlank() && lastLogged?.optString("u") != Brain.lastU
+            val assistantChanged = Brain.lastA.isNotBlank() && lastLogged?.optString("a") != Brain.lastA
+            if (userChanged || assistantChanged) {
+                items.put(JSONObject().put("u", if (userChanged) Brain.lastU else "")
+                    .put("a", if (assistantChanged) Brain.lastA else "")
+                    .put("s", Brain.lastA).put("links", JSONArray()).put("follow_ups", JSONArray()))
+            }
+        }
         web.evaluateJavascript("window.jarvisSetMessages && window.jarvisSetMessages(" + JSONObject.quote(items.toString()) + ")", null)
     }
 
