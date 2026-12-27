@@ -76,7 +76,7 @@ header{height:58px;flex:none;display:flex;align-items:center;justify-content:spa
 .bubble{max-width:78%;padding:10px 16px;background:var(--input);border-radius:20px}
 .bot-mark{width:27px;height:27px;flex:none;border:1px solid #aaa;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700}
 .answer-body{min-width:0;flex:1}
-.answer-text{white-space:normal;overflow-wrap:anywhere}.answer-paragraph{margin:0 0 9px}.answer-heading{font-size:15px;margin:12px 0 6px}.answer-list{margin:5px 0 10px;padding-left:22px}.answer-list li{margin:3px 0}.chat-link-card{margin:8px 0;padding:9px 11px;border:1px solid var(--line);border-radius:12px}.chat-link-description{font-size:11px;color:var(--muted);margin-top:4px}.follow-up-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.follow-up-chip{border:1px solid var(--line);border-radius:14px;padding:6px 10px;color:var(--muted);font-size:11px;background:transparent}.chat-link{display:block;margin:9px 0 11px;max-width:100%}.chat-link-anchor{display:inline-block;color:#8ab4ff;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;overflow-wrap:anywhere;font-weight:550;cursor:pointer}.chat-link-anchor:active{opacity:.72}.chat-link-indicator{display:flex;align-items:center;gap:7px;margin-top:5px;max-width:min(100%,330px);height:8px}.chat-link-dot{width:5px;height:5px;border-radius:50%;background:#8ab4ff;flex:none}.chat-link-rule{height:0;flex:1;border-bottom:1px dotted #7185a8;opacity:.85}
+.answer-text{white-space:normal;overflow-wrap:anywhere}.answer-paragraph{margin:0 0 9px}.answer-heading{font-size:15px;margin:12px 0 6px}.answer-list{margin:5px 0 10px;padding-left:22px}.answer-list li{margin:3px 0}.answer-code{overflow:auto;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--surface);white-space:pre-wrap}.answer-code code{font-family:monospace;font-size:12px}.answer-table{width:100%;border-collapse:collapse;margin:9px 0;font-size:12px}.answer-table th,.answer-table td{border:1px solid var(--line);padding:7px;text-align:left;vertical-align:top}.answer-table th{font-weight:650;background:var(--surface)}.answer-quote{margin:8px 0;padding:4px 12px;border-left:3px solid var(--accent);color:var(--muted)}.answer-quote p{margin:4px 0}.answer-divider{border:0;border-top:1px solid var(--line);margin:12px 0}.streaming-answer{min-height:1.3em}.chat-link-card{margin:8px 0;padding:9px 11px;border:1px solid var(--line);border-radius:12px}.chat-link-description{font-size:11px;color:var(--muted);margin-top:4px}.follow-up-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.follow-up-chip{border:1px solid var(--line);border-radius:14px;padding:6px 10px;color:var(--muted);font-size:11px;background:transparent}.chat-link{display:block;margin:9px 0 11px;max-width:100%}.chat-link-anchor{display:inline-block;color:#8ab4ff;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;overflow-wrap:anywhere;font-weight:550;cursor:pointer}.chat-link-anchor:active{opacity:.72}.chat-link-indicator{display:flex;align-items:center;gap:7px;margin-top:5px;max-width:min(100%,330px);height:8px}.chat-link-dot{width:5px;height:5px;border-radius:50%;background:#8ab4ff;flex:none}.chat-link-rule{height:0;flex:1;border-bottom:1px dotted #7185a8;opacity:.85}
 .answer-actions{display:flex;align-items:center;gap:5px;margin-top:8px;color:var(--muted)}
 .answer-action{display:inline-flex;align-items:center;gap:5px;padding:6px 8px;border-radius:8px;color:var(--muted);font-size:12px}
 .answer-action svg{width:16px;height:16px}
@@ -184,12 +184,14 @@ function jarvisSetState(s){listening=s==='Listening';$('orb').classList.toggle('
 function openJarvisLink(url){if(window.JarvisNative&&typeof JarvisNative.openWebsite==='function'){JarvisNative.openWebsite(url);return}window.location.href=url}
 function renderAnswerText(target,raw){
  const text=String(raw||'');
- const pattern=new RegExp(String.raw`\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>{}\[\]]+)|(\*\*[^*]+\*\*)|(\x60[^\x60]+\x60)`,'gi');
+ const pattern=new RegExp(String.raw`\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>{}\[\]]+)|(\*\*[^*]+\*\*)|(\x60[^\x60]+\x60)|(\*[^*\n]+\*)|(~{2}[^~\n]+~{2})`,'gi');
  let last=0,match; 
  while((match=pattern.exec(text))!==null){
   if(match.index>last)target.appendChild(document.createTextNode(text.slice(last,match.index)));
   if(match[4]){const strong=document.createElement("strong");strong.textContent=match[4].slice(2,-2);target.appendChild(strong);last=pattern.lastIndex;continue}
   if(match[5]){const code=document.createElement("code");code.textContent=match[5].slice(1,-1);target.appendChild(code);last=pattern.lastIndex;continue}
+  if(match[6]){const em=document.createElement("em");em.textContent=match[6].slice(1,-1);target.appendChild(em);last=pattern.lastIndex;continue}
+  if(match[7]){const del=document.createElement("del");del.textContent=match[7].slice(2,-2);target.appendChild(del);last=pattern.lastIndex;continue}
   let label=match[1]||match[3],url=match[2]||match[3];
   url=url.replace(/[.,!?;:]+$/,'');
   if(!/^https:\/\//i.test(url)){target.appendChild(document.createTextNode(match[0]));last=pattern.lastIndex;continue}
@@ -205,24 +207,39 @@ function renderAnswerText(target,raw){
  if(last<text.length)target.appendChild(document.createTextNode(text.slice(last)));
 }
 function renderMarkdownBlocks(target,raw){
- const lines=String(raw||'').split(/\r?\n/);let list=null,listType='';
- const flush=()=>{if(list){target.appendChild(list);list=null;listType=''}};
- lines.forEach(line=>{
-  if(!line.trim()){flush();return}
+ const lines=String(raw||'').split(/\r?\n/);let i=0;const fence=String.fromCharCode(96).repeat(3);
+ const isTableLine=line=>line.trim().startsWith('|')&&line.includes('|');
+ const cells=line=>line.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(x=>x.trim());
+ while(i<lines.length){
+  const line=lines[i];if(!line.trim()){i++;continue}
+  if(line.startsWith(fence)){
+   const lang=line.slice(3).trim(),code=[];i++;
+   while(i<lines.length&&!lines[i].startsWith(fence))code.push(lines[i++]);
+   if(i<lines.length)i++;
+   const pre=document.createElement('pre');pre.className='answer-code';const node=document.createElement('code');if(lang)node.dataset.language=lang;node.textContent=code.join('\n');pre.appendChild(node);target.appendChild(pre);continue;
+  }
+  if(/^(\*\s*){3,}$|^(-\s*){3,}$|^(_\s*){3,}$/.test(line.trim())){const hr=document.createElement('hr');hr.className='answer-divider';target.appendChild(hr);i++;continue}
+  if(isTableLine(line)&&i+1<lines.length&&/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[i+1])){
+   const header=cells(line),table=document.createElement('table');table.className='answer-table';const thead=document.createElement('thead'),tr=document.createElement('tr');
+   header.forEach(value=>{const th=document.createElement('th');renderAnswerText(th,value);tr.appendChild(th)});thead.appendChild(tr);table.appendChild(thead);i+=2;
+   const tbody=document.createElement('tbody');while(i<lines.length&&isTableLine(lines[i])){const values=cells(lines[i]),row=document.createElement('tr');header.forEach((_,col)=>{const td=document.createElement('td');renderAnswerText(td,values[col]||'');row.appendChild(td)});tbody.appendChild(row);i++}
+   table.appendChild(tbody);target.appendChild(table);continue;
+  }
   const heading=/^(#{1,4})\s+(.+)$/.exec(line);
-  const bullet=/^\s*[-*]\s+(.+)$/.exec(line);
-  const numbered=/^\s*\d+[.)]\s+(.+)$/.exec(line);
-  if(bullet||numbered){const type=numbered?'ol':'ul';if(!list||listType!==type){flush();list=document.createElement(type);list.className='answer-list';listType=type}const li=document.createElement('li');renderAnswerText(li,(bullet||numbered)[1]);list.appendChild(li);return}
-  flush();
-  if(heading){const el=document.createElement(heading[1].length===1?'h3':'h4');el.className='answer-heading';renderAnswerText(el,heading[2]);target.appendChild(el);return}
-  const p=document.createElement('p');p.className='answer-paragraph';renderAnswerText(p,line);target.appendChild(p);
- });flush();
+  if(heading){const el=document.createElement(heading[1].length===1?'h3':'h4');el.className='answer-heading';renderAnswerText(el,heading[2]);target.appendChild(el);i++;continue}
+  if(/^>\s?/.test(line)){const quote=document.createElement('blockquote');quote.className='answer-quote';while(i<lines.length&&/^>\s?/.test(lines[i])){const p=document.createElement('p');renderAnswerText(p,lines[i++].replace(/^>\s?/,''));quote.appendChild(p)}target.appendChild(quote);continue}
+  const bullet=/^\s*[-*]\s+(.+)$/.exec(line),numbered=/^\s*\d+[.)]\s+(.+)$/.exec(line);
+  if(bullet||numbered){const type=numbered?'ol':'ul',list=document.createElement(type);list.className='answer-list';while(i<lines.length){const match=type==='ol'?/^\s*\d+[.)]\s+(.+)$/.exec(lines[i]):/^\s*[-*]\s+(.+)$/.exec(lines[i]);if(!match)break;const li=document.createElement('li');renderAnswerText(li,match[1]);list.appendChild(li);i++}target.appendChild(list);continue}
+  const paragraph=[];while(i<lines.length&&lines[i].trim()&&!/^(#{1,4})\s+/.test(lines[i])&&!lines[i].startsWith(fence)&&!/^>\s?/.test(lines[i])&&!/^\s*[-*]\s+/.test(lines[i])&&!/^\s*\d+[.)]\s+/.test(lines[i]))paragraph.push(lines[i++]);
+  const p=document.createElement('p');p.className='answer-paragraph';renderAnswerText(p,paragraph.join('\n'));target.appendChild(p);
+ }
 }
 function renderStructuredLinks(target,links){
  if(!Array.isArray(links))return;
  links.slice(0,8).forEach(item=>{
   if(!item||typeof item.url!=="string"||!item.url.toLowerCase().startsWith("https://"))return;
   let u;try{u=new URL(item.url)}catch(e){return}if(u.protocol!=="https:"||!u.hostname||u.username||u.password)return;
+  if(Array.from(target.querySelectorAll("a")).some(existing=>existing.href===u.href))return;
   const card=document.createElement("div");card.className="chat-link-card";
   const a=document.createElement("a");a.className="chat-link-anchor";a.href=item.url;a.textContent=item.title||u.hostname;a.onclick=e=>{e.preventDefault();openJarvisLink(item.url)};
   const d=document.createElement("div");d.className="chat-link-description";d.textContent=item.description||u.hostname;card.append(a,d);target.appendChild(card);
