@@ -35,7 +35,8 @@ object SafetyGuard {
     @Volatile var pending: String? = null
 
     private val risky = listOf(
-        "delete", "डिलीट", "हटा", "factory reset", "फैक्ट्री", "format", "uninstall", "अनइंस्टॉल"
+        "delete", "डिलीट", "हटा", "factory reset", "फैक्ट्री", "format", "uninstall", "अनइंस्टॉल",
+        "clear memory", "clear all data", "wipe data", "sab bhool", "सब भूल", "याददाश्त मिटा"
     )
     private val yes = setOf("haan", "han", "ha", "yes", "हाँ", "हां", "हा", "ok", "okay", "confirm", "theek", "ठीक")
     private val no = setOf("nahi", "nahin", "no", "नहीं", "ना", "cancel", "ruko", "रुको", "mat", "मत")
@@ -562,7 +563,10 @@ object PhoneCommands {
                 body = ""
             }
             if (!ContactResolver.hasPermission(ctx)) return "Contacts की permission दो, तभी नाम से ढूँढ पाऊँगा"
-            val c = ContactResolver.find(ctx, cleanName(name)) ?: return "'$name' नाम का contact नहीं मिला"
+            val matches = ContactResolver.findAll(ctx, cleanName(name), min = 0.55)
+            val c = matches.firstOrNull { it.score >= 0.72 } ?: return "'$name' नाम का contact नहीं मिला"
+            val tied = matches.dropWhile { it != c }.drop(1).firstOrNull { c.score - it.score < 0.08 }
+            if (tied != null) return "इस नाम से एक से ज़्यादा contact मिले: ${c.name} और ${tied.name}। किसको भेजना है?"
 
             if (body.isNotBlank()) {
                 val channel = if (has(t, "sms")) "SMS" else "WhatsApp"
@@ -590,7 +594,10 @@ object PhoneCommands {
                 if (!ContactResolver.hasPermission(ctx)) return "Contacts की permission दो, तभी नाम से ढूँढ पाऊँगा"
                 val name = cleanName(t)
                 if (name.isEmpty()) return "किसे कॉल करूँ?"
-                val c = ContactResolver.find(ctx, name) ?: return "'$name' नाम का contact नहीं मिला"
+                val matches = ContactResolver.findAll(ctx, name, min = 0.55)
+                val c = matches.firstOrNull { it.score >= 0.72 } ?: return "'$name' नाम का contact नहीं मिला"
+                val tied = matches.dropWhile { it != c }.drop(1).firstOrNull { c.score - it.score < 0.08 }
+                if (tied != null) return "इस नाम से एक से ज़्यादा contact मिले: ${c.name} और ${tied.name}। किसको कॉल करनी है?"
                 number = c.number
                 label = c.name
             }
