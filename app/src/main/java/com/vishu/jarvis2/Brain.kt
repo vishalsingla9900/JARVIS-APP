@@ -806,6 +806,10 @@ object Brain {
             onFinished("", null)
             return
         }
+        if (actionChainRunning) {
+            onFinished("पिछली action chain अभी रुक रही है; इस बार कोई नया action execute नहीं किया।", null)
+            return
+        }
         actionChainCancelled = false
         actionChainRunning = true
         Thread {
