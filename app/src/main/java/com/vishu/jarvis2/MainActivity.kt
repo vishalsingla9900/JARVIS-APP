@@ -600,6 +600,7 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(6)); setBackgroundColor(0xFF111722.toInt()) }
         val back = tv("‹", 30f, Color.WHITE).apply { gravity = Gravity.CENTER }
         val title = tv(uri.host ?: "Website", 14f, Color.WHITE).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        var mainFrameFailed = false
         val web = WebView(this).apply {
             setBackgroundColor(Color.WHITE)
             settings.javaScriptEnabled = true
@@ -610,6 +611,9 @@ class MainActivity : Activity() {
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             if (Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
             webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    mainFrameFailed = false
+                }
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val next = request?.url ?: return true
                     if (next.scheme !in listOf("https", "http") || next.host.isNullOrBlank() || next.userInfo != null) {
@@ -890,11 +894,7 @@ class MainActivity : Activity() {
             loadUrl("file:///android_asset/jarvis_home.html")
         }
         homeWeb = web
-        var mainFrameFailed = false
         web.webViewClient = object : WebViewClient() {
-            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                mainFrameFailed = false
-            }
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 view?.evaluateJavascript("window.jarvisSetWake && window.jarvisSetWake(" + Brain.flag("wake", false) + ")", null)
