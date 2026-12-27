@@ -200,10 +200,22 @@ Never press buttons that pay, buy, transfer money, place an order, delete, unins
                 val sendNeedsFollowUpVerification = type == "click" &&
                     outcome.contains("clicked", ignoreCase = true) &&
                     outcome.contains("send", ignoreCase = true)
+                // A successful accessibility dispatch can leave the same screen text briefly
+                // (typing into a composer/search field is a common example). Re-inspect the
+                // live screen on the next iteration instead of abandoning the whole workflow.
+                val actionDispatched = outcome.contains("clicked", ignoreCase = true) ||
+                    outcome.contains("typed into", ignoreCase = true) ||
+                    outcome.contains("pressed enter", ignoreCase = true) ||
+                    outcome.contains("opened ", ignoreCase = true) ||
+                    outcome.contains("scrolled", ignoreCase = true) ||
+                    outcome.contains("swiped", ignoreCase = true) ||
+                    outcome.contains("long pressed", ignoreCase = true) ||
+                    outcome.contains("tapped visual target", ignoreCase = true)
                 if (receiptStatus == "failed" ||
-                    (receiptStatus == "unknown" && type !in setOf("wait", "screenshot") && !sendNeedsFollowUpVerification)
+                    (receiptStatus == "unknown" && type !in setOf("wait", "screenshot") &&
+                        !sendNeedsFollowUpVerification && !actionDispatched)
                 ) {
-                    result = "I stopped because the last device action could not be verified. I did not run dependent steps."
+                    result = "I stopped because the last device action could not be verified or dispatched. I did not run dependent steps."
                     break
                 }
             }
