@@ -355,16 +355,34 @@ object Tools {
         val num = resolve(target) ?: return note
         val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + norm(num) + "?text=" + Uri.encode(msg)))
         val pm = ctx().packageManager
-        val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { try { pm.getPackageInfo(it, 0); true } catch (e: Exception) { false } }
-        if (pkg != null) i.setPackage(pkg)
+        val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { try { pm.getPackageInfo(it, 0); true } catch (_: Exception) { false } }
+            ?: return "WhatsApp app is not installed."
+        if (msg.isBlank()) return "Message text is empty; nothing was sent."
+        i.setPackage(pkg)
         if (!launch(i)) return "WhatsApp chat could not be opened."
         if (!Brain.flag("autosend", true)) return "Message draft opened in WhatsApp; automatic sending is disabled."
-        val s = JarvisService.i ?: return "Message draft opened. Turn on Phone control to continue."
+        val service = JarvisService.i ?: return "Message draft opened. Turn on Phone control to continue."
         Thread.sleep(3000)
-        val seen = s.screenText() ?: ""
-        if (!seen.contains(msg.take(12))) s.type(msg)
+        var snapshot = service.snapshot()
+        if (snapshot?.pkg !in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            return "WhatsApp did not become the foreground app; message was not sent."
+        }
+        var visible = snapshot?.text.orEmpty()
+        val numericTarget = target.count { it.isDigit() } >= 7
+        if (!numericTarget && !visible.contains(target, ignoreCase = true)) {
+            return "The intended WhatsApp recipient could not be verified on screen; message was not sent."
+        }
+        if (!visible.contains(msg.take(12), ignoreCase = true)) {
+            if (!service.type(msg)) return "Message draft could not be entered; nothing was sent."
+            Thread.sleep(500)
+            snapshot = service.snapshot()
+            visible = snapshot?.text.orEmpty()
+            if (snapshot?.pkg !in listOf("com.whatsapp", "com.whatsapp.w4b") ||
+                !visible.contains(msg.take(12), ignoreCase = true)
+            ) return "The message draft could not be verified on screen; nothing was sent."
+        }
         repeat(6) {
-            if (s.tapAny(listOf("Send", "भेजें"))) {
+            if (service.tapAny(listOf("Send", "भेजें"))) {
                 return "WhatsApp Send button was tapped; message delivery is not confirmed."
             }
             Thread.sleep(1200)
