@@ -473,6 +473,7 @@ object Brain {
     // ---------- always-on mic: one utterance at a time ----------
     private fun onUtterance(pcm: ByteArray) {
         if (busy || !on) return
+        clearResearch()
         busy = true; pending = "(voice)"; changeState("Thinking")
         Thread {
             try {
@@ -489,7 +490,7 @@ object Brain {
                         val h = j?.optString("heard", "") ?: ""
                         val say = j?.optString("voice_script").orEmpty().ifBlank { j?.optString("say").orEmpty() }
                         val display = j?.optString("ui_markdown").orEmpty().ifBlank { j?.optString("display").orEmpty() }.ifBlank { say }
-                        val links = j?.optJSONArray("links") ?: JSONArray()
+                        val links = verifiedReplyLinks(j?.optJSONArray("links"), j?.optString("__verified_links_source") == "responses_annotations")
                         val followUps = j?.optJSONArray("follow_ups") ?: JSONArray()
                         val mood = normalizedReplyMood(j?.optString("mood", "friendly"))
                         val acts = j?.optJSONArray("actions")
@@ -542,7 +543,7 @@ object Brain {
                 val actionSummary = if (results.startsWith("Action results:\n")) {
                     results.substringAfter("Action results:\n").substringBefore("\n\n").trim().take(450)
                 } else ""
-                done(t, finalReply, if (agentReply != null) agentReply else reply + if (actionSummary.isBlank()) "" else ". " + actionSummary, mood, if (agentReply != null) JSONArray() else links, if (agentReply != null) JSONArray() else followUps)
+                done(t, finalReply, if (agentReply != null) agentReply else reply + if (actionSummary.isBlank()) "" else ". " + actionSummary, mood, if (agentReply != null) JSONArray() else verifiedReplyLinks(links), if (agentReply != null) JSONArray() else followUps)
             }
         }
     }
@@ -725,6 +726,51 @@ object Brain {
         JarvisMemory.addTurn(app, assistantId, user, reply)
     }
 
+    private fun verifiedReplyLinks(raw: JSONArray?, fromResponsesAnnotations: Boolean = false): JSONArray {
+        val allowed = LinkedHashMap<String, JSONObject>()
+        if (!fromResponsesAnnotations) {
+            val snapshot = try { JSONObject(researchSnapshot) } catch (_: Exception) { JSONObject() }
+            val sources = snapshot.optJSONArray("sources") ?: JSONArray()
+            for (i in 0 until sources.length()) {
+                val source = sources.optJSONObject(i) ?: continue
+                if (source.optString("status") !in setOf("read", "analyzed")) continue
+                val url = source.optString("url").trim()
+                val uri = try { Uri.parse(url) } catch (_: Exception) { null }
+                if (uri?.scheme.equals("https", true) && !uri?.host.isNullOrBlank() && uri?.userInfo == null && url.length <= 2048) {
+                    allowed[url] = source
+                }
+            }
+        }
+        val clean = JSONArray()
+        val seen = HashSet<String>()
+        if (raw != null) {
+            for (i in 0 until minOf(raw.length(), 8)) {
+                val item = raw.optJSONObject(i) ?: continue
+                val url = item.optString("url").trim()
+                val source = if (fromResponsesAnnotations) item else allowed[url]
+                if (source == null || !seen.add(url)) continue
+                val uri = try { Uri.parse(url) } catch (_: Exception) { null }
+                if (!uri?.scheme.equals("https", true) || uri?.host.isNullOrBlank() || uri?.userInfo != null || url.length > 2048) continue
+                clean.put(JSONObject()
+                    .put("title", source.optString("title").trim().ifBlank { uri?.host ?: "Source" }.take(120))
+                    .put("url", url)
+                    .put("description", source.optString("description").trim().ifBlank { source.optString("excerpt").trim() }.take(240)))
+            }
+        }
+        if (!fromResponsesAnnotations && clean.length() == 0) {
+            allowed.entries.take(8).forEach { (url, source) ->
+                val uri = try { Uri.parse(url) } catch (_: Exception) { null } ?: return@forEach
+                clean.put(JSONObject().put("title", source.optString("title").trim().ifBlank { uri.host ?: "Source" }.take(120))
+                    .put("url", url).put("description", source.optString("description").trim().ifBlank { source.optString("excerpt").trim() }.take(240)))
+            }
+        }
+        return safeReplyLinks(clean)
+    }
+
+    private fun clearResearch() {
+        publishResearch(JSONObject().put("status", "").put("sources", JSONArray()).put("analyzed", 0).toString())
+    }
+
     private fun safeReplyLinks(raw: JSONArray): JSONArray {
         val clean = JSONArray()
         for (i in 0 until minOf(raw.length(), 8)) {
@@ -793,6 +839,7 @@ object Brain {
     }
 
     private fun ask(shown: String, prompt: String) {
+        clearResearch()
         busy = true; pending = shown; changeState("Thinking")
         val assistantId = AssistantProfiles.activeId(app)
         Thread {
@@ -813,7 +860,7 @@ object Brain {
                 val j = Llm.parse(raw)
                 val say = if (j == null) "माफ़ करना, जवाब का फ़ॉर्मेट सही नहीं आया। एक बार फिर पूछो।" else j.optString("voice_script", j.optString("say", "")).ifBlank { "Okay" }
                 val display = if (j == null) say else j.optString("ui_markdown", j.optString("display", "")).ifBlank { say }
-                val links = j?.optJSONArray("links") ?: JSONArray()
+                val links = verifiedReplyLinks(j?.optJSONArray("links"), j?.optString("__verified_links_source") == "responses_annotations")
                 val followUps = j?.optJSONArray("follow_ups") ?: JSONArray()
                 val mood = normalizedReplyMood(j?.optString("mood", "friendly"))
                 runActs(j?.optJSONArray("actions")) { results, agentReply ->
@@ -832,7 +879,7 @@ object Brain {
                             val finalJson = Llm.parse(finalRaw)
                             val finalSay = if (finalJson == null) "वेब स्रोत मिल गए हैं, लेकिन जवाब को व्यवस्थित नहीं कर पाया।" else finalJson.optString("voice_script", finalJson.optString("say", "")).ifBlank { say }
                             val finalDisplay = finalJson?.optString("ui_markdown", finalJson.optString("display", ""))?.ifBlank { finalSay } ?: finalSay
-                            val finalLinks = finalJson?.optJSONArray("links") ?: JSONArray()
+                            val finalLinks = verifiedReplyLinks(finalJson?.optJSONArray("links"), finalJson?.optString("__verified_links_source") == "responses_annotations")
                             val finalFollowUps = finalJson?.optJSONArray("follow_ups") ?: JSONArray()
                             val finalMood = normalizedReplyMood(finalJson?.optString("mood", mood) ?: mood)
                             addHistory("model", finalDisplay)
