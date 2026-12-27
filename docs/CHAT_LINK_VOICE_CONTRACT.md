@@ -31,7 +31,7 @@ Use this as the conversational policy inside the existing JARVIS system prompt; 
 - Server-sent event streaming progressively extracts `ui_markdown` from the JSON response for Gemini, Anthropic, OpenAI-compatible Chat Completions and OpenAI Responses. Tool-enabled Responses calls stream their final answer after any tool round trips.
 - Realtime voice streams user and assistant transcript deltas to the chat and handles current Realtime transcript event names. Live audio itself speaks the provider audio; it is naturally concise and URL-free. The Realtime audio transcript does not yet carry the full structured `links[]`/rich `ui_markdown` payload, so rich source cards are available in normal typed/microphone chat.
 - The Markdown renderer supports headings, paragraphs, ordered/unordered lists, blockquotes, horizontal rules, tables, fenced code blocks, bold, italic, strikethrough, inline code and HTTPS links. It is a safe common Markdown subset, not full CommonMark (nested lists, images and footnotes are not implemented).
-- Structured links are limited to HTTPS URLs with a host and no embedded credentials; they open through the existing JARVIS in-app browser bridge.
+- Link provenance is enforced: Responses API links must come from URL-citation annotations; app-side web-search links must match a page marked `read` or `analyzed` by `WebsiteSearch`. Unverified model-supplied URLs are omitted. Links are limited to HTTPS URLs with a host and no embedded credentials; they open through the existing JARVIS in-app browser bridge.
 - Old history without a speech field falls back to its written answer; older model replies remain readable through `display`/`say` compatibility fallbacks.
 
 ## Acceptance examples
