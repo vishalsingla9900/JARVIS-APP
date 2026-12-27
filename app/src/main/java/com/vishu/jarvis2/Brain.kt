@@ -471,11 +471,13 @@ object Brain {
                         val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId, image = frame)
                         val j = Llm.parse(raw)
                         val h = j?.optString("heard", "") ?: ""
-                        val say = j?.optString("say", "") ?: ""
-                        val display = j?.optString("display", "")?.ifBlank { say } ?: say
+                        val say = j?.optString("voice_script", j.optString("say", "")) ?: ""
+                        val display = j?.optString("ui_markdown", j.optString("display", ""))?.ifBlank { say } ?: say
+                        val links = j?.optJSONArray("links") ?: JSONArray()
+                        val followUps = j?.optJSONArray("follow_ups") ?: JSONArray()
                         val mood = normalizedReplyMood(j?.optString("mood", "friendly"))
                         val acts = j?.optJSONArray("actions")
-                        main.post { onHeard(h, say, display, acts, assistantId, mood) }
+                        main.post { onHeard(h, say, display, acts, assistantId, mood, links, followUps) }
                     } catch (e: Exception) {
                         val status = (e as? HttpErr)?.code ?: 0
                         val audioProvider = plan.prov
@@ -492,7 +494,7 @@ object Brain {
         }.start()
     }
 
-    private fun onHeard(h: String, say: String, display: String, acts: JSONArray?, assistantId: String, mood: String = "friendly") {
+    private fun onHeard(h: String, say: String, display: String, acts: JSONArray?, assistantId: String, mood: String = "friendly", links: JSONArray = JSONArray(), followUps: JSONArray = JSONArray()) {
         if (h.isBlank()) { idle(); return }
         val t = wake(h)
         if (t == null) { idle(); return }
@@ -524,7 +526,7 @@ object Brain {
                 val actionSummary = if (results.startsWith("Action results:\n")) {
                     results.substringAfter("Action results:\n").substringBefore("\n\n").trim().take(450)
                 } else ""
-                done(t, finalReply, if (agentReply != null) agentReply else reply + if (actionSummary.isBlank()) "" else ". " + actionSummary, mood)
+                done(t, finalReply, if (agentReply != null) agentReply else reply + if (actionSummary.isBlank()) "" else ". " + actionSummary, mood, if (agentReply != null) JSONArray() else links, if (agentReply != null) JSONArray() else followUps)
             }
         }
     }
