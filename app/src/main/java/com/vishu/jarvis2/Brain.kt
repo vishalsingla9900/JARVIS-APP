@@ -821,12 +821,23 @@ object Brain {
                             outcome.contains("not found", ignoreCase = true)
                         val providerReceipt = outcome.contains("provider accepted", ignoreCase = true) ||
                             outcome.contains("issue created:", ignoreCase = true)
+                        val readReceipt = type in setOf("gmail_list", "drive_list", "calendar_list", "github_repos", "github_issues") &&
+                            !outcome.contains("timed out", ignoreCase = true)
                         ActionReceipts.record(
                             type,
-                            when { failed -> "failed"; providerReceipt -> "completed"; else -> "unknown" },
-                            when { failed -> "handler_failure"; providerReceipt -> "provider_receipt"; else -> "handler_result_received" },
-                            when { failed -> "action_failed"; providerReceipt -> "provider_receipt_returned"; else -> "result_returned_not_delivery_proof" }
+                            when { failed -> "failed"; providerReceipt || readReceipt -> "completed"; else -> "unknown" },
+                            when { failed -> "handler_failure"; providerReceipt -> "provider_receipt"; readReceipt -> "provider_read_response"; else -> "handler_result_received" },
+                            when { failed -> "action_failed"; providerReceipt -> "provider_receipt_returned"; readReceipt -> "read_result_returned"; else -> "result_returned_not_delivery_proof" }
                         )
+                        val uncertain = listOf(
+                            "not confirmed", "unknown", "pending", "not yet verified", "timed out",
+                            "not connected", "permission", "not been placed", "draft opened",
+                            "automatic sending is disabled"
+                        ).any { outcome.contains(it, ignoreCase = true) }
+                        if (failed || uncertain) {
+                            actionResults.add("आगे के dependent steps रोक दिए गए, क्योंकि इस step का परिणाम पूरी तरह verify नहीं हुआ।")
+                            break
+                        }
                     }
                 } catch (e: Exception) {
                     if (type == "web_search") {
@@ -836,6 +847,8 @@ object Brain {
                     } else {
                         actionResults.add("Action failed: " + (e.message ?: "unknown error"))
                         ActionReceipts.record(type, "failed", "handler_exception", "action_failed")
+                        notice("Action failed: " + (e.message ?: "unknown error"))
+                        break
                     }
                     notice("Action failed: " + (e.message ?: "unknown error"))
                 }
