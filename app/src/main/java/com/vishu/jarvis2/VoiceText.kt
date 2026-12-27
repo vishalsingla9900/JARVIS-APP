@@ -8,7 +8,7 @@ object VoiceText {
         if (raw.isBlank()) return ""
         var text = raw
             .replace(Regex("(?s)[\\x60]{3}.*?[\\x60]{3}"), " code omitted ")
-            .replace(Regex("\\[([^\\]]+)]\\((https?://[^)]+)\\)"), "$1")
+            .replace(Regex("\\[([^\\]]+)]\\((https?://[^)]+)\\)"), "\\$1")
             .replace(Regex("(?m)^\\s{0,3}#{1,6}\\s*"), "")
             .replace(Regex("(?m)^\\s*[-*•]+\\s*"), "")
             .replace(Regex("[*_~\\x60]"), "")
