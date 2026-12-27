@@ -205,7 +205,7 @@ function renderAnswerText(target,raw){
 function renderStructuredLinks(target,links){
  if(!Array.isArray(links))return;
  links.slice(0,8).forEach(item=>{
-  if(!item||typeof item.url!=="string"||!/^https:\\/\\//i.test(item.url))return;
+  if(!item||typeof item.url!=="string"||!item.url.toLowerCase().startsWith("https://"))return;
   let u;try{u=new URL(item.url)}catch(e){return}if(!u.hostname||u.username||u.password)return;
   const card=document.createElement("div");card.className="chat-link-card";
   const a=document.createElement("a");a.className="chat-link-anchor";a.href=item.url;a.textContent=item.title||u.hostname;a.onclick=e=>{e.preventDefault();openJarvisLink(item.url)};
