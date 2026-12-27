@@ -197,6 +197,15 @@ Never press buttons that pay, buy, transfer money, place an order, delete, unins
                         else -> "not_verified"
                     }
                 )
+                val sendNeedsFollowUpVerification = type == "click" &&
+                    outcome.contains("clicked", ignoreCase = true) &&
+                    outcome.contains("send", ignoreCase = true)
+                if (receiptStatus == "failed" ||
+                    (receiptStatus == "unknown" && type !in setOf("wait", "screenshot") && !sendNeedsFollowUpVerification)
+                ) {
+                    result = "I stopped because the last device action could not be verified. I did not run dependent steps."
+                    break
+                }
             }
         } catch (e: Exception) { result = "I could not finish: " + (e.message ?: "unknown error") }
         finally { running = false }
