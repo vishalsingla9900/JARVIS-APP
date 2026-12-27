@@ -507,6 +507,19 @@ object RealtimeVoiceEngine {
         }
     }
 
+    /** Cancel the active assistant response without tearing down the live audio session. */
+    fun interrupt() {
+        val dc = channel ?: return
+        if (!running.get() || dc.state() != DataChannel.State.OPEN) return
+        val event = JSONObject()
+            .put("type", "response.cancel")
+            .put("event_id", "jarvis_interrupt_" + System.nanoTime())
+        val sent = try {
+            dc.send(DataChannel.Buffer(ByteBuffer.wrap(event.toString().toByteArray(Charsets.UTF_8)), false))
+        } catch (_: Exception) { false }
+        if (sent) notifyState("Assistant response interrupted.")
+    }
+
     fun stop() {
         if (!running.getAndSet(false)) return
         val completed = CountDownLatch(1)
