@@ -27,6 +27,7 @@ import java.util.Locale
 object Brain {
     lateinit var app: Context
     private val main = Handler(Looper.getMainLooper())
+    private var realtimePendingUser = ""
     val listeners = ArrayList<(String) -> Unit>()
     val researchListeners = ArrayList<(String) -> Unit>()
     @Volatile var researchSnapshot = ""
@@ -305,12 +306,26 @@ object Brain {
             if (role == "user") lastU = clean else lastA = clean
             if (final) {
                 ensureHistoryProfile(AssistantProfiles.activeId(app))
-                addHistory(if (role == "user") "user" else "model", clean)
+                if (role == "user") {
+                    realtimePendingUser = clean
+                    addHistory("user", clean)
+                } else {
+                    addHistory("model", clean)
+                    if (flag("privacy_activity_log", true)) {
+                        val log = arr("act")
+                        log.put(JSONObject()
+                            .put("t", SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date()))
+                            .put("u", realtimePendingUser.ifBlank { lastU })
+                            .put("a", clean).put("s", clean)
+                            .put("links", JSONArray()).put("follow_ups", JSONArray()))
+                        p().edit().putString("act", log.toString()).apply()
+                    }
+                    realtimePendingUser = ""
+                }
             }
             notifyUi()
         }
     }
-
     fun realtimeFailure(message: String) {
         main.post {
             on = false
@@ -324,6 +339,7 @@ object Brain {
     fun start() {
         if (on) return
         forceAndroidStt = false
+        realtimePendingUser = ""
         on = true; errs = 0; busy = false
         if (flag("realtime_voice", false)) {
             if (!GoogleOAuth.hasSession(app)) {
