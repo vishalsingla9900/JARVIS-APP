@@ -69,7 +69,7 @@ object Tools {
         val l = normalizeVoiceCommand(raw)
         val short = l.length <= 30
         if (short && has(l, "^(pause listening|stop listening|listening band|सुनना बंद)")) return Brain.pause()
-        if (short && has(l, "^(bas|stop|never ?mind|ruk|ruko|chup|बस|रुको|रुक|चुप)(\\s|$)")) { Agent.stop(); SafetyGuard.pending = null; return "" }
+        if (short && has(l, "^(bas|stop|never ?mind|ruk|ruko|chup|बस|रुको|रुक|चुप)(\\s|$)")) { Brain.interrupt(cancelActions = true); return "" }
         if (short && has(l, "^(undo|undo last action|galti ho gayi|wrong ho gaya|peeche jao|pichhe jao|गलती हो गई|गलत हो गया|पीछे जाओ)$")) return Agent.undoLastAction()
         if (short && has(l, "^(event alerts on|notification alerts on|alerts on|अलर्ट चालू)$")) { Brain.p().edit().putBoolean("event_triggers", true).apply(); launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); return "Event alerts चालू हैं। Notifications के लिए Android की Notification access setting में JARVIS को अनुमति भी दें।" }
         if (short && has(l, "^(event alerts off|notification alerts off|alerts off|अलर्ट बंद)$")) { Brain.p().edit().putBoolean("event_triggers", false).apply(); return "Event alerts बंद कर दिए।" }
@@ -363,6 +363,7 @@ object Tools {
         if (!Brain.flag("autosend", true)) return "Message draft opened in WhatsApp; automatic sending is disabled."
         val service = JarvisService.i ?: return "Message draft opened. Turn on Phone control to continue."
         Thread.sleep(3000)
+        if (Brain.isActionChainCancelled()) return "आपके interrupt करने पर Send से पहले रुक गया; मैसेज नहीं भेजा।"
         var snapshot = service.snapshot()
         if (snapshot?.pkg !in listOf("com.whatsapp", "com.whatsapp.w4b")) {
             return "WhatsApp did not become the foreground app; message was not sent."
@@ -420,6 +421,7 @@ object Tools {
         if (!launch(intent)) return "WhatsApp chat नहीं खुल पाई।"
         val service = JarvisService.i ?: return "WhatsApp chat खुल गई, लेकिन Phone control नहीं है; call नहीं की।"
         Thread.sleep(2800)
+        if (Brain.isActionChainCancelled()) return "आपके interrupt करने पर call शुरू करने से पहले रुक गया।"
         val snapshot = service.snapshot()
         val visible = snapshot?.text.orEmpty()
         if (snapshot?.pkg !in listOf("com.whatsapp", "com.whatsapp.w4b") ||
