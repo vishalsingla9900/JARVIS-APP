@@ -532,10 +532,14 @@ object Brain {
     /** null = ignore this sentence, "" = already handled, otherwise the text to act on. */
     private fun wake(t0: String): String? {
         if (!flag("wake", false)) return t0
-        val re = Regex("(hey |ok )?(jarvis|जारविस|जार्विस|जर्विस)", RegexOption.IGNORE_CASE)
+        // Speech recognizers often render the same wake word phonetically in Hindi/Hinglish.
+        // Accept common ASR variants while keeping the wake gate enabled by the user's setting.
+        val re = Regex(
+            "(?i)(hey\\s+|ok\\s+)?(jarvis|jarvish|jarves|जारविस|जार्विस|जर्विस|जार्विज|चार\\s*वीस|चार्विस|चारवीस)"
+        )
         if (!awake) {
             if (!re.containsMatchIn(t0)) return null
-            val t = re.replace(t0, "").trim { it == ' ' || it == ',' || it == '.' }
+            val t = re.replace(t0, "").trim { it.isWhitespace() || it == ',' || it == '.' || it == '!' || it == '?' }
             refreshWakeSession()
             if (t.isEmpty()) { speak("Yes?"); return "" }
             return t
@@ -1253,8 +1257,10 @@ Use these actions only for explicit requests to access the user's Google account
                 app, clean, speechRate, 1f,
                 onStarted = {},
                 onUnavailable = { reason ->
-                    notice("ElevenLabs voice unavailable: $reason. Android robotic fallback is disabled.")
-                    finishSpeak()
+                    // ElevenLabs quota/auth/provider failures must never silence JARVIS.
+                    // Use the already initialized Android TTS engine as the automatic fallback.
+                    notice("ElevenLabs voice unavailable; switching to the phone's default voice.")
+                    speakWithAndroidTts(clean, profileId, speechRate)
                 },
                 onCompleted = { finishSpeak() },
                 pitch = speechPitch,
