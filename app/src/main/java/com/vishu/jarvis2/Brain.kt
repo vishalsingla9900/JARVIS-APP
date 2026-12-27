@@ -136,7 +136,7 @@ object Brain {
     private val prox = object : SensorEventListener {
         override fun onSensorChanged(e: SensorEvent) {
             val far = e.values[0] >= e.sensor.maximumRange
-            if (far) wasFar = true else if (wasFar) interrupt()
+            if (far) wasFar = true else if (wasFar) interrupt(cancelActions = false)
         }
         override fun onAccuracyChanged(s: Sensor?, a: Int) {}
     }
@@ -361,7 +361,7 @@ object Brain {
         changeState("Standby")
     }
     fun pause(): String { on = false; RealtimeVoiceEngine.stop(); beeps(false); Ear.stop(); main.post { sr?.cancel(); changeState("Paused") }; return "Paused" }
-    fun interrupt(cancelActions: Boolean = false) {
+    fun interrupt(cancelActions: Boolean = true) {
         if (cancelActions) {
             actionChainCancelled = true
             Agent.stop()
