@@ -779,6 +779,7 @@ object Brain {
         Thread {
             val seen = HashSet<String>()
             val webResults = ArrayList<String>()
+            val actionResults = ArrayList<String>()
             var agentReply: String? = null
             val limit = minOf(acts.length(), 8)
             if (acts.length() > limit) notice("इस command chain को सुरक्षा के लिए 8 actions तक सीमित किया गया।")
@@ -806,24 +807,39 @@ object Brain {
                         agentReply = Agent.run(arg)
                         break
                     } else {
-                        act(type, arg)
-                        ActionReceipts.record(type, "unknown", "no_completion_receipt", "Existing action handler did not expose a completion callback.")
+                        val outcome = act(type, arg)
+                        if (outcome.isNotBlank()) actionResults.add(outcome)
+                        val failed = outcome.contains("failed", ignoreCase = true) ||
+                            outcome.contains("नहीं", ignoreCase = true) ||
+                            outcome.contains("not found", ignoreCase = true)
+                        ActionReceipts.record(
+                            type,
+                            if (failed) "failed" else "unknown",
+                            "handler_result_received",
+                            if (failed) "action_failed" else "result_returned_not_delivery_proof"
+                        )
                     }
                 } catch (e: Exception) {
                     if (type == "web_search") {
                         val message = e.message ?: "unknown error"
                         webResults.add("वेब खोज असफल रही: $message")
                         publishResearch(JSONObject().put("query", arg).put("status", "error").put("sources", JSONArray()).put("analyzed", 0).toString())
+                    } else {
+                        actionResults.add("Action failed: " + (e.message ?: "unknown error"))
+                        ActionReceipts.record(type, "failed", "handler_exception", "action_failed")
                     }
                     notice("Action failed: " + (e.message ?: "unknown error"))
                 }
-                if (type == "agent") break
             }
-            onFinished(webResults.joinToString("\n\n"), agentReply)
+            val combined = buildList {
+                if (actionResults.isNotEmpty()) add("Action results:\n" + actionResults.joinToString("\n"))
+                if (webResults.isNotEmpty()) add(webResults.joinToString("\n\n"))
+            }.joinToString("\n\n")
+            onFinished(combined, agentReply)
         }.start()
     }
 
-    private fun connectorPromptContext(): String {
+        private fun connectorPromptContext(): String {
         val google = GoogleOAuth.connectedEmail(app)
         val status = if (google.isBlank() || !GoogleOAuth.hasSession(app)) "not connected" else "connected as ${google}"
         return """
@@ -913,52 +929,102 @@ Use these actions only for explicit requests to access the user's Google account
         return true
     }
 
-    private fun googleGmailList(query: String) {
-        if (!googleReady()) return
-        GoogleConnectorApi.gmailMessages(app, query.ifBlank { "in:inbox" }) { ok, messages ->
+    private fun awaitArrayConnector(
+        startRequest: ((Boolean, JSONArray) -> Unit) -> Unit,
+        failureMessage: String,
+        render: (JSONArray) -> String
+    ): String {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val result = java.util.concurrent.atomic.AtomicReference("Request timed out; no result was confirmed.")
+        try {
+            startRequest { ok, items ->
+                try {
+                    result.set(if (ok) render(items) else failureMessage)
+                } catch (_: Exception) {
+                    result.set("The connector returned data, but it could not be formatted.")
+                } finally {
+                    latch.countDown()
+                }
+            }
+        } catch (e: Exception) {
+            return "Connector request failed: " + (e.message ?: "unknown error")
+        }
+        return if (!latch.await(25, java.util.concurrent.TimeUnit.SECONDS)) {
+            "Connector request timed out. Its final status is unknown; check the account before retrying."
+        } else result.get()
+    }
+
+    private fun googleGmailList(query: String): String {
+        if (!googleReady()) return "Google account is not connected."
+        val q = query.ifBlank { "in:inbox" }
+        return awaitArrayConnector(
+            { callback -> GoogleConnectorApi.gmailMessages(app, q, callback) },
+            "Gmail search failed. Check the Google connection and permissions."
+        ) { messages ->
             val lines = (0 until minOf(messages.length(), 10)).map { i ->
                 val m = messages.optJSONObject(i) ?: JSONObject()
                 "${i + 1}. ${m.optString("subject").ifBlank { "(No subject)" }} — ${m.optString("from")}\n${m.optString("snippet")}"
             }
-            notice(if (ok) if (lines.isEmpty()) "Inbox में कोई matching email नहीं मिला।" else "Gmail messages:\n" + lines.joinToString("\n\n")
-                else "Gmail नहीं खुला: Google connection जाँचो और फिर कोशिश करो।")
+            if (lines.isEmpty()) "Inbox में कोई matching email नहीं मिला。"
+            else "Gmail messages:\n" + lines.joinToString("\n\n")
         }
     }
 
-    private fun googleDriveList(query: String) {
-        if (!googleReady()) return
-        GoogleConnectorApi.driveFiles(app, query) { ok, files ->
+    private fun googleDriveList(query: String): String {
+        if (!googleReady()) return "Google account is not connected."
+        return awaitArrayConnector(
+            { callback -> GoogleConnectorApi.driveFiles(app, query, callback) },
+            "Google Drive request असफल रही।"
+        ) { files ->
             val lines = (0 until minOf(files.length(), 15)).map { i ->
                 val f = files.optJSONObject(i) ?: JSONObject()
                 "${i + 1}. ${f.optString("name")} (${f.optString("mimeType")})"
             }
-            notice(if (ok) if (lines.isEmpty()) "Google Drive में कोई file नहीं मिली।" else "Google Drive files:\n" + lines.joinToString("\n")
-                else "Google Drive request असफल रही।")
+            if (lines.isEmpty()) "Google Drive में कोई file नहीं मिली।"
+            else "Google Drive files:\n" + lines.joinToString("\n")
         }
     }
 
-    private fun googleCalendarList() {
-        if (!googleReady()) return
-        GoogleConnectorApi.calendarEvents(app) { ok, events ->
+    private fun googleCalendarList(): String {
+        if (!googleReady()) return "Google account is not connected."
+        return awaitArrayConnector(
+            { callback -> GoogleConnectorApi.calendarEvents(app, callback) },
+            "Google Calendar request असफल रही।"
+        ) { events ->
             val lines = (0 until minOf(events.length(), 15)).map { i ->
                 val e = events.optJSONObject(i) ?: JSONObject()
                 "${i + 1}. ${e.optString("summary").ifBlank { "(No title)" }} — ${e.optString("start")}"
             }
-            notice(if (ok) if (lines.isEmpty()) "आने वाले Calendar events नहीं मिले।" else "Google Calendar:\n" + lines.joinToString("\n")
-                else "Google Calendar request असफल रही।")
+            if (lines.isEmpty()) "आने वाले Calendar events नहीं मिले।"
+            else "Google Calendar:\n" + lines.joinToString("\n")
         }
     }
 
-    private fun googleGmailSend(arg: String) {
-        if (!googleReady()) return
+    private fun googleGmailSend(arg: String): String {
+        if (!googleReady()) return "Google account is not connected."
         val parts = arg.split('|', limit = 3)
         if (parts.size != 3 || parts[0].isBlank() || parts[2].isBlank()) {
-            notice("Email भेजने के लिए recipient|subject|message body चाहिए।")
-            return
+            return "Email भेजने के लिए recipient|subject|message body चाहिए।"
         }
-        GoogleConnectorApi.sendGmail(app, parts[0].trim(), parts[1].trim(), parts[2].trim()) { ok, result ->
-            notice(if (ok) "Email भेज दिया गया। Message ID: ${result.optString("messageId")}" else "Email नहीं भेजा गया। Google account और recipient जाँचो।")
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val result = java.util.concurrent.atomic.AtomicReference("Email send status is unknown; check Sent before retrying.")
+        try {
+            GoogleConnectorApi.sendGmail(app, parts[0].trim(), parts[1].trim(), parts[2].trim()) { ok, response ->
+                result.set(
+                    if (ok && response.optString("messageId").isNotBlank()) {
+                        "Email provider accepted the message. Message ID: ${response.optString("messageId")}"
+                    } else {
+                        "Email was not confirmed as sent. Check Gmail Sent before retrying."
+                    }
+                )
+                latch.countDown()
+            }
+        } catch (e: Exception) {
+            return "Email request failed: " + (e.message ?: "unknown error")
         }
+        return if (!latch.await(25, java.util.concurrent.TimeUnit.SECONDS)) {
+            "Email send status is unknown; check Gmail Sent before retrying. I will not send it again automatically."
+        } else result.get()
     }
 
     private fun githubReady(): Boolean {
@@ -969,40 +1035,59 @@ Use these actions only for explicit requests to access the user's Google account
         return true
     }
 
-    private fun githubRepos() {
-        if (!githubReady()) return
-        GitHubConnectorApi.repos(app) { ok, repos ->
+    private fun githubRepos(): String {
+        if (!githubReady()) return "GitHub is not connected."
+        return awaitArrayConnector(
+            { callback -> GitHubConnectorApi.repos(app, callback) },
+            "GitHub repositories नहीं खुलीं। Token की repository access जाँचो।"
+        ) { repos ->
             val lines = (0 until repos.length().coerceAtMost(20)).map { i ->
-                val r = repos.optJSONObject(i) ?: JSONObject()
-                "${i + 1}. ${r.optString("full_name")} · ${r.optString("description")}"
+                val repoItem = repos.optJSONObject(i) ?: JSONObject()
+                "${i + 1}. ${repoItem.optString("full_name")} · ${repoItem.optString("description")}"
             }
-            notice(if (ok) if (lines.isEmpty()) "GitHub पर repositories नहीं मिलीं।" else "GitHub repositories:\n" + lines.joinToString("\n")
-                else "GitHub repositories नहीं खुलीं। Token की repository access जाँचो।")
+            if (lines.isEmpty()) "GitHub पर repositories नहीं मिलीं।"
+            else "GitHub repositories:\n" + lines.joinToString("\n")
         }
     }
 
-    private fun githubIssues(repo: String) {
-        if (!githubReady()) return
-        GitHubConnectorApi.issues(app, repo) { ok, issues ->
+    private fun githubIssues(repository: String): String {
+        if (!githubReady()) return "GitHub is not connected."
+        if (!repository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) return "Use repository in owner/repo format."
+        return awaitArrayConnector(
+            { callback -> GitHubConnectorApi.issues(app, repository, callback) },
+            "Repository issues नहीं पढ़ पाए। owner/repo और token access जाँचो।"
+        ) { issues ->
             val lines = (0 until issues.length().coerceAtMost(20)).map { i ->
-                val x = issues.optJSONObject(i) ?: JSONObject()
-                "#${x.optInt("number")} ${x.optString("title")}"
+                val issue = issues.optJSONObject(i) ?: JSONObject()
+                "#${issue.optInt("number")} ${issue.optString("title")}"
             }
-            notice(if (ok) if (lines.isEmpty()) "${repo} में open issues नहीं हैं।" else "Open issues in ${repo}:\n" + lines.joinToString("\n")
-                else "Repository issues नहीं पढ़ पाए। owner/repo और token access जाँचो।")
+            if (lines.isEmpty()) "${repository} में open issues नहीं हैं।"
+            else "Open issues in ${repository}:\n" + lines.joinToString("\n")
         }
     }
 
-    private fun githubCreateIssue(arg: String) {
-        if (!githubReady()) return
-        val p = arg.split('|', limit = 3)
-        if (p.size < 2 || p[0].isBlank() || p[1].isBlank()) {
-            notice("Issue बनाने के लिए owner/repo|title|description format चाहिए।")
-            return
+    private fun githubCreateIssue(arg: String): String {
+        if (!githubReady()) return "GitHub is not connected."
+        val parts = arg.split('|', limit = 3)
+        if (parts.size < 2 || parts[0].isBlank() || parts[1].isBlank()) {
+            return "Issue बनाने के लिए owner/repo|title|description format चाहिए।"
         }
-        GitHubConnectorApi.createIssue(app, p[0].trim(), p[1].trim(), p.getOrElse(2) { "" }) { ok, issue ->
-            notice(if (ok) "GitHub issue बनाया: #${issue.optInt("number")} ${issue.optString("html_url")}" else "GitHub issue नहीं बना। Repository में Issues: Write access जाँचो।")
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val result = java.util.concurrent.atomic.AtomicReference("GitHub issue creation status is unknown.")
+        try {
+            GitHubConnectorApi.createIssue(app, parts[0].trim(), parts[1].trim(), parts.getOrElse(2) { "" }) { ok, issue ->
+                result.set(
+                    if (ok) "GitHub issue created: #${issue.optInt("number")} ${issue.optString("html_url")}"
+                    else "GitHub issue was not confirmed as created."
+                )
+                latch.countDown()
+            }
+        } catch (e: Exception) {
+            return "GitHub issue request failed: " + (e.message ?: "unknown error")
         }
+        return if (!latch.await(25, java.util.concurrent.TimeUnit.SECONDS)) {
+            "GitHub issue creation status is unknown; check the repository before retrying."
+        } else result.get()
     }
 
     private fun split2(arg: String): Pair<String, String> {
@@ -1010,39 +1095,54 @@ Use these actions only for explicit requests to access the user's Google account
         return if (i < 0) arg.trim() to "" else arg.substring(0, i).trim() to arg.substring(i + 1).trim()
     }
 
-    private fun act(type: String, arg: String) {
-        when (type) {
-            "agent" -> Agent.run(arg)
-            "gmail_list" -> googleGmailList(arg)
-            "gmail_send" -> googleGmailSend(arg)
-            "drive_list" -> googleDriveList(arg)
-            "calendar_list" -> googleCalendarList()
-            "github_repos" -> githubRepos()
-            "github_issues" -> githubIssues(arg)
-            "github_create_issue" -> githubCreateIssue(arg)
-            "whatsapp_call" -> notice(Tools.whatsappCall(arg, false))
-            "whatsapp_video" -> notice(Tools.whatsappCall(arg, true))
-            "open_app" -> if (!Tools.openApp(arg)) notice("App '$arg' not found.")
-            "open_url" -> if (!MainActivity.openWebsite(arg)) notice("JARVIS का in-app browser अभी उपलब्ध नहीं है।")
-            "whatsapp" -> { val (a, b) = split2(arg); notice(Tools.whatsapp(a, b)) }
-            "sms" -> { val (a, b) = split2(arg); notice(Tools.sms(a, b)) }
-            "call" -> notice(Tools.call(arg))
-            "alarm" -> notice(Tools.alarmArg(arg))
-            "timer" -> notice(Tools.timerArg(arg))
-            "routine" -> {
-                val (n, s) = split2(arg)
-                if (n.isNotEmpty() && s.isNotEmpty()) { val rs = routines(); rs.put(JSONObject().put("name", n).put("steps", s)); saveRoutines(rs); notice("Routine saved: $n") }
+    private fun act(type: String, arg: String): String = when (type) {
+        "agent" -> Agent.run(arg)
+        "gmail_list" -> googleGmailList(arg)
+        "gmail_send" -> googleGmailSend(arg)
+        "drive_list" -> googleDriveList(arg)
+        "calendar_list" -> googleCalendarList()
+        "github_repos" -> githubRepos()
+        "github_issues" -> githubIssues(arg)
+        "github_create_issue" -> githubCreateIssue(arg)
+        "whatsapp_call" -> Tools.whatsappCall(arg, false)
+        "whatsapp_video" -> Tools.whatsappCall(arg, true)
+        "open_app" -> if (Tools.openApp(arg)) "App launch accepted; foreground state is not yet verified." else "App '$arg' was not found or could not be launched."
+        "open_url" -> if (MainActivity.openWebsite(arg)) "In-app browser opened; page-load verification is still pending." else "The in-app browser could not open that URL."
+        "whatsapp" -> { val (target, message) = split2(arg); Tools.whatsapp(target, message) }
+        "sms" -> { val (target, message) = split2(arg); Tools.sms(target, message) }
+        "call" -> Tools.call(arg)
+        "alarm" -> Tools.alarmArg(arg)
+        "timer" -> Tools.timerArg(arg)
+        "routine" -> {
+            val (name, steps) = split2(arg)
+            if (name.isNotEmpty() && steps.isNotEmpty()) {
+                val savedRoutines = routines()
+                savedRoutines.put(JSONObject().put("name", name).put("steps", steps))
+                saveRoutines(savedRoutines)
+                "Routine saved: $name"
+            } else "Routine name or steps are missing."
+        }
+        "remember" -> {
+            val memories = arr("mem")
+            memories.put(arg)
+            p().edit().putString("mem", memories.toString()).apply()
+            "Saved."
+        }
+        else -> {
+            val service = JarvisService.i ?: return "Turn on Phone control in Settings first."
+            val dispatched = when (type) {
+                "tap" -> service.tap(arg)
+                "type" -> service.type(arg)
+                "scroll" -> service.scroll()
+                "swipe" -> service.swipe(arg)
+                else -> service.global(type)
             }
-            "remember" -> { val m = arr("mem"); m.put(arg); p().edit().putString("mem", m.toString()).apply() }
-            else -> {
-                val s = JarvisService.i
-                if (s == null) notice("Turn on Phone control in Settings first.")
-                else when (type) { "tap" -> s.tap(arg); "type" -> s.type(arg); "scroll" -> s.scroll(); "swipe" -> s.swipe(arg); else -> s.global(type) }
-            }
+            if (dispatched) "Device action dispatched; resulting state is not yet verified."
+            else "Device action could not be dispatched."
         }
     }
 
-    private fun normalizedReplyMood(raw: String?): String = when (raw?.trim()?.lowercase()) {
+        private fun normalizedReplyMood(raw: String?): String = when (raw?.trim()?.lowercase()) {
         "calm" -> "calm"
         "energetic" -> "energetic"
         else -> "friendly"
