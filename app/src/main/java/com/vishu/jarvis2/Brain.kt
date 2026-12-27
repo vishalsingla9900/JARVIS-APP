@@ -604,8 +604,8 @@ object Brain {
         val answer = text.trim().lowercase(Locale.ROOT)
         val yes = Regex("(?i)(^|\\s)(yes|yeah|yep|haan|han|ha|ok|okay|confirm)(\\s|$)").containsMatchIn(answer) ||
             listOf("कर दो", "भेज दो", "हाँ", "हां", "जी", "ठीक है", "आगे बढ़ो").any { answer == it || answer.startsWith("$it ") }
-        val no = Regex("(?i)(^|\\s)(no|nope|nah|nahi|nahin|cancel)(\\s|$)").containsMatchIn(answer) ||
-            listOf("मत करो", "रद्द", "नहीं", "ना").any { answer == it || answer.startsWith("$it ") }
+        val no = Regex("(?i)(^|\\s)(no|nope|nah|nahi|nahin|cancel|stop)(\\s|$)").containsMatchIn(answer) ||
+            listOf("मत करो", "रद्द", "नहीं", "ना", "रुको", "बस").any { answer == it || answer.startsWith("$it ") }
 
         if (!yes && !no) {
             done(text, "इस कार्रवाई के लिए बस हाँ या नहीं बताओ।")
