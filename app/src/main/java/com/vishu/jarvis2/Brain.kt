@@ -471,8 +471,8 @@ object Brain {
                         val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId, image = frame)
                         val j = Llm.parse(raw)
                         val h = j?.optString("heard", "") ?: ""
-                        val say = j?.optString("voice_script", j.optString("say", "")) ?: ""
-                        val display = j?.optString("ui_markdown", j.optString("display", ""))?.ifBlank { say } ?: say
+                        val say = j?.optString("voice_script").orEmpty().ifBlank { j?.optString("say").orEmpty() }
+                        val display = j?.optString("ui_markdown").orEmpty().ifBlank { j?.optString("display").orEmpty() }.ifBlank { say }
                         val links = j?.optJSONArray("links") ?: JSONArray()
                         val followUps = j?.optJSONArray("follow_ups") ?: JSONArray()
                         val mood = normalizedReplyMood(j?.optString("mood", "friendly"))
