@@ -619,6 +619,7 @@ class MainActivity : Activity() {
                 }
                 override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
                     handler?.cancel()
+                    mainFrameFailed = true
                     ActionReceipts.record("open_url", "failed", "ssl_verification_failed", "secure_connection_rejected")
                     Tools.toast("सुरक्षित कनेक्शन सत्यापित नहीं हुआ।")
                 }
@@ -628,6 +629,7 @@ class MainActivity : Activity() {
                     error: android.webkit.WebResourceError?
                 ) {
                     if (request?.isForMainFrame == true) {
+                        mainFrameFailed = true
                         ActionReceipts.record("open_url", "failed", "main_frame_load_error", "network_error")
                         Tools.toast("वेबसाइट लोड नहीं हुई: " + (error?.description?.toString() ?: "network error"))
                     }
@@ -638,6 +640,7 @@ class MainActivity : Activity() {
                     errorResponse: android.webkit.WebResourceResponse?
                 ) {
                     if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 400) {
+                        mainFrameFailed = true
                         ActionReceipts.record("open_url", "failed", "http_error", "http_${errorResponse?.statusCode}")
                         Tools.toast("वेबसाइट ने HTTP " + errorResponse?.statusCode + " error दिया।")
                     }
@@ -651,7 +654,10 @@ class MainActivity : Activity() {
                     if (authWall) {
                         ActionReceipts.record("open_url", "blocked", "authentication_wall", "sign_in_required")
                         Tools.toast("इस वेबसाइट पर sign-in जरूरी है। खुद sign in करो; JARVIS credentials नहीं भरेगा।")
-                    } else if (finalUri?.scheme in listOf("https", "http") && !finalUri.host.isNullOrBlank()) {
+                    } else if (!mainFrameFailed &&
+                        (finalUri?.scheme == "https" || finalUri?.scheme == "http") &&
+                        !finalUri?.host.isNullOrBlank()
+                    ) {
                         ActionReceipts.record("open_url", "completed", "webview_page_finished", "page_loaded")
                     }
                 }
@@ -884,7 +890,11 @@ class MainActivity : Activity() {
             loadUrl("file:///android_asset/jarvis_home.html")
         }
         homeWeb = web
+        var mainFrameFailed = false
         web.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                mainFrameFailed = false
+            }
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 view?.evaluateJavascript("window.jarvisSetWake && window.jarvisSetWake(" + Brain.flag("wake", false) + ")", null)
