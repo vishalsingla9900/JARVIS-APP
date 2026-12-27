@@ -569,6 +569,9 @@ object PhoneCommands {
     )
 
     private fun social(ctx: Context, t: String): String? {
+        // WhatsApp calls must go through the dedicated confirmed action, not the
+        // generic phone-call handler below.
+        if (has(t, "whatsapp", "व्हाट्सएप", "वाट्सएप", "व्हाट्सऐप") && has(t, "call", "कॉल")) return null
         if (has(t, "email", "e-mail", "ईमेल") || (has(t, "mail", "मेल") && has(t, "send", "bhejo", "भेजो"))) {
             val body = strip(t, setOf("email", "e-mail", "mail", "ईमेल", "मेल", "send", "bhejo", "भेजो", "karo", "करो"))
             val i = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).putExtra(Intent.EXTRA_TEXT, body)
