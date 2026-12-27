@@ -64,6 +64,13 @@ import java.net.URL
 class MainActivity : Activity() {
     companion object {
         @Volatile private var active: MainActivity? = null
+        fun updateStreamingText(text: String) {
+            val activity = active ?: return
+            activity.runOnUiThread {
+                activity.homeWeb?.evaluateJavascript("window.jarvisSetStreamingText && window.jarvisSetStreamingText(" + JSONObject.quote(text) + ")", null)
+            }
+        }
+
         fun openWebsite(url: String): Boolean {
             val uri = try { Uri.parse(url.trim()) } catch (_: Exception) { null } ?: return false
             if (uri.scheme !in listOf("https", "http") || uri.host.isNullOrBlank() || uri.userInfo != null) return false
