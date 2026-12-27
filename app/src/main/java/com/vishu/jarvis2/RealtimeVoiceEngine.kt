@@ -354,8 +354,8 @@ object RealtimeVoiceEngine {
                     closedLatch.countDown()
                     notifyState("Live session closed")
                 }
-                "session.input_transcript.delta" -> appendTranscript("user", event.optString("delta"))
-                "session.output_transcript.delta" -> appendTranscript("model", event.optString("delta"))
+                "session.input_transcript.delta", "conversation.item.input_audio_transcription.delta" -> appendTranscript("user", event.optString("delta"))
+                "session.output_transcript.delta", "response.output_audio_transcript.delta", "response.output_text.delta" -> appendTranscript("model", event.optString("delta"))
                 "conversation.item.input_audio_transcription.completed" -> {
                     finishTranscript("user", event.optString("transcript"))
                 }

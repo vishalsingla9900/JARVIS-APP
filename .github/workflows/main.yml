@@ -67,7 +67,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.JARVIS_RELEASE_KEY_PASSWORD_2026 }}
         run: |
           set -o pipefail
-          gradle assembleDebug --no-daemon --console=plain -PverCode=${{ github.run_number }} 2>&1 | tee build.log || {
+          gradle testDebugUnitTest assembleDebug --no-daemon --console=plain -PverCode=${{ github.run_number }} 2>&1 | tee build.log || {
             grep -E '^e: ' build.log | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | head -20 | while read -r l; do echo "::error::$l"; done
             exit 1
           }

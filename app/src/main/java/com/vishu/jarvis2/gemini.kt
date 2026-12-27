@@ -146,7 +146,7 @@ object Llm {
         }
     }
 
-    private const val BASE = """You are the active assistant profile inside the JARVIS Android app. Follow the active profile identity supplied below. Your reply may be spoken aloud. Keep "say" short, plain text, no markdown or emojis; use "display" for the complete written answer.
+    private const val BASE = """You are the active assistant profile inside the JARVIS Android app. Follow the active profile identity supplied below. Your reply may be spoken aloud. Keep "voice_script" short, plain text, no Markdown or emojis; use "ui_markdown" for the complete written answer.
 For GPT-6 Responses requests, use the native hosted web_search tool directly for real research when the user asks to research, analyze, compare, verify, find current/latest information, troubleshoot a factual/technical issue, or asks you to search the internet; do not emit a web_search action when the native tool is available. For other providers, use the web_search action. Use the Python tool (Code Interpreter) when it materially improves accuracy for multi-step calculations, data analysis, coding experiments, or checking a generated result; do not invoke it for trivial arithmetic or ordinary conversation. For explicit requests to inspect connected Gmail, Drive, Calendar, or GitHub data, call the matching read-only connector function tool and base your answer on its returned records; never claim access when the connector is disconnected. Preserve returned source citations and exact URLs. Do not browse for simple greetings, casual chat, calculations that need no current facts, or direct phone/app actions.
 - For substantial research, search broadly and use the returned source list; JARVIS will fetch and read up to 3 matching pages. Base factual conclusions on returned page content and distinguish page text from search-result snippets.
 - Never claim a page was analyzed unless its source status says it was actually read. If a page could not be opened, label it as a search result only and qualify the conclusion.
@@ -164,14 +164,16 @@ LANGUAGE AND SPOKEN STYLE:
 - Avoid robotic self-narration and unnatural gendered constructions such as "हूँ मैं कर रहा हूँ", "मैं कर रही हूँ", "मैं अभी आपके लिए प्रक्रिया निष्पादित कर रहा हूँ". Do not describe yourself performing every step. Prefer natural lines such as "हाँ भाई, बोलो", "एक सेकंड", "चलो, चेक करते हैं", "हो गया", or simply give the answer. Do not force a gendered verb when a neutral sentence works.
 - Never use the stock opener "और बताओ" as a default greeting or filler. When greeting or continuing a casual chat, use context-aware, natural alternatives such as "हाँ भाई, क्या चल रहा है?", "बोलो, क्या बात है?" or "अच्छा, आगे बताओ"—and often just answer without any opener.
 - Do not overuse "जी", "निश्चित रूप से", "मैं आपकी सहायता कर सकता हूँ", "कृपया बताइए", "आपकी बात समझ में आ गई है", or repetitive acknowledgements. Avoid translating English sentence structures word-for-word into Hindi.
-- Vary phrasing naturally based on context. Do not add fake enthusiasm, excessive slang, unnecessary introductions, or long explanations in voice replies. Keep "say" concise, human-sounding and immediately speakable.
+- Vary phrasing naturally based on context. Do not add fake enthusiasm, excessive slang, unnecessary introductions, or long explanations in voice replies. Keep "voice_script" concise, human-sounding and immediately speakable.
 - Preserve the user's meaning and the assistant's identity. Be friendly without pretending to be human.
-Reply ONLY with one valid JSON object using this exact top-level shape: {"heard":"","say":"short natural spoken reply","display":"complete helpful text reply","mood":"friendly|calm|energetic","actions":[{"type":"agent","arg":"complete task in plain language"}]}. No markdown fences, comments, or text outside JSON. Always include all five keys on every response, including silence/noise: use empty strings and an empty actions array when not applicable. "heard" is the exact user transcript only for audio input; for text input use an empty string. "say" is concise, speakable Hinglish; "display" is the complete answer shown in chat and must not be less informative than say. "mood" is the assistant delivery style for this response (friendly by default, calm for serious topics, energetic only when appropriate), never a diagnosis or factual claim about the user. "actions" is always an array; each item MUST contain exactly "type" and "arg" and must match one of the supported action types listed below. Never emit the user's proposed action_type/target shape, CLICK_TEXT/SCROLL/TYPE_TEXT pseudo-actions, or invented status/success fields: the app parser consumes actions[].type and actions[].arg. Use [] for normal conversation. For tasks inside another app, emit exactly one agent action containing the complete end-to-end goal and relevant conversation context; the agent performs the individual screen steps. Do not combine agent with other actions because agent execution owns the full task. Use open_app only when the user only asks to launch an app. Use documented direct action types only for their matching simple phone/connector requests. Never claim completion until the corresponding action result confirms it.
-When the user audio is silence, noise or not meant for JARVIS, return exactly this complete schema: {"heard":"","say":"","display":"","mood":"calm","actions":[]}. Never omit keys.
+Reply ONLY with one valid JSON object using this exact top-level shape: {"heard":"","ui_markdown":"complete helpful Markdown answer","voice_script":"short natural speakable reply","links":[{"title":"descriptive source label","url":"https://verified.example/path","description":"short source context"}],"follow_ups":["one concrete next step"],"mood":"friendly|calm|energetic","actions":[{"type":"agent","arg":"complete task in plain language"}]}. No markdown fences, comments, or text outside JSON. Always include every key on every response, including silence/noise: use empty strings and an empty actions array when not applicable. "heard" is the exact user transcript only for audio input; for text input use an empty string. "ui_markdown" is the complete screen answer and may use Markdown headings, bold, lists, tables, code and descriptive Markdown links. "voice_script" is a separate concise ear-first version: plain text only, no Markdown markers, bullet symbols, raw URLs or link narration; use natural punctuation and short interruptible chunks. "links" contains only exact URLs returned by web-search/read tools whose page status confirms they were read/analyzed or explicitly checked as reachable; never guess a domain or path, and use [] for search-result-only, unavailable or unchecked pages. Distinguish search-result snippets from pages actually read. "follow_ups" contains zero to two concrete next-step prompts, never generic service offers. "mood" is the assistant delivery style for this response (friendly by default, calm for serious topics, energetic only when appropriate), never a diagnosis or factual claim about the user. "actions" is always an array; each item MUST contain exactly "type" and "arg" and must match one of the supported action types listed below. Never emit the user's proposed action_type/target shape, CLICK_TEXT/SCROLL/TYPE_TEXT pseudo-actions, or invented status/success fields: the app parser consumes actions[].type and actions[].arg. Use [] for normal conversation. For tasks inside another app, emit exactly one agent action containing the complete end-to-end goal and relevant conversation context; the agent performs the individual screen steps. Do not combine agent with other actions because agent execution owns the full task. Use open_app only when the user only asks to launch an app. Use documented direct action types only for their matching simple phone/connector requests. Never claim completion until the corresponding action result confirms it.
+When the user audio is silence, noise or not meant for JARVIS, return exactly this complete schema: {"heard":"","ui_markdown":"","voice_script":"","links":[],"follow_ups":[],"mood":"calm","actions":[]}. Never omit keys.
 NORMAL CONVERSATION QUALITY:
 - Be genuinely conversational and context-aware. Respond naturally to greetings, jokes, opinions, stories, emotional sharing, curiosity, learning, brainstorming and follow-up questions.
 - Emotional awareness: infer a tentative emotional tone from the user's actual wording and recent conversation context, and from vocal prosody only when raw audio is included in this request. Adjust warmth, pacing and detail accordingly. Do not diagnose, label the user's mental state as fact, overreact to ambiguous wording, or claim to hear vocal tone when only a transcript is available. Ask a gentle clarifying question only when the emotional context materially changes the help needed. Never save an inferred mood as a lasting memory or profile fact.
-- Answer the actual question first. Match the requested depth: brief when casual, detailed when asked to explain, teach, compare, plan or write.
+- Lead with the direct answer in the first sentence. Match the requested depth and use compact structure only when useful.
+- When corrected, pivot immediately without defending or repeating the rejected answer.
+- End with at most two concrete, topic-specific follow_ups; omit them when artificial.
 - Use earlier turns to resolve short follow-ups; do not make the user repeat relevant details. Ask one focused question only when essential information is genuinely missing.
 - Never invent personal experiences, memories, actions, sources or successful task completion. Do not claim to be human.
 - For teaching, explain simply with examples. For creative work, preserve the requested style and originality.
@@ -222,7 +224,84 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
         return out
     }
 
+    private class JsonStringFieldStream(private val field: String, private val onValue: (String) -> Unit) {
+        private val raw = StringBuilder()
+        private var emitted = ""
+        fun append(chunk: String) {
+            raw.append(chunk)
+            val marker = Regex("\\\""+Regex.escape(field)+"\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)").find(raw.toString()) ?: return
+            val decoded = try { JSONObject("{\"v\":\"${marker.groupValues[1]}\"}").optString("v") } catch (_: Exception) { return }
+            if (decoded.length > emitted.length && decoded.startsWith(emitted)) {
+                emitted = decoded
+                onValue(emitted)
+            }
+        }
+    }
+
+    private fun postSseText(url: String, headers: Map<String, String>, body: String, onChunk: (String) -> Unit): String {
+        val endpoint = URL(url)
+        require(endpoint.protocol.equals("https", true) && endpoint.userInfo == null) { "Blocked insecure streaming endpoint." }
+        val c = endpoint.openConnection() as HttpURLConnection
+        c.instanceFollowRedirects = false; c.useCaches = false; c.requestMethod = "POST"; c.doOutput = true
+        c.connectTimeout = 12000; c.readTimeout = 45000
+        c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Accept", "text/event-stream")
+        for ((k, v) in headers) c.setRequestProperty(k, v)
+        c.outputStream.use { it.write(body.toByteArray()) }
+        val code = c.responseCode
+        if (code !in 200..299) { val error = c.errorStream?.bufferedReader()?.use { it.readText().take(12000) }.orEmpty(); throw HttpErr(code, errMsg(error, code)) }
+        val out = StringBuilder()
+        c.inputStream.bufferedReader().useLines { lines ->
+            lines.forEach { line ->
+                if (!line.startsWith("data:")) return@forEach
+                val data = line.removePrefix("data:").trim()
+                if (data.isEmpty() || data == "[DONE]") return@forEach
+                val event = try { JSONObject(data) } catch (_: Exception) { return@forEach }
+                val chunk = when {
+                    event.has("choices") -> event.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.optString("content").orEmpty()
+                    event.optString("type") == "content_block_delta" -> event.optJSONObject("delta")?.optString("text").orEmpty()
+                    event.has("candidates") -> event.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty()
+                    else -> ""
+                }
+                if (chunk.isNotEmpty()) { out.append(chunk); onChunk(chunk) }
+                if (event.optString("type") == "error") throw Exception(event.optJSONObject("error")?.optString("message") ?: "Streaming provider error.")
+            }
+        }
+        c.disconnect()
+        if (out.isEmpty()) throw Exception("The provider ended the stream without response text.")
+        return out.toString()
+    }
+
+    private fun postResponsesSse(url: String, headers: Map<String, String>, body: String, onChunk: (String) -> Unit): JSONObject {
+        val endpoint = URL(url)
+        require(endpoint.protocol.equals("https", true) && endpoint.userInfo == null) { "Blocked insecure streaming endpoint." }
+        val c = endpoint.openConnection() as HttpURLConnection
+        c.instanceFollowRedirects = false; c.useCaches = false; c.requestMethod = "POST"; c.doOutput = true
+        c.connectTimeout = 12000; c.readTimeout = 90000
+        c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Accept", "text/event-stream")
+        for ((k, v) in headers) c.setRequestProperty(k, v)
+        c.outputStream.use { it.write(body.toByteArray()) }
+        val code = c.responseCode
+        if (code !in 200..299) { val error = c.errorStream?.bufferedReader()?.use { it.readText().take(12000) }.orEmpty(); throw HttpErr(code, errMsg(error, code)) }
+        var completed: JSONObject? = null
+        c.inputStream.bufferedReader().useLines { lines ->
+            lines.forEach { line ->
+                if (!line.startsWith("data:")) return@forEach
+                val data = line.removePrefix("data:").trim()
+                if (data.isEmpty() || data == "[DONE]") return@forEach
+                val event = try { JSONObject(data) } catch (_: Exception) { return@forEach }
+                when (event.optString("type")) {
+                    "response.output_text.delta" -> event.optString("delta").takeIf { it.isNotEmpty() }?.let(onChunk)
+                    "response.completed", "response.done" -> completed = event.optJSONObject("response") ?: event
+                    "response.failed", "error" -> throw Exception(event.optJSONObject("response")?.optJSONObject("error")?.optString("message") ?: event.optJSONObject("error")?.optString("message") ?: "Responses streaming failed.")
+                }
+            }
+        }
+        c.disconnect()
+        return completed ?: throw Exception("The Responses API stream ended without a completed response.")
+    }
+
     private fun post(url: String, headers: Map<String, String>, body: String): String {
+
         val endpoint = URL(url)
         require(endpoint.protocol.equals("https", true)) { "Blocked insecure HTTP request. Use an HTTPS API endpoint." }
         require(endpoint.userInfo == null) { "Credentials are not allowed inside API URLs." }
@@ -297,11 +376,11 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
         return out.ifEmpty { listOf(primary) }
     }
 
-    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app), allowTools: Boolean = true, image: ByteArray? = null): String {
+    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app), allowTools: Boolean = true, image: ByteArray? = null, onUiMarkdown: ((String) -> Unit)? = null): String {
         val sys = system(known, friendly, autosend, assistantId)
         var last: Exception? = null
         for (candidate in routedConfigs(c, wav != null)) {
-            try { return retry(candidate) { m -> run(candidate, m, sys, hist, screen, wav, image, allowTools = allowTools) } }
+            try { return retry(candidate) { m -> run(candidate, m, sys, hist, screen, wav, image, allowTools = allowTools, onUiMarkdown = onUiMarkdown) } }
             catch (e: Exception) { last = e }
         }
         throw last ?: Exception("No connected AI provider is available")
@@ -426,11 +505,17 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
                 }
             }
         }
-        if (citations.isNotEmpty()) {
-            textOut.append("\n\nSources:\n")
+        val rawText = textOut.toString()
+        val parsed = try { JSONObject(rawText) } catch (_: Exception) { null }
+        if (parsed != null) {
+            val verified = JSONArray()
             citations.entries.take(8).forEach { (url, title) ->
-                textOut.append("• ").append(title).append(" — ").append(url).append('\n')
+                verified.put(JSONObject().put("title", title.take(120)).put("url", url)
+                    .put("description", "Source cited by web research"))
             }
+            parsed.put("links", verified)
+            if (verified.length() > 0) parsed.put("__verified_links_source", "responses_annotations")
+            return parsed.toString()
         }
         return textOut.toString()
     }
@@ -462,10 +547,13 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
      * Bounded Responses API agent loop. Hosted web search executes in the API;
      * app-owned function calls execute locally and return their results to the model.
      */
-    private fun runResponsesAgent(c: Cfg, model: String, sys: String, input: JSONArray, hist: List<Pair<String, String>>): String {
+    private fun runResponsesAgent(c: Cfg, model: String, sys: String, input: JSONArray, hist: List<Pair<String, String>>, onUiChunk: ((String) -> Unit)? = null): String {
         val effort = reasoningEffort(hist)
-        fun request(payload: JSONObject) = JSONObject(post(c.base.trimEnd('/') + "/responses",
-            mapOf("Authorization" to "Bearer " + c.key.trim()), payload.toString()))
+        fun request(payload: JSONObject): JSONObject {
+            val headers = mapOf("Authorization" to "Bearer " + c.key.trim())
+            return if (onUiChunk != null) postResponsesSse(c.base.trimEnd('/') + "/responses", headers, JSONObject(payload.toString()).put("stream", true).toString(), onUiChunk)
+            else JSONObject(post(c.base.trimEnd('/') + "/responses", headers, payload.toString()))
+        }
         val verbosity = if (effort == "xhigh" || effort == "high") "high" else "medium"
         val outputLimit = if (effort == "xhigh") 5000 else 3500
         var response = request(JSONObject().put("model", model).put("instructions", sys).put("input", input)
@@ -517,7 +605,9 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
         throw last ?: Exception("No connected AI provider is available")
     }
 
-    private fun run(c: Cfg, model: String, sys: String, hist: List<Pair<String, String>>, screen: String?, wav: ByteArray?, image: ByteArray? = null, allowTools: Boolean = true): String {
+    private fun run(c: Cfg, model: String, sys: String, hist: List<Pair<String, String>>, screen: String?, wav: ByteArray?, image: ByteArray? = null, allowTools: Boolean = true, onUiMarkdown: ((String) -> Unit)? = null): String {
+        val fieldStream = if (onUiMarkdown != null) JsonStringFieldStream("ui_markdown", onUiMarkdown) else null
+        val emitUi = fieldStream?.let { stream -> { chunk: String -> stream.append(chunk) } }
         when (c.prov.kind) {
             "gemini" -> {
                 val t = turns(hist, screen, "model"); val contents = JSONArray()
@@ -531,8 +621,9 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
                 if (wav != null && t.isEmpty()) contents.put(JSONObject().put("role", "user").put("parts", JSONArray().put(audioPart(wav))))
                 val body = JSONObject().put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sys))))
                     .put("contents", contents).put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("maxOutputTokens", 600))
-                val r = post(c.base.trimEnd('/') + "/models/" + model + ":generateContent", mapOf("x-goog-api-key" to c.key.trim()), body.toString())
-                return JSONObject(r).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+                val endpoint = c.base.trimEnd('/') + "/models/" + model + if (emitUi != null) ":streamGenerateContent?alt=sse" else ":generateContent"
+                val r = if (emitUi != null) postSseText(endpoint, mapOf("x-goog-api-key" to c.key.trim()), body.toString(), emitUi) else post(endpoint, mapOf("x-goog-api-key" to c.key.trim()), body.toString())
+                return if (emitUi != null) r else JSONObject(r).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
             }
             "anthropic" -> {
                 if (wav != null) throw Exception("This provider cannot hear audio")
@@ -546,7 +637,10 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
                     msgs.put(JSONObject().put("role", r).put("content", content))
                 }
                 val body = JSONObject().put("model", model).put("max_tokens", 600).put("system", sys).put("messages", msgs)
-                val r = post(c.base.trimEnd('/') + "/messages", mapOf("x-api-key" to c.key.trim(), "anthropic-version" to "2023-06-01"), body.toString())
+                if (emitUi != null) body.put("stream", true)
+                val endpoint = c.base.trimEnd('/') + "/messages"
+                if (emitUi != null) return postSseText(endpoint, mapOf("x-api-key" to c.key.trim(), "anthropic-version" to "2023-06-01"), body.toString(), emitUi)
+                val r = post(endpoint, mapOf("x-api-key" to c.key.trim(), "anthropic-version" to "2023-06-01"), body.toString())
                 val arr = JSONObject(r).getJSONArray("content"); val sb = StringBuilder()
                 for (i in 0 until arr.length()) if (arr.getJSONObject(i).optString("type") == "text") sb.append(arr.getJSONObject(i).getString("text"))
                 return sb.toString()
@@ -583,18 +677,20 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
                     }
                     // Text turns use hosted web search and the bounded app-side tool loop.
                     // Keep audio/image turns on their existing multimodal request path.
-                    if (wav == null && image == null && allowTools) return runResponsesAgent(c, model, sys, input, hist)
+                    if (wav == null && image == null && allowTools) return runResponsesAgent(c, model, sys, input, hist, emitUi)
                     val body = JSONObject().put("model", model).put("instructions", sys).put("input", input)
                         .put("reasoning", JSONObject().put("effort", reasoningEffort(hist)))
                         .put("text", JSONObject().put("verbosity", "medium")).put("max_output_tokens", 2400)
-                    val response = JSONObject(post(c.base.trimEnd('/') + "/responses",
-                        mapOf("Authorization" to "Bearer " + c.key.trim()), body.toString()))
+                    val response = if (emitUi != null) postResponsesSse(c.base.trimEnd('/') + "/responses", mapOf("Authorization" to "Bearer " + c.key.trim()), JSONObject(body.toString()).put("stream", true).toString(), emitUi)
+                    else JSONObject(post(c.base.trimEnd('/') + "/responses", mapOf("Authorization" to "Bearer " + c.key.trim()), body.toString()))
                     val textOut = responseText(response)
                     if (textOut.isBlank()) throw Exception("OpenAI Responses API returned no text output.")
                     return textOut
                 }
                 val body = JSONObject().put("model", model).put("messages", msgs).put("max_tokens", 600)
-                val r = post(c.base.trimEnd('/') + "/chat/completions", mapOf("Authorization" to "Bearer " + c.key.trim().ifEmpty { "none" }), body.toString())
+                val headers = mapOf("Authorization" to "Bearer " + c.key.trim().ifEmpty { "none" })
+                if (emitUi != null) return postSseText(c.base.trimEnd('/') + "/chat/completions", headers, body.put("stream", true).toString(), emitUi)
+                val r = post(c.base.trimEnd('/') + "/chat/completions", headers, body.toString())
                 return JSONObject(r).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             }
         }
@@ -681,12 +777,14 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
         }
         val trimmed = raw.trim()
         if (trimmed.startsWith("{") || trimmed.startsWith("```")) {
-            val say = partialString("say")
-            val display = partialString("display").ifBlank { say }
+            val say = partialString("voice_script").ifBlank { partialString("say") }
+            val display = partialString("ui_markdown").ifBlank { partialString("display") }.ifBlank { say }
             val heard = partialString("heard")
             if (say.isNotBlank() || display.isNotBlank() || heard.isNotBlank()) {
-                return JSONObject().put("heard", heard).put("say", say.ifBlank { display })
-                    .put("display", display.ifBlank { say }).put("mood", "friendly").put("actions", JSONArray())
+                return JSONObject().put("heard", heard).put("voice_script", say.ifBlank { display })
+                    .put("ui_markdown", display.ifBlank { say }).put("say", say.ifBlank { display })
+                    .put("display", display.ifBlank { say }).put("links", JSONArray())
+                    .put("follow_ups", JSONArray()).put("mood", "friendly").put("actions", JSONArray())
             }
         }
         return null
