@@ -130,12 +130,23 @@ object PhoneCommands {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + parts[2] + "?text=" + Uri.encode(parts[3])))
             .setPackage("com.whatsapp")
         if (!start(ctx, intent)) return "WhatsApp चैट नहीं खुल पाई।"
-        val service = JarvisService.i ?: return "WhatsApp में मैसेज तैयार है; Phone control उपलब्ध नहीं, इसलिए Send नहीं किया।"
-        return try {
-            Thread.sleep(2800)
-            if (!service.tapAny(listOf("Send", "भेजें", "सेंड"))) "मैसेज तैयार है, लेकिन Send बटन नहीं मिला।"
-            else "WhatsApp Send बटन दबाया गया; delivery की पुष्टि उपलब्ध नहीं है।"
-        } catch (_: Exception) { "WhatsApp खुल गया, लेकिन Send की पुष्टि नहीं हो पाई।" }
+        if (JarvisService.i == null) return "WhatsApp में मैसेज तैयार है; Phone control उपलब्ध नहीं, इसलिए Send नहीं किया।"
+        Thread {
+            try {
+                Thread.sleep(2800)
+                val service = JarvisService.i
+                val tapped = service?.tapAny(listOf("Send", "भेजें", "सेंड")) == true
+                ActionReceipts.record("whatsapp", "unknown", "send_tap_not_delivery_receipt", if (tapped) "send_tapped" else "send_button_not_found")
+                Brain.notice(
+                    if (tapped) "WhatsApp Send बटन दबाया गया; delivery की पुष्टि उपलब्ध नहीं है।"
+                    else "मैसेज तैयार है, लेकिन Send बटन नहीं मिला।"
+                )
+            } catch (_: Exception) {
+                ActionReceipts.record("whatsapp", "failed", "send_attempt_failed", "send_attempt_exception")
+                Brain.notice("WhatsApp Send की कोशिश पूरी नहीं हो पाई।")
+            }
+        }.start()
+        return "पुष्टि मिल गई। WhatsApp में Send की कोशिश शुरू कर दी है; delivery की पुष्टि अलग से नहीं मिलेगी।"
     }
 
     private fun sendConfirmedSms(ctx: Context, parts: List<String>): String {
