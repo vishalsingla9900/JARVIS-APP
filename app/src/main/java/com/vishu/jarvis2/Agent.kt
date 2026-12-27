@@ -49,9 +49,9 @@ For ANY app task (WhatsApp, SMS, Instagram, Telegram, browser, settings or anoth
 For WhatsApp messaging: identify the recipient from the recent conversation or the user's current request; search contacts/chats in WhatsApp, verify the correct person/group, open the chat, locate the composer, type the exact requested message, and tap Send when the user's instruction clearly authorizes sending. If multiple recipients match, ask which one. If no recipient was ever specified, ask for the name. Never invent a contact, group or message. Do not claim a message was sent unless the sent message is visibly present in the conversation after tapping Send.
 For searches in any app, enter the requested query, submit it, wait for results and verify that results are visible. For settings, verify the resulting setting state. Keep the original task and all requested sub-steps active until completed or a real blocker is found.
 Pick exactly one action per turn. When the goal is finished set done=true and say the result in a short sentence. If you cannot continue, set done=true and say the specific blocker. Never return done=true just because an app opened, a button was attempted, or a screen changed.
-Never press buttons that pay, buy, transfer money, place an order or delete an account: stop and tell the user to do that step. Never type passwords or one-time codes."""
+Never press buttons that pay, buy, transfer money, place an order, delete, uninstall, format or reset data. Stop before destructive controls and tell the user the exact blocker. Never type passwords or one-time codes."""
 
-    private val money = Regex("(pay|buy now|place order|purchase|transfer|send money|checkout|confirm payment|delete account|भुगतान|खरीदें)", RegexOption.IGNORE_CASE)
+    private val money = Regex("(pay|buy now|place order|purchase|transfer|send money|checkout|confirm payment|delete|remove|uninstall|format|factory reset|clear data|भुगतान|खरीदें|डिलीट|हटा|मिटा|अनइंस्टॉल|फॉर्मेट)", RegexOption.IGNORE_CASE)
 
     fun run(goal: String, approvedSend: Boolean = false): String {
         if (!Brain.flag("privacy_screen_context", true)) {
