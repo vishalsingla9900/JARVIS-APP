@@ -370,7 +370,10 @@ object Brain {
             SafetyGuard.pending = null
             PhoneCommands.cancelPendingActions()
         }
-        if (flag("realtime_voice", false)) return
+        if (flag("realtime_voice", false)) {
+            RealtimeVoiceEngine.interrupt()
+            return
+        }
         main.post { tts?.stop(); ElevenLabsSpeaker.stop(); finishSpeak() }
     }
 
