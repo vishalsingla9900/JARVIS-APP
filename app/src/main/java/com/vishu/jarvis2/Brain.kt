@@ -468,7 +468,7 @@ object Brain {
                     val memory = JarvisMemory.promptContext(app, assistantId, "(voice message)") + "\n" + connectorPromptContext()
                     try {
                         val frame = if (ScreenShareService.active && JarvisService.i?.isPrivateScreen() == false) ScreenShareService.latestJpeg?.copyOf() else null
-                        val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId, image = frame)
+                        val raw = Llm.ask(Llm.load(), hist.toList() + ("user" to "(voice message)"), screen, memory, flag("friendly", true), flag("autosend", true), wav, assistantId, image = frame, onUiMarkdown = { partial -> MainActivity.updateStreamingText(partial) })
                         val j = Llm.parse(raw)
                         val h = j?.optString("heard", "") ?: ""
                         val say = j?.optString("voice_script").orEmpty().ifBlank { j?.optString("say").orEmpty() }
@@ -812,7 +812,7 @@ object Brain {
                     } else {
                         try {
                             val synthesisPrompt = "SYNTHESIS ONLY: Do not run another web search or perform actions. The user asked: $prompt\n\nUse live web results for factual claims and preserve action outcomes exactly. Never turn 'requested', 'attempted', 'unknown' or 'not confirmed' into 'completed'. A provider message ID is a provider receipt; a button tap is not proof of delivery. Include exact source URLs for factual web claims. Do not repeat raw page dumps.\n\n$results"
-                            val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, allowTools = false)
+                            val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, allowTools = false, onUiMarkdown = { partial -> MainActivity.updateStreamingText(partial) })
                             val finalJson = Llm.parse(finalRaw)
                             val finalSay = if (finalJson == null) "वेब स्रोत मिल गए हैं, लेकिन जवाब को व्यवस्थित नहीं कर पाया।" else finalJson.optString("voice_script", finalJson.optString("say", "")).ifBlank { say }
                             val finalDisplay = finalJson?.optString("ui_markdown", finalJson.optString("display", ""))?.ifBlank { finalSay } ?: finalSay
