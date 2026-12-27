@@ -205,13 +205,13 @@ function renderAnswerText(target,raw){
  if(last<text.length)target.appendChild(document.createTextNode(text.slice(last)));
 }
 function renderMarkdownBlocks(target,raw){
- const lines=String(raw||'').split(/\\r?\\n/);let list=null,listType='';
+ const lines=String(raw||'').split(/\r?\n/);let list=null,listType='';
  const flush=()=>{if(list){target.appendChild(list);list=null;listType=''}};
  lines.forEach(line=>{
   if(!line.trim()){flush();return}
-  const heading=/^(#{1,4})\\s+(.+)$/.exec(line);
-  const bullet=/^\\s*[-*]\\s+(.+)$/.exec(line);
-  const numbered=/^\\s*\\d+[.)]\\s+(.+)$/.exec(line);
+  const heading=/^(#{1,4})\s+(.+)$/.exec(line);
+  const bullet=/^\s*[-*]\s+(.+)$/.exec(line);
+  const numbered=/^\s*\d+[.)]\s+(.+)$/.exec(line);
   if(bullet||numbered){const type=numbered?'ol':'ul';if(!list||listType!==type){flush();list=document.createElement(type);list.className='answer-list';listType=type}const li=document.createElement('li');renderAnswerText(li,(bullet||numbered)[1]);list.appendChild(li);return}
   flush();
   if(heading){const el=document.createElement(heading[1].length===1?'h3':'h4');el.className='answer-heading';renderAnswerText(el,heading[2]);target.appendChild(el);return}
