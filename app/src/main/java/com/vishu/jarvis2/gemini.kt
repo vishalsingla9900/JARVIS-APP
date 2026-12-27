@@ -681,12 +681,14 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
         }
         val trimmed = raw.trim()
         if (trimmed.startsWith("{") || trimmed.startsWith("```")) {
-            val say = partialString("say")
-            val display = partialString("display").ifBlank { say }
+            val say = partialString("voice_script").ifBlank { partialString("say") }
+            val display = partialString("ui_markdown").ifBlank { partialString("display") }.ifBlank { say }
             val heard = partialString("heard")
             if (say.isNotBlank() || display.isNotBlank() || heard.isNotBlank()) {
-                return JSONObject().put("heard", heard).put("say", say.ifBlank { display })
-                    .put("display", display.ifBlank { say }).put("mood", "friendly").put("actions", JSONArray())
+                return JSONObject().put("heard", heard).put("voice_script", say.ifBlank { display })
+                    .put("ui_markdown", display.ifBlank { say }).put("say", say.ifBlank { display })
+                    .put("display", display.ifBlank { say }).put("links", JSONArray())
+                    .put("follow_ups", JSONArray()).put("mood", "friendly").put("actions", JSONArray())
             }
         }
         return null
