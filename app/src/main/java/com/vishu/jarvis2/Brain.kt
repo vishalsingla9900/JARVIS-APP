@@ -501,7 +501,10 @@ object Brain {
                     replaceLastModel(agentReply)
                     JarvisMemory.addTurn(app, assistantId, t, agentReply)
                 }
-                done(t, finalReply, if (agentReply != null) agentReply else reply, mood)
+                val actionSummary = if (results.startsWith("Action results:\n")) {
+                    results.substringAfter("Action results:\n").substringBefore("\n\n").trim().take(450)
+                } else ""
+                done(t, finalReply, if (agentReply != null) agentReply else reply + if (actionSummary.isBlank()) "" else ". " + actionSummary, mood)
             }
         }
     }
@@ -750,7 +753,7 @@ object Brain {
                         main.post { done(shown, display, say, mood) }
                     } else {
                         try {
-                            val synthesisPrompt = "SYNTHESIS ONLY: Do not run another web search or perform actions. The user asked: $prompt\n\nUse the following live search results and page text to answer the user's request. Prefer information from pages marked as actually read, distinguish unavailable pages, compare evidence where useful, and include the exact source URLs as citations for factual claims. Do not repeat raw page dumps.\n\n$results"
+                            val synthesisPrompt = "SYNTHESIS ONLY: Do not run another web search or perform actions. The user asked: $prompt\n\nUse live web results for factual claims and preserve action outcomes exactly. Never turn 'requested', 'attempted', 'unknown' or 'not confirmed' into 'completed'. A provider message ID is a provider receipt; a button tap is not proof of delivery. Include exact source URLs for factual web claims. Do not repeat raw page dumps.\n\n$results"
                             val finalRaw = Llm.ask(Llm.load(), hist.toList() + ("user" to synthesisPrompt), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, allowTools = false)
                             val finalJson = Llm.parse(finalRaw)
                             val finalSay = if (finalJson == null) "वेब स्रोत मिल गए हैं, लेकिन जवाब को व्यवस्थित नहीं कर पाया।" else finalJson.optString("say", "").ifBlank { say }
@@ -812,11 +815,13 @@ object Brain {
                         val failed = outcome.contains("failed", ignoreCase = true) ||
                             outcome.contains("नहीं", ignoreCase = true) ||
                             outcome.contains("not found", ignoreCase = true)
+                        val providerReceipt = outcome.contains("provider accepted", ignoreCase = true) ||
+                            outcome.contains("issue created:", ignoreCase = true)
                         ActionReceipts.record(
                             type,
-                            if (failed) "failed" else "unknown",
-                            "handler_result_received",
-                            if (failed) "action_failed" else "result_returned_not_delivery_proof"
+                            when { failed -> "failed"; providerReceipt -> "completed"; else -> "unknown" },
+                            when { failed -> "handler_failure"; providerReceipt -> "provider_receipt"; else -> "handler_result_received" },
+                            when { failed -> "action_failed"; providerReceipt -> "provider_receipt_returned"; else -> "result_returned_not_delivery_proof" }
                         )
                     }
                 } catch (e: Exception) {
@@ -1095,7 +1100,8 @@ Use these actions only for explicit requests to access the user's Google account
         return if (i < 0) arg.trim() to "" else arg.substring(0, i).trim() to arg.substring(i + 1).trim()
     }
 
-    private fun act(type: String, arg: String): String = when (type) {
+    private fun act(type: String, arg: String): String {
+        return when (type) {
         "agent" -> Agent.run(arg)
         "gmail_list" -> googleGmailList(arg)
         "gmail_send" -> googleGmailSend(arg)
@@ -1140,9 +1146,10 @@ Use these actions only for explicit requests to access the user's Google account
             if (dispatched) "Device action dispatched; resulting state is not yet verified."
             else "Device action could not be dispatched."
         }
+        }
     }
 
-        private fun normalizedReplyMood(raw: String?): String = when (raw?.trim()?.lowercase()) {
+    private fun normalizedReplyMood(raw: String?): String = when (raw?.trim()?.lowercase()) {
         "calm" -> "calm"
         "energetic" -> "energetic"
         else -> "friendly"
