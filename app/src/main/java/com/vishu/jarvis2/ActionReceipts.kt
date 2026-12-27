@@ -11,8 +11,7 @@ object ActionReceipts {
 
     @Synchronized
     fun record(type: String, status: String, verification: String, evidence: String = "") {
-        if (!::Brain.app.isInitialized) return
-        val prefs = Brain.p()
+        val prefs = try { Brain.p() } catch (_: UninitializedPropertyAccessException) { return }
         val items = try { JSONArray(prefs.getString(KEY, "[]")) } catch (_: Exception) { JSONArray() }
         items.put(
             JSONObject()
@@ -28,8 +27,8 @@ object ActionReceipts {
     }
 
     fun latest(): JSONObject? {
-        if (!::Brain.app.isInitialized) return null
-        val items = try { JSONArray(Brain.p().getString(KEY, "[]")) } catch (_: Exception) { JSONArray() }
+        val prefs = try { Brain.p() } catch (_: UninitializedPropertyAccessException) { return null }
+        val items = try { JSONArray(prefs.getString(KEY, "[]")) } catch (_: Exception) { JSONArray() }
         return items.optJSONObject(items.length() - 1)
     }
 }
