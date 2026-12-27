@@ -128,14 +128,26 @@ object PhoneCommands {
 
     private fun sendConfirmedWhatsApp(ctx: Context, parts: List<String>): String {
         if (parts.size != 4 || parts[2].isBlank() || parts[3].isBlank()) return "मैसेज की जानकारी अधूरी है; नहीं भेजा।"
+        val packageName = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull {
+            try { ctx.packageManager.getPackageInfo(it, 0); true } catch (_: Exception) { false }
+        } ?: return "WhatsApp app installed नहीं है; मैसेज नहीं भेजा।"
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + parts[2] + "?text=" + Uri.encode(parts[3])))
-            .setPackage("com.whatsapp")
+            .setPackage(packageName)
         if (!start(ctx, intent)) return "WhatsApp चैट नहीं खुल पाई।"
         if (JarvisService.i == null) return "WhatsApp में मैसेज तैयार है; Phone control उपलब्ध नहीं, इसलिए Send नहीं किया।"
         Thread {
             try {
                 Thread.sleep(2800)
                 val service = JarvisService.i
+                val snapshot = service?.snapshot()
+                val visible = snapshot?.text.orEmpty()
+                val recipientVisible = visible.contains(parts[1], ignoreCase = true)
+                val messageVisible = visible.contains(parts[3].take(12), ignoreCase = true)
+                if (snapshot?.pkg !in listOf("com.whatsapp", "com.whatsapp.w4b") || !recipientVisible || !messageVisible) {
+                    ActionReceipts.record("whatsapp", "blocked", "recipient_or_draft_not_verified", "send_not_attempted")
+                    Brain.notice("सही WhatsApp recipient या message draft स्क्रीन पर verify नहीं हुआ; मैसेज नहीं भेजा।")
+                    return@Thread
+                }
                 val tapped = service?.tapAny(listOf("Send", "भेजें", "सेंड")) == true
                 ActionReceipts.record("whatsapp", "unknown", "send_tap_not_delivery_receipt", if (tapped) "send_tapped" else "send_button_not_found")
                 Brain.notice(
@@ -147,26 +159,42 @@ object PhoneCommands {
                 Brain.notice("WhatsApp Send की कोशिश पूरी नहीं हो पाई।")
             }
         }.start()
-        return "पुष्टि मिल गई। WhatsApp में Send की कोशिश शुरू कर दी है; delivery की पुष्टि अलग से नहीं मिलेगी।"
+        return "पुष्टि मिल गई। WhatsApp में सही recipient और draft verify करके Send की कोशिश शुरू की है।"
     }
 
     private fun sendConfirmedSms(ctx: Context, parts: List<String>): String {
         if (parts.size != 4 || parts[2].isBlank() || parts[3].isBlank()) return "SMS की जानकारी अधूरी है; नहीं भेजा।"
-        if (ctx.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) return "SMS permission नहीं मिली; मैसेज नहीं भेजा।"
+        if (ctx.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+            ActionReceipts.record("sms", "failed", "permission_missing", "sms_not_submitted")
+            return "SMS permission नहीं मिली; मैसेज नहीं भेजा।"
+        }
         return try {
             val manager = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java) else SmsManager.getDefault()
             manager.sendMultipartTextMessage(parts[2], null, manager.divideMessage(parts[3]), null, null)
+            ActionReceipts.record("sms", "unknown", "android_sms_manager_accepted", "carrier_delivery_unconfirmed")
             "SMS अनुरोध Android को दे दिया गया; carrier delivery की पुष्टि नहीं है।"
-        } catch (e: Exception) { "SMS नहीं भेजा जा सका: " + (e.message ?: "unknown error") }
+        } catch (e: Exception) {
+            ActionReceipts.record("sms", "failed", "sms_submission_failed", "sms_not_submitted")
+            "SMS नहीं भेजा जा सका: " + (e.message ?: "unknown error")
+        }
     }
 
     private fun callConfirmed(ctx: Context, parts: List<String>): String {
         if (parts.size < 3 || parts[2].isBlank()) return "कॉल का नंबर उपलब्ध नहीं है।"
         val canCall = ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
         return when {
-            !startCall(ctx, parts[2]) -> "कॉल शुरू नहीं हो पाई।"
-            canCall -> "कॉल शुरू करने का अनुरोध दिया गया; connect होने की पुष्टि नहीं है।"
-            else -> "Dialer खुल गया है; permission न होने से कॉल नहीं लगाई गई।"
+            !startCall(ctx, parts[2]) -> {
+                ActionReceipts.record("call", "failed", "call_launch_failed", "call_not_started")
+                "कॉल शुरू नहीं हो पाई।"
+            }
+            canCall -> {
+                ActionReceipts.record("call", "unknown", "call_intent_accepted", "connection_unconfirmed")
+                "कॉल शुरू करने का अनुरोध दिया गया; connect होने की पुष्टि नहीं है।"
+            }
+            else -> {
+                ActionReceipts.record("call", "unknown", "dialer_opened", "call_not_placed")
+                "Dialer खुल गया है; permission न होने से कॉल नहीं लगाई गई।"
+            }
         }
     }
 
