@@ -12,7 +12,7 @@ object Agent {
         value
     }
     fun clearPendingSendGoal() { synchronized(this) { pendingSendGoal = null } }
-    fun stop() { cancelled = true }
+    fun stop() { cancelled = true; clearPendingSendGoal() }
 
     private fun recordAction(description: String) {
         val prefs = Brain.p()
