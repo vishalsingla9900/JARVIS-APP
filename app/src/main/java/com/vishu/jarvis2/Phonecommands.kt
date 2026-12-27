@@ -75,8 +75,22 @@ object PhoneCommands {
         val t = norm(raw)
         if (t.isEmpty()) return null
 
+        // Resolve an existing confirmation before parsing a new command. Never overwrite
+        // a pending send/call confirmation with an unrelated utterance.
+        val pending = SafetyGuard.pending
+        if (pending != null) {
+            if (SafetyGuard.isYes(t)) {
+                SafetyGuard.pending = null
+                return execute(app, pending)
+            }
+            if (SafetyGuard.isNo(t)) {
+                SafetyGuard.pending = null
+                return "ठीक है, रद्द कर दिया"
+            }
+            return "पहले पिछली कार्रवाई के लिए हाँ या नहीं बताओ।"
+        }
+
         // Parse compound app + task commands before generic app-name resolution.
-        // Example: "व्हाट्सएप खोलो और उदय दोस्त को लिखकर भेजो कि क्या कर रहे हो".
         whatsappCompoundMessage(app, t)?.let { return it }
 
         // Only treat a sentence as an app launch when it is actually an app-launch-only
@@ -84,20 +98,12 @@ object PhoneCommands {
         openByName(app, t)?.let { return it }
 
         // JARVIS intentionally has no payment/transfer execution feature.
-        // Keep this separate from ordinary phone commands so unrelated actions remain available.
         val paymentIntent = Regex(
             "(\\b(pay|payment|pay now|checkout|purchase|buy now|send money|transfer money|upi payment)\\b|पेमेंट|भुगतान|पैसे भेज|रुपये भेज|ट्रांसफर करो)",
             RegexOption.IGNORE_CASE
         )
         if (paymentIntent.containsMatchIn(t)) {
             return "पेमेंट या पैसे ट्रांसफर करने की सुविधा JARVIS में बंद है। बाकी सामान्य फोन कमांड उपलब्ध हैं।"
-        }
-
-        val p = SafetyGuard.pending
-        if (p != null) {
-            SafetyGuard.pending = null
-            if (SafetyGuard.isYes(t)) return execute(app, p)
-            if (SafetyGuard.isNo(t)) return "ठीक है, रद्द कर दिया"
         }
         if (SafetyGuard.isRisky(t)) {
             SafetyGuard.pending = t
