@@ -752,6 +752,7 @@ object Brain {
     }
 
     private fun fail(e: Exception, shown: String) {
+        MainActivity.updateStreamingText("")
         val m = e.message ?: "unknown"
         val code = (e as? HttpErr)?.code ?: 0
         val msg = when {
@@ -791,7 +792,7 @@ object Brain {
                         .put("actions", JSONArray().put(JSONObject().put("type", "web_search").put("arg", directSearchQuery))).toString()
                 } else {
                     val frame = if (ScreenShareService.active && JarvisService.i?.isPrivateScreen() == false) ScreenShareService.latestJpeg?.copyOf() else null
-                    Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, image = frame)
+                    Llm.ask(Llm.load(), hist.toList(), screen, memory, flag("friendly", true), flag("autosend", true), assistantId = assistantId, image = frame, onUiMarkdown = { partial -> MainActivity.updateStreamingText(partial) })
                 }
                 val j = Llm.parse(raw)
                 val say = if (j == null) "माफ़ करना, जवाब का फ़ॉर्मेट सही नहीं आया। एक बार फिर पूछो।" else j.optString("voice_script", j.optString("say", "")).ifBlank { "Okay" }
