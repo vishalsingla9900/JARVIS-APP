@@ -350,6 +350,11 @@ object Brain {
     }
     fun stop() {
         RealtimeVoiceEngine.stop()
+        actionChainCancelled = true
+        pendingToolConfirmation = null
+        approvedActionSignature = ""
+        SafetyGuard.pending = null
+        PhoneCommands.cancelPendingActions()
         main.removeCallbacks(dog); Agent.stop(); on = false; speaking = false; busy = false; main.removeCallbacks(watch); unreg(); ElevenLabsSpeaker.stop(); tts?.stop(); beeps(false); Ear.stop()
         main.post { sr?.destroy(); sr = null }
         forceAndroidStt = false
@@ -796,7 +801,11 @@ object Brain {
     }
 
     private fun runActs(acts: JSONArray?, onFinished: (String, String?) -> Unit = { _, _ -> }) {
-        if (acts == null || acts.length() == 0) { onFinished("", null); return }
+        if (acts == null || acts.length() == 0) {
+            ActionReceipts.record("intent_router", "completed", "intent_lane", "answer_direct")
+            onFinished("", null)
+            return
+        }
         actionChainCancelled = false
         actionChainRunning = true
         Thread {
