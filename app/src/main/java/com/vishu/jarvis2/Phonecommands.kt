@@ -150,8 +150,12 @@ object PhoneCommands {
 
     private fun callConfirmed(ctx: Context, parts: List<String>): String {
         if (parts.size < 3 || parts[2].isBlank()) return "कॉल का नंबर उपलब्ध नहीं है।"
-        return if (startCall(ctx, parts[2])) "कॉल शुरू करने का अनुरोध दिया गया; connect होने की पुष्टि नहीं है।"
-        else "कॉल शुरू नहीं हो पाई।"
+        val canCall = ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        return when {
+            !startCall(ctx, parts[2]) -> "कॉल शुरू नहीं हो पाई।"
+            canCall -> "कॉल शुरू करने का अनुरोध दिया गया; connect होने की पुष्टि नहीं है।"
+            else -> "Dialer खुल गया है; permission न होने से कॉल नहीं लगाई गई।"
+        }
     }
 
     // The extra 50+ offline commands were present as skill packs but were not connected
