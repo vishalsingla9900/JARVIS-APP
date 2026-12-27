@@ -154,6 +154,10 @@ object PhoneCommands {
                     Brain.notice("सही WhatsApp recipient या message draft स्क्रीन पर verify नहीं हुआ; मैसेज नहीं भेजा।")
                     return@Thread
                 }
+                if (Thread.currentThread().isInterrupted) {
+                    ActionReceipts.record("whatsapp", "cancelled", "user_interrupted_before_send", "send_not_attempted")
+                    return@Thread
+                }
                 val tapped = service?.tapAny(listOf("Send", "भेजें", "सेंड")) == true
                 ActionReceipts.record("whatsapp", "unknown", "send_tap_not_delivery_receipt", if (tapped) "send_tapped" else "send_button_not_found")
                 Brain.notice(
