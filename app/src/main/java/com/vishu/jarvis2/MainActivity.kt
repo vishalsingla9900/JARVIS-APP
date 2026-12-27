@@ -65,8 +65,10 @@ class MainActivity : Activity() {
     companion object {
         @Volatile private var active: MainActivity? = null
         fun openWebsite(url: String): Boolean {
+            val uri = try { Uri.parse(url.trim()) } catch (_: Exception) { null } ?: return false
+            if (uri.scheme !in listOf("https", "http") || uri.host.isNullOrBlank() || uri.userInfo != null) return false
             val activity = active ?: return false
-            activity.runOnUiThread { activity.openInAppBrowser(url) }
+            activity.runOnUiThread { activity.openInAppBrowser(uri.toString()) }
             return true
         }
     }
@@ -598,6 +600,7 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(6)); setBackgroundColor(0xFF111722.toInt()) }
         val back = tv("‹", 30f, Color.WHITE).apply { gravity = Gravity.CENTER }
         val title = tv(uri.host ?: "Website", 14f, Color.WHITE).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        var mainFrameFailed = false
         val web = WebView(this).apply {
             setBackgroundColor(Color.WHITE)
             settings.javaScriptEnabled = true
@@ -608,6 +611,9 @@ class MainActivity : Activity() {
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             if (Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
             webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    mainFrameFailed = false
+                }
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val next = request?.url ?: return true
                     if (next.scheme !in listOf("https", "http") || next.host.isNullOrBlank() || next.userInfo != null) {
@@ -616,10 +622,48 @@ class MainActivity : Activity() {
                     return false
                 }
                 override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
-                    handler?.cancel(); Tools.toast("सुरक्षित कनेक्शन सत्यापित नहीं हुआ।")
+                    handler?.cancel()
+                    mainFrameFailed = true
+                    ActionReceipts.record("open_url", "failed", "ssl_verification_failed", "secure_connection_rejected")
+                    Tools.toast("सुरक्षित कनेक्शन सत्यापित नहीं हुआ।")
+                }
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: android.webkit.WebResourceRequest?,
+                    error: android.webkit.WebResourceError?
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        mainFrameFailed = true
+                        ActionReceipts.record("open_url", "failed", "main_frame_load_error", "network_error")
+                        Tools.toast("वेबसाइट लोड नहीं हुई: " + (error?.description?.toString() ?: "network error"))
+                    }
+                }
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: android.webkit.WebResourceRequest?,
+                    errorResponse: android.webkit.WebResourceResponse?
+                ) {
+                    if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 400) {
+                        mainFrameFailed = true
+                        ActionReceipts.record("open_url", "failed", "http_error", "http_${errorResponse?.statusCode}")
+                        Tools.toast("वेबसाइट ने HTTP " + errorResponse?.statusCode + " error दिया।")
+                    }
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    title.text = try { Uri.parse(url).host ?: "Website" } catch (_: Exception) { "Website" }
+                    val finalUri = try { Uri.parse(url) } catch (_: Exception) { null }
+                    title.text = finalUri?.host ?: "Website"
+                    val path = (finalUri?.path ?: "").lowercase()
+                    val authWall = finalUri?.host?.contains("accounts.google.com", ignoreCase = true) == true ||
+                        listOf("/login", "/signin", "/sign-in", "/oauth", "/authorize", "/account/login").any { path.contains(it) }
+                    if (authWall) {
+                        ActionReceipts.record("open_url", "blocked", "authentication_wall", "sign_in_required")
+                        Tools.toast("इस वेबसाइट पर sign-in जरूरी है। खुद sign in करो; JARVIS credentials नहीं भरेगा।")
+                    } else if (!mainFrameFailed &&
+                        (finalUri?.scheme == "https" || finalUri?.scheme == "http") &&
+                        !finalUri?.host.isNullOrBlank()
+                    ) {
+                        ActionReceipts.record("open_url", "completed", "webview_page_finished", "page_loaded")
+                    }
                 }
             }
         }
@@ -666,18 +710,36 @@ class MainActivity : Activity() {
                         }
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(9)) }
                     }
-                    card.addView(tv("−  " + title, 15f, CY).apply {
+                    val header = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    header.addView(tv(title, 15f, CY).apply {
                         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                         isClickable = true
                         setOnClickListener { openInAppBrowser(url) }
-                    })
-                    card.addView(tv(url, 11f, 0xFF9BA9BC.toInt()).apply {
-                        setPadding(dp(22), dp(3), 0, dp(4)); isClickable = true
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    val expand = tv("−", 18f, CY).apply {
+                        gravity = Gravity.CENTER
+                        isClickable = true
+                        setPadding(dp(8), dp(2), dp(8), dp(2))
+                    }
+                    header.addView(expand, LinearLayout.LayoutParams(dp(32), dp(32)))
+                    card.addView(header)
+                    details.addView(tv(url, 11f, 0xFF9BA9BC.toInt()).apply {
+                        setPadding(dp(4), dp(3), 0, dp(4)); isClickable = true
                         setOnClickListener { openInAppBrowser(url) }
                     })
-                    if (desc.isNotBlank()) card.addView(tv(desc, 12f, 0xFFD0D8E4.toInt()).apply {
-                        maxLines = 2; setPadding(dp(22), dp(3), 0, 0)
+                    if (desc.isNotBlank()) details.addView(tv(desc, 12f, 0xFFD0D8E4.toInt()).apply {
+                        maxLines = 2; setPadding(dp(4), dp(3), 0, 0)
                     })
+                    card.addView(details)
+                    expand.setOnClickListener {
+                        val showDetails = details.visibility != View.VISIBLE
+                        details.visibility = if (showDetails) View.VISIBLE else View.GONE
+                        expand.text = if (showDetails) "−" else "+"
+                    }
                     stack.addView(card)
                 }
                 if (stack.childCount > 0) return stack

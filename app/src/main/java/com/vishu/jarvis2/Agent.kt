@@ -4,7 +4,15 @@ package com.vishu.jarvis2
 object Agent {
     @Volatile var running = false
     @Volatile private var cancelled = false
-    fun stop() { cancelled = true }
+    @Volatile var pendingSendGoal: String? = null
+        private set
+    fun takePendingSendGoal(): String? = synchronized(this) {
+        val value = pendingSendGoal
+        pendingSendGoal = null
+        value
+    }
+    fun clearPendingSendGoal() { synchronized(this) { pendingSendGoal = null } }
+    fun stop() { cancelled = true; clearPendingSendGoal() }
 
     private fun recordAction(description: String) {
         val prefs = Brain.p()
@@ -41,11 +49,11 @@ For ANY app task (WhatsApp, SMS, Instagram, Telegram, browser, settings or anoth
 For WhatsApp messaging: identify the recipient from the recent conversation or the user's current request; search contacts/chats in WhatsApp, verify the correct person/group, open the chat, locate the composer, type the exact requested message, and tap Send when the user's instruction clearly authorizes sending. If multiple recipients match, ask which one. If no recipient was ever specified, ask for the name. Never invent a contact, group or message. Do not claim a message was sent unless the sent message is visibly present in the conversation after tapping Send.
 For searches in any app, enter the requested query, submit it, wait for results and verify that results are visible. For settings, verify the resulting setting state. Keep the original task and all requested sub-steps active until completed or a real blocker is found.
 Pick exactly one action per turn. When the goal is finished set done=true and say the result in a short sentence. If you cannot continue, set done=true and say the specific blocker. Never return done=true just because an app opened, a button was attempted, or a screen changed.
-Never press buttons that pay, buy, transfer money, place an order or delete an account: stop and tell the user to do that step. Never type passwords or one-time codes."""
+Never press buttons that pay, buy, transfer money, place an order, delete, uninstall, format or reset data. Stop before destructive controls and tell the user the exact blocker. Never type passwords or one-time codes."""
 
-    private val money = Regex("(pay|buy now|place order|purchase|transfer|send money|checkout|confirm payment|delete account|भुगतान|खरीदें)", RegexOption.IGNORE_CASE)
+    private val money = Regex("(pay|buy now|place order|purchase|transfer|send money|checkout|confirm payment|delete|remove|uninstall|format|factory reset|clear data|भुगतान|खरीदें|डिलीट|हटा|मिटा|अनइंस्टॉल|फॉर्मेट)", RegexOption.IGNORE_CASE)
 
-    fun run(goal: String): String {
+    fun run(goal: String, approvedSend: Boolean = false): String {
         if (!Brain.flag("privacy_screen_context", true)) {
             return "Screen context sharing is disabled. Turn it on in Settings → Privacy & Security before using phone automation."
         }
@@ -55,6 +63,7 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
         var result = "I stopped after a few steps. Please check the screen."
         try {
             val cfg = Llm.load(); val log = ArrayList<String>()
+            var sendApprovalAvailable = approvedSend
             for (step in 0 until 24) {
                 if (cancelled) { result = "Okay, stopped."; break }
                 val s = JarvisService.i ?: break
@@ -100,16 +109,24 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                 when (type) {
                     "click" -> {
                         val label = (node?.text ?: node?.contentDescription ?: "").toString()
+                        val sendButton = Regex("(?i)^(send|send message|send now|भेजें|भेजो|संदेश भेजें)$").containsMatchIn(label.trim())
+                        if (sendButton && !sendApprovalAvailable) {
+                            pendingSendGoal = goal
+                            result = "आपने यह काम कहा था: ${goal.take(180)}। संदेश भेजने के बाद उसे वापस लेने की गारंटी नहीं है। क्या अभी भेज दूँ?"
+                            break
+                        }
                         if (money.containsMatchIn(label)) { result = "I stopped before \"$label\". Please do that last step yourself."; break }
                         if (node == null) {
                             log.add("click $id failed: node missing")
                         } else if (s.clickNode(node)) {
+                            if (sendButton) sendApprovalAvailable = false
                             log.add("clicked $label")
                             recordAction("clicked " + label)
                         } else {
                             // Retry once by resolving the visible label again, then scroll one viewport and retry.
                             val retried = label.isNotBlank() && s.tap(label)
                             if (retried) {
+                                if (sendButton) sendApprovalAvailable = false
                                 log.add("clicked $label after label re-resolution")
                                 recordAction("clicked " + label)
                             } else {
@@ -118,6 +135,7 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                                 if (moved) Thread.sleep(500)
                                 val finalTry = moved && label.isNotBlank() && s.tap(label)
                                 if (finalTry) {
+                                    if (sendButton) sendApprovalAvailable = false
                                     log.add("clicked $label after one scroll retry")
                                     recordAction("clicked " + label)
                                 } else log.add("click $id failed after click, label and one-scroll retries")
@@ -155,6 +173,39 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                     else -> log.add("waited")
                 }
                 Thread.sleep(1500)
+                val after = s.snapshot()
+                val outcome = log.lastOrNull().orEmpty()
+                val failed = outcome.contains("failed", ignoreCase = true) || outcome.contains("could not", ignoreCase = true)
+                val verifiedChange = after != null && (after.pkg != fresh.pkg || after.text != fresh.text)
+                val receiptStatus = when {
+                    failed -> "failed"
+                    type == "click" && Regex("(?i)^(send|send message|send now|भेजें|भेजो|संदेश भेजें)$").containsMatchIn((node?.text ?: node?.contentDescription ?: "").toString().trim()) -> "unknown"
+                    verifiedChange -> "completed"
+                    else -> "unknown"
+                }
+                ActionReceipts.record(
+                    type,
+                    receiptStatus,
+                    when (receiptStatus) {
+                        "completed" -> "visible_ui_state_changed"
+                        "failed" -> "execution_attempt_failed"
+                        else -> "attempted_but_not_verified"
+                    },
+                    when {
+                        failed -> "action_failed"
+                        verifiedChange -> "screen_changed"
+                        else -> "not_verified"
+                    }
+                )
+                val sendNeedsFollowUpVerification = type == "click" &&
+                    outcome.contains("clicked", ignoreCase = true) &&
+                    outcome.contains("send", ignoreCase = true)
+                if (receiptStatus == "failed" ||
+                    (receiptStatus == "unknown" && type !in setOf("wait", "screenshot") && !sendNeedsFollowUpVerification)
+                ) {
+                    result = "I stopped because the last device action could not be verified. I did not run dependent steps."
+                    break
+                }
             }
         } catch (e: Exception) { result = "I could not finish: " + (e.message ?: "unknown error") }
         finally { running = false }

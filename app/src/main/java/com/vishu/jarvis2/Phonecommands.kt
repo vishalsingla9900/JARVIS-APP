@@ -25,6 +25,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.telephony.SmsManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -34,7 +35,8 @@ object SafetyGuard {
     @Volatile var pending: String? = null
 
     private val risky = listOf(
-        "delete", "डिलीट", "हटा", "factory reset", "फैक्ट्री", "format", "uninstall", "अनइंस्टॉल"
+        "delete", "डिलीट", "हटा", "factory reset", "फैक्ट्री", "format", "uninstall", "अनइंस्टॉल",
+        "clear memory", "clear all data", "wipe data", "sab bhool", "सब भूल", "याददाश्त मिटा"
     )
     private val yes = setOf("haan", "han", "ha", "yes", "हाँ", "हां", "हा", "ok", "okay", "confirm", "theek", "ठीक")
     private val no = setOf("nahi", "nahin", "no", "नहीं", "ना", "cancel", "ruko", "रुको", "mat", "मत")
@@ -61,6 +63,12 @@ object PhoneCommands {
 
     /** true = after preparing a WhatsApp message JARVIS also taps Send. Off by default for safety. */
     @Volatile var autoSend = false
+    @Volatile private var pendingWhatsappSendThread: Thread? = null
+
+    fun cancelPendingActions() {
+        pendingWhatsappSendThread?.interrupt()
+        pendingWhatsappSendThread = null
+    }
 
     private var ringtone: Ringtone? = null
 
@@ -74,8 +82,22 @@ object PhoneCommands {
         val t = norm(raw)
         if (t.isEmpty()) return null
 
+        // Resolve an existing confirmation before parsing a new command. Never overwrite
+        // a pending send/call confirmation with an unrelated utterance.
+        val pending = SafetyGuard.pending
+        if (pending != null) {
+            if (SafetyGuard.isYes(t)) {
+                SafetyGuard.pending = null
+                return execute(app, pending)
+            }
+            if (SafetyGuard.isNo(t)) {
+                SafetyGuard.pending = null
+                return "ठीक है, रद्द कर दिया"
+            }
+            return "पहले पिछली कार्रवाई के लिए हाँ या नहीं बताओ।"
+        }
+
         // Parse compound app + task commands before generic app-name resolution.
-        // Example: "व्हाट्सएप खोलो और उदय दोस्त को लिखकर भेजो कि क्या कर रहे हो".
         whatsappCompoundMessage(app, t)?.let { return it }
 
         // Only treat a sentence as an app launch when it is actually an app-launch-only
@@ -83,20 +105,12 @@ object PhoneCommands {
         openByName(app, t)?.let { return it }
 
         // JARVIS intentionally has no payment/transfer execution feature.
-        // Keep this separate from ordinary phone commands so unrelated actions remain available.
         val paymentIntent = Regex(
             "(\\b(pay|payment|pay now|checkout|purchase|buy now|send money|transfer money|upi payment)\\b|पेमेंट|भुगतान|पैसे भेज|रुपये भेज|ट्रांसफर करो)",
             RegexOption.IGNORE_CASE
         )
         if (paymentIntent.containsMatchIn(t)) {
             return "पेमेंट या पैसे ट्रांसफर करने की सुविधा JARVIS में बंद है। बाकी सामान्य फोन कमांड उपलब्ध हैं।"
-        }
-
-        val p = SafetyGuard.pending
-        if (p != null) {
-            SafetyGuard.pending = null
-            if (SafetyGuard.isYes(t)) return execute(app, p)
-            if (SafetyGuard.isNo(t)) return "ठीक है, रद्द कर दिया"
         }
         if (SafetyGuard.isRisky(t)) {
             SafetyGuard.pending = t
@@ -105,11 +119,102 @@ object PhoneCommands {
         return execute(app, t)
     }
 
-    private fun execute(ctx: Context, t: String): String? =
-        meta(ctx, t) ?: notes(ctx, t) ?: info(ctx, t) ?: notif(ctx, t) ?: torch(ctx, t) ?: dnd(ctx, t)
+    private fun execute(ctx: Context, t: String): String? {
+        val parts = t.split('|', limit = 4)
+        when (parts.firstOrNull()) {
+            "confirm_whatsapp" -> return sendConfirmedWhatsApp(ctx, parts)
+            "confirm_sms" -> return sendConfirmedSms(ctx, parts)
+            "confirm_call" -> return callConfirmed(ctx, parts)
+        }
+        return meta(ctx, t) ?: notes(ctx, t) ?: info(ctx, t) ?: notif(ctx, t) ?: torch(ctx, t) ?: dnd(ctx, t)
             ?: volume(ctx, t) ?: brightness(ctx, t) ?: findPhone(ctx, t) ?: alarmTimer(ctx, t)
             ?: social(ctx, t) ?: places(ctx, t) ?: web(ctx, t) ?: media(ctx, t) ?: apps(ctx, t)
             ?: screenControl(ctx, t) ?: settingsScreens(ctx, t) ?: openByName(ctx, t) ?: extraSkillCommands(t)
+    }
+
+    private fun sendConfirmedWhatsApp(ctx: Context, parts: List<String>): String {
+        if (parts.size != 4 || parts[2].isBlank() || parts[3].isBlank()) return "मैसेज की जानकारी अधूरी है; नहीं भेजा।"
+        val packageName = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull {
+            try { ctx.packageManager.getPackageInfo(it, 0); true } catch (_: Exception) { false }
+        } ?: return "WhatsApp app installed नहीं है; मैसेज नहीं भेजा।"
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + parts[2] + "?text=" + Uri.encode(parts[3])))
+            .setPackage(packageName)
+        if (!start(ctx, intent)) return "WhatsApp चैट नहीं खुल पाई।"
+        if (JarvisService.i == null) return "WhatsApp में मैसेज तैयार है; Phone control उपलब्ध नहीं, इसलिए Send नहीं किया।"
+        val worker = Thread {
+            try {
+                Thread.sleep(2800)
+                val service = JarvisService.i
+                val snapshot = service?.snapshot()
+                val visible = snapshot?.text.orEmpty()
+                val recipientVisible = visible.contains(parts[1], ignoreCase = true)
+                val messageVisible = visible.contains(parts[3].take(12), ignoreCase = true)
+                if (snapshot?.pkg !in listOf("com.whatsapp", "com.whatsapp.w4b") || !recipientVisible || !messageVisible) {
+                    ActionReceipts.record("whatsapp", "blocked", "recipient_or_draft_not_verified", "send_not_attempted")
+                    Brain.notice("सही WhatsApp recipient या message draft स्क्रीन पर verify नहीं हुआ; मैसेज नहीं भेजा।")
+                    return@Thread
+                }
+                if (Thread.currentThread().isInterrupted) {
+                    ActionReceipts.record("whatsapp", "cancelled", "user_interrupted_before_send", "send_not_attempted")
+                    return@Thread
+                }
+                val tapped = service?.tapAny(listOf("Send", "भेजें", "सेंड")) == true
+                ActionReceipts.record("whatsapp", "unknown", "send_tap_not_delivery_receipt", if (tapped) "send_tapped" else "send_button_not_found")
+                Brain.notice(
+                    if (tapped) "WhatsApp Send बटन दबाया गया; delivery की पुष्टि उपलब्ध नहीं है।"
+                    else "मैसेज तैयार है, लेकिन Send बटन नहीं मिला।"
+                )
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                ActionReceipts.record("whatsapp", "cancelled", "user_interrupted_before_send", "send_not_attempted")
+                Brain.notice("आपके interrupt पर WhatsApp Send से पहले रुक गया; मैसेज नहीं भेजा।")
+            } catch (_: Exception) {
+                ActionReceipts.record("whatsapp", "failed", "send_attempt_failed", "send_attempt_exception")
+                Brain.notice("WhatsApp Send की कोशिश पूरी नहीं हो पाई।")
+            } finally {
+                if (pendingWhatsappSendThread === Thread.currentThread()) pendingWhatsappSendThread = null
+            }
+        }
+        pendingWhatsappSendThread = worker
+        worker.start()
+        return "पुष्टि मिल गई। WhatsApp में सही recipient और draft verify करके Send की कोशिश शुरू की है।"
+    }
+
+    private fun sendConfirmedSms(ctx: Context, parts: List<String>): String {
+        if (parts.size != 4 || parts[2].isBlank() || parts[3].isBlank()) return "SMS की जानकारी अधूरी है; नहीं भेजा।"
+        if (ctx.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+            ActionReceipts.record("sms", "failed", "permission_missing", "sms_not_submitted")
+            return "SMS permission नहीं मिली; मैसेज नहीं भेजा।"
+        }
+        return try {
+            val manager = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java) else SmsManager.getDefault()
+            manager.sendMultipartTextMessage(parts[2], null, manager.divideMessage(parts[3]), null, null)
+            ActionReceipts.record("sms", "unknown", "android_sms_manager_accepted", "carrier_delivery_unconfirmed")
+            "SMS अनुरोध Android को दे दिया गया; carrier delivery की पुष्टि नहीं है।"
+        } catch (e: Exception) {
+            ActionReceipts.record("sms", "failed", "sms_submission_failed", "sms_not_submitted")
+            "SMS नहीं भेजा जा सका: " + (e.message ?: "unknown error")
+        }
+    }
+
+    private fun callConfirmed(ctx: Context, parts: List<String>): String {
+        if (parts.size < 3 || parts[2].isBlank()) return "कॉल का नंबर उपलब्ध नहीं है।"
+        val canCall = ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        return when {
+            !startCall(ctx, parts[2]) -> {
+                ActionReceipts.record("call", "failed", "call_launch_failed", "call_not_started")
+                "कॉल शुरू नहीं हो पाई।"
+            }
+            canCall -> {
+                ActionReceipts.record("call", "unknown", "call_intent_accepted", "connection_unconfirmed")
+                "कॉल शुरू करने का अनुरोध दिया गया; connect होने की पुष्टि नहीं है।"
+            }
+            else -> {
+                ActionReceipts.record("call", "unknown", "dialer_opened", "call_not_placed")
+                "Dialer खुल गया है; permission न होने से कॉल नहीं लगाई गई।"
+            }
+        }
+    }
 
     // The extra 50+ offline commands were present as skill packs but were not connected
     // to the live voice router. Run them only after the primary phone-command handlers.
@@ -482,6 +587,9 @@ object PhoneCommands {
     )
 
     private fun social(ctx: Context, t: String): String? {
+        // WhatsApp calls must go through the dedicated confirmed action, not the
+        // generic phone-call handler below.
+        if (has(t, "whatsapp", "व्हाट्सएप", "वाट्सएप", "व्हाट्सऐप") && has(t, "call", "कॉल")) return null
         if (has(t, "email", "e-mail", "ईमेल") || (has(t, "mail", "मेल") && has(t, "send", "bhejo", "भेजो"))) {
             val body = strip(t, setOf("email", "e-mail", "mail", "ईमेल", "मेल", "send", "bhejo", "भेजो", "karo", "करो"))
             val i = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).putExtra(Intent.EXTRA_TEXT, body)
@@ -504,26 +612,24 @@ object PhoneCommands {
                 body = ""
             }
             if (!ContactResolver.hasPermission(ctx)) return "Contacts की permission दो, तभी नाम से ढूँढ पाऊँगा"
-            val c = ContactResolver.find(ctx, cleanName(name)) ?: return "'$name' नाम का contact नहीं मिला"
+            val matches = ContactResolver.findAll(ctx, cleanName(name), min = 0.55)
+            val c = matches.firstOrNull { it.score >= 0.72 } ?: return "'$name' नाम का contact नहीं मिला"
+            val tied = matches.dropWhile { it != c }.drop(1).firstOrNull { c.score - it.score < 0.08 }
+            if (tied != null) return "इस नाम से एक से ज़्यादा contact मिले: ${c.name} और ${tied.name}। किसको भेजना है?"
 
-            if (!has(t, "sms")) {
-                val wa = Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("https://wa.me/" + waNumber(c.number) + "?text=" + Uri.encode(body))
-                ).setPackage("com.whatsapp")
-                if (start(ctx, wa)) {
-                    if (autoSend && body.isNotEmpty() && c.score >= 0.8) {
-                        Thread {
-                            Thread.sleep(2800)
-                            JarvisService.i?.tapAny(listOf("Send", "भेजें"))
-                        }.start()
-                        return "${c.name} को WhatsApp मैसेज भेज रहा हूँ"
-                    }
-                    return "${c.name} का WhatsApp चैट खोल दिया, भेजने के लिए Send दबाओ"
-                }
+            if (body.isNotBlank()) {
+                val channel = if (has(t, "sms")) "SMS" else "WhatsApp"
+                SafetyGuard.pending = (if (channel == "SMS") "confirm_sms" else "confirm_whatsapp") +
+                    "|" + c.name + "|" + c.number + "|" + body
+                return "$channel से ${c.name} को यह मैसेज भेजना है: $body. भेज दूँ?"
             }
-            val sms = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + c.number)).putExtra("sms_body", body)
-            return if (start(ctx, sms)) "${c.name} को SMS तैयार है, Send दबाओ" else "मैसेज ऐप नहीं खुला"
+            if (!has(t, "sms")) {
+                val wa = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + waNumber(c.number)))
+                    .setPackage("com.whatsapp")
+                return if (start(ctx, wa)) "${c.name} की WhatsApp चैट खोल दी।" else "WhatsApp नहीं खुल पाया।"
+            }
+            val sms = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + c.number))
+            return if (start(ctx, sms)) "${c.name} की SMS चैट खोल दी।" else "मैसेज ऐप नहीं खुला।"
         }
 
         if (has(t, "call", "कॉल", "dial", "phone kar", "फोन कर", "phone lagao", "फोन लगा", "लगाओ", "lagao")) {
@@ -537,11 +643,15 @@ object PhoneCommands {
                 if (!ContactResolver.hasPermission(ctx)) return "Contacts की permission दो, तभी नाम से ढूँढ पाऊँगा"
                 val name = cleanName(t)
                 if (name.isEmpty()) return "किसे कॉल करूँ?"
-                val c = ContactResolver.find(ctx, name) ?: return "'$name' नाम का contact नहीं मिला"
+                val matches = ContactResolver.findAll(ctx, name, min = 0.55)
+                val c = matches.firstOrNull { it.score >= 0.72 } ?: return "'$name' नाम का contact नहीं मिला"
+                val tied = matches.dropWhile { it != c }.drop(1).firstOrNull { c.score - it.score < 0.08 }
+                if (tied != null) return "इस नाम से एक से ज़्यादा contact मिले: ${c.name} और ${tied.name}। किसको कॉल करनी है?"
                 number = c.number
                 label = c.name
             }
-            return if (startCall(ctx, number)) "$label को कॉल लगा रहा हूँ" else "कॉल नहीं लग पाई"
+            SafetyGuard.pending = "confirm_call|$label|$number"
+            return "$label को कॉल करनी है। कॉल शुरू कर दूँ?"
         }
         return null
     }
@@ -809,27 +919,8 @@ object PhoneCommands {
             Uri.parse("https://wa.me/" + waNumber(best.number) + "?text=" + Uri.encode(body))
         ).setPackage("com.whatsapp")
         if (!start(ctx, intent)) return "WhatsApp नहीं खुल पाया।"
-        if (explicitSend) {
-            Thread {
-                try {
-                    Thread.sleep(3200)
-                    val service = JarvisService.i
-                    val tapped = service?.tapAny(listOf("Send", "भेजें", "सेंड")) == true
-                    Thread.sleep(900)
-                    val visible = service?.snapshot()?.text.orEmpty()
-                    val verified = tapped && visible.contains(body, ignoreCase = true)
-                    Brain.notice(
-                        if (verified) "${best.name} को WhatsApp पर मैसेज भेज दिया।"
-                        else if (tapped) "Send दबा दिया है, लेकिन मैसेज भेजे जाने की स्क्रीन पर पुष्टि नहीं मिली।"
-                        else "WhatsApp चैट खुल गई है और मैसेज तैयार है, लेकिन Send बटन नहीं मिला।"
-                    )
-                } catch (_: Exception) {
-                    Brain.notice("WhatsApp खुल गया है और मैसेज तैयार है, लेकिन Send की पुष्टि नहीं हो पाई।")
-                }
-            }.start()
-            return "${best.name} की WhatsApp चैट खोलकर मैसेज भेजने की कोशिश कर रहा हूँ।"
-        }
-        return "${best.name} की WhatsApp चैट खुल गई है और मैसेज तैयार है।"
+        SafetyGuard.pending = "confirm_whatsapp|${best.name}|${waNumber(best.number)}|$body"
+        return "${best.name} को यह WhatsApp मैसेज भेजना है: $body. भेज दूँ?"
     }
 
     private fun openByName(ctx: Context, t: String): String? {
