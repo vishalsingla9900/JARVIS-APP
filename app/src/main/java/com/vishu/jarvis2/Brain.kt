@@ -602,8 +602,10 @@ object Brain {
         if (pendingTool == null && pendingAgentGoal.isNullOrBlank()) return false
 
         val answer = text.trim().lowercase(Locale.ROOT)
-        val yes = Regex("^(yes|yeah|yep|haan|han|ha|ok|okay|कर दो|भेज दो|हाँ|हां|जी|ठीक है|आगे बढ़ो)$").containsMatchIn(answer)
-        val no = Regex("^(no|nope|nah|nahi|nahin|मत करो|रद्द|cancel|नहीं|ना)$").containsMatchIn(answer)
+        val yes = Regex("(?i)(^|\\s)(yes|yeah|yep|haan|han|ha|ok|okay|confirm)(\\s|$)").containsMatchIn(answer) ||
+            listOf("कर दो", "भेज दो", "हाँ", "हां", "जी", "ठीक है", "आगे बढ़ो").any { answer == it || answer.startsWith("$it ") }
+        val no = Regex("(?i)(^|\\s)(no|nope|nah|nahi|nahin|cancel)(\\s|$)").containsMatchIn(answer) ||
+            listOf("मत करो", "रद्द", "नहीं", "ना").any { answer == it || answer.startsWith("$it ") }
 
         if (!yes && !no) {
             done(text, "इस कार्रवाई के लिए बस हाँ या नहीं बताओ।")
@@ -620,7 +622,10 @@ object Brain {
         if (!pendingAgentGoal.isNullOrBlank()) {
             val goal = Agent.takePendingSendGoal() ?: pendingAgentGoal
             Thread {
-                val result = Agent.run(goal, approvedSend = true)
+                val result = Agent.run(
+                    goal + "\nThe user explicitly confirmed the pending send. Complete only that exact pending send; do not change its recipient or message.",
+                    approvedSend = true
+                )
                 main.post {
                     rememberImmediateTurn(text, result, assistantId)
                     done(text, result)
