@@ -505,20 +505,17 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
                 }
             }
         }
-        if (citations.isNotEmpty()) {
-            val rawText = textOut.toString()
-            val parsed = try { JSONObject(rawText) } catch (_: Exception) { null }
-            if (parsed != null) {
-                val links = parsed.optJSONArray("links") ?: JSONArray()
-                citations.entries.take(8).forEach { (url, title) ->
-                    if ((0 until links.length()).none { links.optJSONObject(it)?.optString("url") == url }) {
-                        links.put(JSONObject().put("title", title.take(120)).put("url", url)
-                            .put("description", "Source cited by web research"))
-                    }
-                }
-                parsed.put("links", links)
-                return parsed.toString()
+        val rawText = textOut.toString()
+        val parsed = try { JSONObject(rawText) } catch (_: Exception) { null }
+        if (parsed != null) {
+            val verified = JSONArray()
+            citations.entries.take(8).forEach { (url, title) ->
+                verified.put(JSONObject().put("title", title.take(120)).put("url", url)
+                    .put("description", "Source cited by web research"))
             }
+            parsed.put("links", verified)
+            if (verified.length() > 0) parsed.put("__verified_links_source", "responses_annotations")
+            return parsed.toString()
         }
         return textOut.toString()
     }
