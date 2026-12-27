@@ -800,7 +800,10 @@ object Brain {
                     } else if (type == "agent") {
                         agentReply = Agent.run(arg)
                         break
-                    } else act(type, arg)
+                    } else {
+                        act(type, arg)
+                        ActionReceipts.record(type, "unknown", "no_completion_receipt", "Existing action handler did not expose a completion callback.")
+                    }
                 } catch (e: Exception) {
                     if (type == "web_search") {
                         val message = e.message ?: "unknown error"
