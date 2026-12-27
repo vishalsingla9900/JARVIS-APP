@@ -473,9 +473,7 @@ object Brain {
                         val h = j?.optString("heard", "") ?: ""
                         val say = j?.optString("say", "") ?: ""
                         val display = j?.optString("display", "")?.ifBlank { say } ?: say
-                        val links = j?.optJSONArray("links") ?: JSONArray()
-                val followUps = j?.optJSONArray("follow_ups") ?: JSONArray()
-                val mood = normalizedReplyMood(j?.optString("mood", "friendly"))
+                        val mood = normalizedReplyMood(j?.optString("mood", "friendly"))
                         val acts = j?.optJSONArray("actions")
                         main.post { onHeard(h, say, display, acts, assistantId, mood) }
                     } catch (e: Exception) {
@@ -796,6 +794,8 @@ object Brain {
                 val j = Llm.parse(raw)
                 val say = if (j == null) "माफ़ करना, जवाब का फ़ॉर्मेट सही नहीं आया। एक बार फिर पूछो।" else j.optString("voice_script", j.optString("say", "")).ifBlank { "Okay" }
                 val display = if (j == null) say else j.optString("ui_markdown", j.optString("display", "")).ifBlank { say }
+                val links = j?.optJSONArray("links") ?: JSONArray()
+                val followUps = j?.optJSONArray("follow_ups") ?: JSONArray()
                 val mood = normalizedReplyMood(j?.optString("mood", "friendly"))
                 runActs(j?.optJSONArray("actions")) { results, agentReply ->
                     if (agentReply != null) {
