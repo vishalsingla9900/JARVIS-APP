@@ -619,6 +619,7 @@ class MainActivity : Activity() {
                 }
                 override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
                     handler?.cancel()
+                    ActionReceipts.record("open_url", "failed", "ssl_verification_failed", "secure_connection_rejected")
                     Tools.toast("सुरक्षित कनेक्शन सत्यापित नहीं हुआ।")
                 }
                 override fun onReceivedError(
@@ -627,6 +628,7 @@ class MainActivity : Activity() {
                     error: android.webkit.WebResourceError?
                 ) {
                     if (request?.isForMainFrame == true) {
+                        ActionReceipts.record("open_url", "failed", "main_frame_load_error", "network_error")
                         Tools.toast("वेबसाइट लोड नहीं हुई: " + (error?.description?.toString() ?: "network error"))
                     }
                 }
@@ -636,11 +638,22 @@ class MainActivity : Activity() {
                     errorResponse: android.webkit.WebResourceResponse?
                 ) {
                     if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 400) {
+                        ActionReceipts.record("open_url", "failed", "http_error", "http_${errorResponse?.statusCode}")
                         Tools.toast("वेबसाइट ने HTTP " + errorResponse?.statusCode + " error दिया।")
                     }
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    title.text = try { Uri.parse(url).host ?: "Website" } catch (_: Exception) { "Website" }
+                    val finalUri = try { Uri.parse(url) } catch (_: Exception) { null }
+                    title.text = finalUri?.host ?: "Website"
+                    val path = (finalUri?.path ?: "").lowercase()
+                    val authWall = finalUri?.host?.contains("accounts.google.com", ignoreCase = true) == true ||
+                        listOf("/login", "/signin", "/sign-in", "/oauth", "/authorize", "/account/login").any { path.contains(it) }
+                    if (authWall) {
+                        ActionReceipts.record("open_url", "blocked", "authentication_wall", "sign_in_required")
+                        Tools.toast("इस वेबसाइट पर sign-in जरूरी है। खुद sign in करो; JARVIS credentials नहीं भरेगा।")
+                    } else if (finalUri?.scheme in listOf("https", "http") && !finalUri.host.isNullOrBlank()) {
+                        ActionReceipts.record("open_url", "completed", "webview_page_finished", "page_loaded")
+                    }
                 }
             }
         }
