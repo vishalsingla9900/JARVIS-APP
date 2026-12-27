@@ -589,14 +589,14 @@ object Brain {
             "sms" -> "SMS से $destination को यह संदेश भेजना है: $detail. भेज दूँ?"
             "gmail_send" -> {
                 val fields = arg.split('|', limit = 3)
-                "Gmail से ${fields.getOrElse(0) { destination }} को '${fields.getOrElse(1) { "" }}' विषय वाला email भेजना है। भेज दूँ?"
+                "Gmail से ${fields.getOrElse(0) { destination }} को '${fields.getOrElse(1) { "" }}' विषय वाला email भेजना है। संदेश: ${fields.getOrElse(2) { "" }.take(180)}। भेजने के बाद इसे वापस लेने की गारंटी नहीं है। भेज दूँ?"
             }
             "call" -> "$destination को फोन कॉल लगानी है। कॉल शुरू कर दूँ?"
             "whatsapp_call" -> "$destination को WhatsApp voice call करनी है। शुरू करूँ?"
             "whatsapp_video" -> "$destination को WhatsApp video call करनी है। शुरू करूँ?"
             "github_create_issue" -> {
                 val fields = arg.split('|', limit = 3)
-                "GitHub repository ${fields.getOrElse(0) { destination }} में '${fields.getOrElse(1) { "" }}' शीर्षक वाला issue बनाना है। यह repository में दिखाई देगा। बनाऊँ?"
+                "GitHub repository ${fields.getOrElse(0) { destination }} में '${fields.getOrElse(1) { "" }}' शीर्षक वाला issue बनाना है। विवरण: ${fields.getOrElse(2) { "" }.take(160)}। यह repository में दिखाई देगा। बनाऊँ?"
             }
             else -> "इस बाहरी कार्रवाई से पहले पुष्टि चाहिए। आगे बढ़ूँ?"
         }
