@@ -120,6 +120,8 @@ object Brain {
     private data class PendingToolConfirmation(val type: String, val arg: String, val remaining: JSONArray)
     @Volatile private var pendingToolConfirmation: PendingToolConfirmation? = null
     @Volatile private var approvedActionSignature = ""
+    @Volatile private var actionChainRunning = false
+    @Volatile private var actionChainCancelled = false
     @Volatile private var drainingRequests = false
     private val watch = Runnable { finishSpeak() }
     // Keep the wake-word session open for short follow-up turns instead of
@@ -354,10 +356,20 @@ object Brain {
         changeState("Standby")
     }
     fun pause(): String { on = false; RealtimeVoiceEngine.stop(); beeps(false); Ear.stop(); main.post { sr?.cancel(); changeState("Paused") }; return "Paused" }
-    fun interrupt() {
+    fun interrupt(cancelActions: Boolean = false) {
+        if (cancelActions) {
+            actionChainCancelled = true
+            Agent.stop()
+            pendingToolConfirmation = null
+            approvedActionSignature = ""
+            SafetyGuard.pending = null
+            PhoneCommands.cancelPendingActions()
+        }
         if (flag("realtime_voice", false)) return
-        main.post { tts?.stop(); finishSpeak() }
+        main.post { tts?.stop(); ElevenLabsSpeaker.stop(); finishSpeak() }
     }
+
+    fun isActionChainCancelled(): Boolean = actionChainCancelled
 
     private fun idle() { busy = false; if (on) changeState("Listening") }
     private fun resume() { if (earMode()) idle() else listen() }
@@ -403,7 +415,7 @@ object Brain {
                 if (!speaking || !flag("talkover", false) || (flag("media_guard", true) && MediaPlaybackGuard.isActive(app))) return
                 val partial = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 // Stop playback as soon as a real interruption is detected; final text is handled by onResults.
-                if (!partial.isNullOrBlank() && partial.trim().length >= 3) interrupt()
+                if (!partial.isNullOrBlank() && partial.trim().length >= 3) interrupt(cancelActions = true)
             }
             override fun onEvent(t: Int, b: Bundle?) {}
         })
@@ -545,6 +557,8 @@ object Brain {
     }
 
     private fun processNextRequest() {
+        // Do not overlap a queued turn with an action chain or an accessibility agent still unwinding.
+        if (actionChainRunning || Agent.running) return
         val next = synchronized(requestQueueLock) {
             if (requestQueue.isEmpty()) {
                 drainingRequests = false
@@ -783,75 +797,96 @@ object Brain {
 
     private fun runActs(acts: JSONArray?, onFinished: (String, String?) -> Unit = { _, _ -> }) {
         if (acts == null || acts.length() == 0) { onFinished("", null); return }
+        actionChainCancelled = false
+        actionChainRunning = true
         Thread {
             val seen = HashSet<String>()
             val webResults = ArrayList<String>()
             val actionResults = ArrayList<String>()
             var agentReply: String? = null
-            val limit = minOf(acts.length(), 8)
-            if (acts.length() > limit) notice("इस command chain को सुरक्षा के लिए 8 actions तक सीमित किया गया।")
-            for (i in 0 until limit) {
-                val item = acts.optJSONObject(i) ?: continue
-                val type = item.optString("type").trim().lowercase()
-                val arg = item.optString("arg").trim()
-                if (type.isEmpty()) continue
-                val signature = type + "|" + arg
-                if (!seen.add(signature)) continue
-                if (confirmationRequired(type) && approvedActionSignature != signature) {
-                    val remaining = JSONArray()
-                    for (nextIndex in i + 1 until limit) acts.optJSONObject(nextIndex)?.let { remaining.put(it) }
-                    pendingToolConfirmation = PendingToolConfirmation(type, arg, remaining)
-                    agentReply = confirmationPrompt(type, arg)
-                    break
-                }
-                if (approvedActionSignature == signature) approvedActionSignature = ""
-                Thread.sleep(250)
-                try {
-                    if (type == "web_search") {
-                        val found = WebsiteSearch.search(arg) { event -> publishResearch(event) }
-                        if (found.isNotBlank()) webResults.add(found)
-                    } else if (type == "agent") {
-                        agentReply = Agent.run(arg)
+            val lane = IntentLaneRouter.classify(acts)
+            ActionReceipts.record("intent_router", "completed", "intent_lane", lane.name.lowercase())
+            try {
+                val limit = minOf(acts.length(), 8)
+                if (acts.length() > limit) notice("इस command chain को सुरक्षा के लिए 8 actions तक सीमित किया गया।")
+                for (i in 0 until limit) {
+                    if (actionChainCancelled) {
+                        actionResults.add("आपके interrupt करने पर बाकी actions रोक दिए गए।")
                         break
-                    } else {
-                        val outcome = act(type, arg)
-                        if (outcome.isNotBlank()) actionResults.add(outcome)
-                        val failed = outcome.contains("failed", ignoreCase = true) ||
-                            outcome.contains("नहीं", ignoreCase = true) ||
-                            outcome.contains("not found", ignoreCase = true)
-                        val providerReceipt = outcome.contains("provider accepted", ignoreCase = true) ||
-                            outcome.contains("issue created:", ignoreCase = true)
-                        val readReceipt = type in setOf("gmail_list", "drive_list", "calendar_list", "github_repos", "github_issues") &&
-                            !outcome.contains("timed out", ignoreCase = true)
-                        ActionReceipts.record(
-                            type,
-                            when { failed -> "failed"; providerReceipt || readReceipt -> "completed"; else -> "unknown" },
-                            when { failed -> "handler_failure"; providerReceipt -> "provider_receipt"; readReceipt -> "provider_read_response"; else -> "handler_result_received" },
-                            when { failed -> "action_failed"; providerReceipt -> "provider_receipt_returned"; readReceipt -> "read_result_returned"; else -> "result_returned_not_delivery_proof" }
-                        )
-                        val uncertain = listOf(
-                            "not confirmed", "unknown", "pending", "not yet verified", "timed out",
-                            "not connected", "permission", "not been placed", "draft opened",
-                            "automatic sending is disabled"
-                        ).any { outcome.contains(it, ignoreCase = true) }
-                        if (failed || uncertain) {
-                            actionResults.add("आगे के dependent steps रोक दिए गए, क्योंकि इस step का परिणाम पूरी तरह verify नहीं हुआ।")
+                    }
+                    val item = acts.optJSONObject(i) ?: continue
+                    val type = item.optString("type").trim().lowercase()
+                    val arg = item.optString("arg").trim()
+                    if (type.isEmpty()) continue
+                    val signature = type + "|" + arg
+                    if (!seen.add(signature)) continue
+                    if (confirmationRequired(type) && approvedActionSignature != signature) {
+                        val remaining = JSONArray()
+                        for (nextIndex in i + 1 until limit) acts.optJSONObject(nextIndex)?.let { remaining.put(it) }
+                        pendingToolConfirmation = PendingToolConfirmation(type, arg, remaining)
+                        agentReply = confirmationPrompt(type, arg)
+                        break
+                    }
+                    if (approvedActionSignature == signature) approvedActionSignature = ""
+                    Thread.sleep(250)
+                    if (actionChainCancelled) {
+                        actionResults.add("आपके interrupt करने पर action शुरू होने से पहले रोक दिया गया।")
+                        break
+                    }
+                    try {
+                        if (type == "web_search") {
+                            val found = WebsiteSearch.search(arg) { event -> publishResearch(event) }
+                            if (found.isNotBlank()) webResults.add(found)
+                        } else if (type == "agent") {
+                            agentReply = Agent.run(arg)
                             break
+                        } else {
+                            val outcome = act(type, arg)
+                            if (outcome.isNotBlank()) actionResults.add(outcome)
+                            val failed = outcome.contains("failed", ignoreCase = true) ||
+                                outcome.contains("नहीं", ignoreCase = true) ||
+                                outcome.contains("not found", ignoreCase = true)
+                            val providerReceipt = outcome.contains("provider accepted", ignoreCase = true) ||
+                                outcome.contains("issue created:", ignoreCase = true)
+                            val readReceipt = type in setOf("gmail_list", "drive_list", "calendar_list", "github_repos", "github_issues") &&
+                                !outcome.contains("timed out", ignoreCase = true)
+                            ActionReceipts.record(
+                                type,
+                                when { failed -> "failed"; providerReceipt || readReceipt -> "completed"; else -> "unknown" },
+                                when { failed -> "handler_failure"; providerReceipt -> "provider_receipt"; readReceipt -> "provider_read_response"; else -> "handler_result_received" },
+                                when { failed -> "action_failed"; providerReceipt -> "provider_receipt_returned"; readReceipt -> "read_result_returned"; else -> "result_returned_not_delivery_proof" }
+                            )
+                            val uncertain = listOf(
+                                "not confirmed", "unknown", "pending", "not yet verified", "timed out",
+                                "not connected", "permission", "not been placed", "draft opened",
+                                "automatic sending is disabled"
+                            ).any { outcome.contains(it, ignoreCase = true) }
+                            if (failed || uncertain) {
+                                actionResults.add("आगे के dependent steps रोक दिए गए, क्योंकि इस step का परिणाम पूरी तरह verify नहीं हुआ।")
+                                break
+                            }
+                            if (actionChainCancelled) {
+                                actionResults.add("मौजूदा action के बाद आपके interrupt पर बाकी actions रोक दिए गए।")
+                                break
+                            }
                         }
-                    }
-                } catch (e: Exception) {
-                    if (type == "web_search") {
-                        val message = e.message ?: "unknown error"
-                        webResults.add("वेब खोज असफल रही: $message")
-                        publishResearch(JSONObject().put("query", arg).put("status", "error").put("sources", JSONArray()).put("analyzed", 0).toString())
-                    } else {
-                        actionResults.add("Action failed: " + (e.message ?: "unknown error"))
-                        ActionReceipts.record(type, "failed", "handler_exception", "action_failed")
-                        notice("Action failed: " + (e.message ?: "unknown error"))
+                    } catch (e: Exception) {
+                        if (type == "web_search") {
+                            val message = e.message ?: "unknown error"
+                            webResults.add("वेब खोज असफल रही: $message")
+                            publishResearch(JSONObject().put("query", arg).put("status", "error").put("sources", JSONArray()).put("analyzed", 0).toString())
+                        } else {
+                            actionResults.add("Action failed: " + (e.message ?: "unknown error"))
+                            ActionReceipts.record(type, "failed", "handler_exception", "action_failed")
+                            notice("Action failed: " + (e.message ?: "unknown error"))
+                        }
                         break
                     }
-                    notice("Action failed: " + (e.message ?: "unknown error"))
                 }
+            } catch (e: Exception) {
+                actionResults.add("Action chain stopped: " + (e.message ?: "unknown error"))
+            } finally {
+                actionChainRunning = false
             }
             val combined = buildList {
                 if (actionResults.isNotEmpty()) add("Action results:\n" + actionResults.joinToString("\n"))
@@ -861,7 +896,7 @@ object Brain {
         }.start()
     }
 
-        private fun connectorPromptContext(): String {
+    private fun connectorPromptContext(): String {
         val google = GoogleOAuth.connectedEmail(app)
         val status = if (google.isBlank() || !GoogleOAuth.hasSession(app)) "not connected" else "connected as ${google}"
         return """
