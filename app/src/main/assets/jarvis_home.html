@@ -184,10 +184,12 @@ function jarvisSetState(s){listening=s==='Listening';$('orb').classList.toggle('
 function openJarvisLink(url){if(window.JarvisNative&&typeof JarvisNative.openWebsite==='function'){JarvisNative.openWebsite(url);return}window.location.href=url}
 function renderAnswerText(target,raw){
  const text=String(raw||'');
- const pattern=new RegExp(String.raw`\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>{}\[\]]+)`,'gi');
+ const pattern=new RegExp(String.raw`\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>{}\[\]]+)|(\*\*[^*]+\*\*)|(` + '`' + String.raw`[^` + '`' + String.raw`]+` + '`' + String.raw`)`,'gi');
  let last=0,match; 
  while((match=pattern.exec(text))!==null){
   if(match.index>last)target.appendChild(document.createTextNode(text.slice(last,match.index)));
+  if(match[4]){const strong=document.createElement("strong");strong.textContent=match[4].slice(2,-2);target.appendChild(strong);last=pattern.lastIndex;continue}
+  if(match[5]){const code=document.createElement("code");code.textContent=match[5].slice(1,-1);target.appendChild(code);last=pattern.lastIndex;continue}
   let label=match[1]||match[3],url=match[2]||match[3];
   url=url.replace(/[.,!?;:]+$/,'');
   if(!/^https?:\/\//i.test(url)){target.appendChild(document.createTextNode(match[0]));last=pattern.lastIndex;continue}
