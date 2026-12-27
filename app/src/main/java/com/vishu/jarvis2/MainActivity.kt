@@ -65,8 +65,10 @@ class MainActivity : Activity() {
     companion object {
         @Volatile private var active: MainActivity? = null
         fun openWebsite(url: String): Boolean {
+            val uri = try { Uri.parse(url.trim()) } catch (_: Exception) { null } ?: return false
+            if (uri.scheme !in listOf("https", "http") || uri.host.isNullOrBlank() || uri.userInfo != null) return false
             val activity = active ?: return false
-            activity.runOnUiThread { activity.openInAppBrowser(url) }
+            activity.runOnUiThread { activity.openInAppBrowser(uri.toString()) }
             return true
         }
     }
@@ -616,7 +618,26 @@ class MainActivity : Activity() {
                     return false
                 }
                 override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
-                    handler?.cancel(); Tools.toast("सुरक्षित कनेक्शन सत्यापित नहीं हुआ।")
+                    handler?.cancel()
+                    Tools.toast("सुरक्षित कनेक्शन सत्यापित नहीं हुआ।")
+                }
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: android.webkit.WebResourceRequest?,
+                    error: android.webkit.WebResourceError?
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        Tools.toast("वेबसाइट लोड नहीं हुई: " + (error?.description?.toString() ?: "network error"))
+                    }
+                }
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: android.webkit.WebResourceRequest?,
+                    errorResponse: android.webkit.WebResourceResponse?
+                ) {
+                    if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 400) {
+                        Tools.toast("वेबसाइट ने HTTP " + errorResponse?.statusCode + " error दिया।")
+                    }
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
                     title.text = try { Uri.parse(url).host ?: "Website" } catch (_: Exception) { "Website" }
