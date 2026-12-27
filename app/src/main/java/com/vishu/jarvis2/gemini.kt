@@ -230,7 +230,7 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
         fun append(chunk: String) {
             raw.append(chunk)
             val marker = Regex("\\\""+Regex.escape(field)+"\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)").find(raw.toString()) ?: return
-            val decoded = try { JSONObject("{\\\"v\\\":\\\"${marker.groupValues[1]}\\\"}").optString("v") } catch (_: Exception) { return }
+            val decoded = try { JSONObject("{\"v\":\"${marker.groupValues[1]}\"}").optString("v") } catch (_: Exception) { return }
             if (decoded.length > emitted.length && decoded.startsWith(emitted)) {
                 emitted = decoded
                 onValue(emitted)
@@ -506,6 +506,19 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
             }
         }
         if (citations.isNotEmpty()) {
+            val rawText = textOut.toString()
+            val parsed = try { JSONObject(rawText) } catch (_: Exception) { null }
+            if (parsed != null) {
+                val links = parsed.optJSONArray("links") ?: JSONArray()
+                citations.entries.take(8).forEach { (url, title) ->
+                    if ((0 until links.length()).none { links.optJSONObject(it)?.optString("url") == url }) {
+                        links.put(JSONObject().put("title", title.take(120)).put("url", url)
+                            .put("description", "Source cited by web research"))
+                    }
+                }
+                parsed.put("links", links)
+                return parsed.toString()
+            }
             textOut.append("\n\nSources:\n")
             citations.entries.take(8).forEach { (url, title) ->
                 textOut.append("• ").append(title).append(" — ").append(url).append('\n')
