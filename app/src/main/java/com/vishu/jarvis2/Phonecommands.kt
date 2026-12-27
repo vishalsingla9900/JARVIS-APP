@@ -63,6 +63,12 @@ object PhoneCommands {
 
     /** true = after preparing a WhatsApp message JARVIS also taps Send. Off by default for safety. */
     @Volatile var autoSend = false
+    @Volatile private var pendingWhatsappSendThread: Thread? = null
+
+    fun cancelPendingActions() {
+        pendingWhatsappSendThread?.interrupt()
+        pendingWhatsappSendThread = null
+    }
 
     private var ringtone: Ringtone? = null
 
@@ -135,7 +141,7 @@ object PhoneCommands {
             .setPackage(packageName)
         if (!start(ctx, intent)) return "WhatsApp चैट नहीं खुल पाई।"
         if (JarvisService.i == null) return "WhatsApp में मैसेज तैयार है; Phone control उपलब्ध नहीं, इसलिए Send नहीं किया।"
-        Thread {
+        val worker = Thread {
             try {
                 Thread.sleep(2800)
                 val service = JarvisService.i
@@ -154,11 +160,19 @@ object PhoneCommands {
                     if (tapped) "WhatsApp Send बटन दबाया गया; delivery की पुष्टि उपलब्ध नहीं है।"
                     else "मैसेज तैयार है, लेकिन Send बटन नहीं मिला।"
                 )
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                ActionReceipts.record("whatsapp", "cancelled", "user_interrupted_before_send", "send_not_attempted")
+                Brain.notice("आपके interrupt पर WhatsApp Send से पहले रुक गया; मैसेज नहीं भेजा।")
             } catch (_: Exception) {
                 ActionReceipts.record("whatsapp", "failed", "send_attempt_failed", "send_attempt_exception")
                 Brain.notice("WhatsApp Send की कोशिश पूरी नहीं हो पाई।")
+            } finally {
+                if (pendingWhatsappSendThread === Thread.currentThread()) pendingWhatsappSendThread = null
             }
-        }.start()
+        }
+        pendingWhatsappSendThread = worker
+        worker.start()
         return "पुष्टि मिल गई। WhatsApp में सही recipient और draft verify करके Send की कोशिश शुरू की है।"
     }
 
