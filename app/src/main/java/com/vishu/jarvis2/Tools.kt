@@ -69,7 +69,7 @@ object Tools {
         val l = normalizeVoiceCommand(raw)
         val short = l.length <= 30
         if (short && has(l, "^(pause listening|stop listening|listening band|सुनना बंद)")) return Brain.pause()
-        if (short && has(l, "^(bas|stop|never ?mind|ruk|ruko|chup|बस|रुको|रुक|चुप)(\\s|$)")) { Agent.stop(); return "" }
+        if (short && has(l, "^(bas|stop|never ?mind|ruk|ruko|chup|बस|रुको|रुक|चुप)(\\s|$)")) { Agent.stop(); SafetyGuard.pending = null; return "" }
         if (short && has(l, "^(undo|undo last action|galti ho gayi|wrong ho gaya|peeche jao|pichhe jao|गलती हो गई|गलत हो गया|पीछे जाओ)$")) return Agent.undoLastAction()
         if (short && has(l, "^(event alerts on|notification alerts on|alerts on|अलर्ट चालू)$")) { Brain.p().edit().putBoolean("event_triggers", true).apply(); launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); return "Event alerts चालू हैं। Notifications के लिए Android की Notification access setting में JARVIS को अनुमति भी दें।" }
         if (short && has(l, "^(event alerts off|notification alerts off|alerts off|अलर्ट बंद)$")) { Brain.p().edit().putBoolean("event_triggers", false).apply(); return "Event alerts बंद कर दिए।" }
