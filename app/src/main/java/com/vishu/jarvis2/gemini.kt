@@ -224,7 +224,84 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
         return out
     }
 
+    private class JsonStringFieldStream(private val field: String, private val onValue: (String) -> Unit) {
+        private val raw = StringBuilder()
+        private var emitted = ""
+        fun append(chunk: String) {
+            raw.append(chunk)
+            val marker = Regex("\\\""+Regex.escape(field)+"\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)").find(raw.toString()) ?: return
+            val decoded = try { JSONObject("{\\\"v\\\":\\\"${marker.groupValues[1]}\\\"}").optString("v") } catch (_: Exception) { return }
+            if (decoded.length > emitted.length && decoded.startsWith(emitted)) {
+                emitted = decoded
+                onValue(emitted)
+            }
+        }
+    }
+
+    private fun postSseText(url: String, headers: Map<String, String>, body: String, onChunk: (String) -> Unit): String {
+        val endpoint = URL(url)
+        require(endpoint.protocol.equals("https", true) && endpoint.userInfo == null) { "Blocked insecure streaming endpoint." }
+        val c = endpoint.openConnection() as HttpURLConnection
+        c.instanceFollowRedirects = false; c.useCaches = false; c.requestMethod = "POST"; c.doOutput = true
+        c.connectTimeout = 12000; c.readTimeout = 45000
+        c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Accept", "text/event-stream")
+        for ((k, v) in headers) c.setRequestProperty(k, v)
+        c.outputStream.use { it.write(body.toByteArray()) }
+        val code = c.responseCode
+        if (code !in 200..299) { val error = c.errorStream?.bufferedReader()?.use { it.readText().take(12000) }.orEmpty(); throw HttpErr(code, errMsg(error, code)) }
+        val out = StringBuilder()
+        c.inputStream.bufferedReader().useLines { lines ->
+            lines.forEach { line ->
+                if (!line.startsWith("data:")) return@forEach
+                val data = line.removePrefix("data:").trim()
+                if (data.isEmpty() || data == "[DONE]") return@forEach
+                val event = try { JSONObject(data) } catch (_: Exception) { return@forEach }
+                val chunk = when {
+                    event.has("choices") -> event.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.optString("content").orEmpty()
+                    event.optString("type") == "content_block_delta" -> event.optJSONObject("delta")?.optString("text").orEmpty()
+                    event.has("candidates") -> event.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty()
+                    else -> ""
+                }
+                if (chunk.isNotEmpty()) { out.append(chunk); onChunk(chunk) }
+                if (event.optString("type") == "error") throw Exception(event.optJSONObject("error")?.optString("message") ?: "Streaming provider error.")
+            }
+        }
+        c.disconnect()
+        if (out.isEmpty()) throw Exception("The provider ended the stream without response text.")
+        return out.toString()
+    }
+
+    private fun postResponsesSse(url: String, headers: Map<String, String>, body: String, onChunk: (String) -> Unit): JSONObject {
+        val endpoint = URL(url)
+        require(endpoint.protocol.equals("https", true) && endpoint.userInfo == null) { "Blocked insecure streaming endpoint." }
+        val c = endpoint.openConnection() as HttpURLConnection
+        c.instanceFollowRedirects = false; c.useCaches = false; c.requestMethod = "POST"; c.doOutput = true
+        c.connectTimeout = 12000; c.readTimeout = 90000
+        c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Accept", "text/event-stream")
+        for ((k, v) in headers) c.setRequestProperty(k, v)
+        c.outputStream.use { it.write(body.toByteArray()) }
+        val code = c.responseCode
+        if (code !in 200..299) { val error = c.errorStream?.bufferedReader()?.use { it.readText().take(12000) }.orEmpty(); throw HttpErr(code, errMsg(error, code)) }
+        var completed: JSONObject? = null
+        c.inputStream.bufferedReader().useLines { lines ->
+            lines.forEach { line ->
+                if (!line.startsWith("data:")) return@forEach
+                val data = line.removePrefix("data:").trim()
+                if (data.isEmpty() || data == "[DONE]") return@forEach
+                val event = try { JSONObject(data) } catch (_: Exception) { return@forEach }
+                when (event.optString("type")) {
+                    "response.output_text.delta" -> event.optString("delta").takeIf { it.isNotEmpty() }?.let(onChunk)
+                    "response.completed", "response.done" -> completed = event.optJSONObject("response") ?: event
+                    "response.failed", "error" -> throw Exception(event.optJSONObject("response")?.optJSONObject("error")?.optString("message") ?: event.optJSONObject("error")?.optString("message") ?: "Responses streaming failed.")
+                }
+            }
+        }
+        c.disconnect()
+        return completed ?: throw Exception("The Responses API stream ended without a completed response.")
+    }
+
     private fun post(url: String, headers: Map<String, String>, body: String): String {
+
         val endpoint = URL(url)
         require(endpoint.protocol.equals("https", true)) { "Blocked insecure HTTP request. Use an HTTPS API endpoint." }
         require(endpoint.userInfo == null) { "Credentials are not allowed inside API URLs." }
@@ -299,11 +376,11 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
         return out.ifEmpty { listOf(primary) }
     }
 
-    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app), allowTools: Boolean = true, image: ByteArray? = null): String {
+    fun ask(c: Cfg, hist: List<Pair<String, String>>, screen: String?, known: String = "", friendly: Boolean = true, autosend: Boolean = true, wav: ByteArray? = null, assistantId: String = AssistantProfiles.activeId(Brain.app), allowTools: Boolean = true, image: ByteArray? = null, onUiMarkdown: ((String) -> Unit)? = null): String {
         val sys = system(known, friendly, autosend, assistantId)
         var last: Exception? = null
         for (candidate in routedConfigs(c, wav != null)) {
-            try { return retry(candidate) { m -> run(candidate, m, sys, hist, screen, wav, image, allowTools = allowTools) } }
+            try { return retry(candidate) { m -> run(candidate, m, sys, hist, screen, wav, image, allowTools = allowTools, onUiMarkdown = onUiMarkdown) } }
             catch (e: Exception) { last = e }
         }
         throw last ?: Exception("No connected AI provider is available")
@@ -464,10 +541,13 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
      * Bounded Responses API agent loop. Hosted web search executes in the API;
      * app-owned function calls execute locally and return their results to the model.
      */
-    private fun runResponsesAgent(c: Cfg, model: String, sys: String, input: JSONArray, hist: List<Pair<String, String>>): String {
+    private fun runResponsesAgent(c: Cfg, model: String, sys: String, input: JSONArray, hist: List<Pair<String, String>>, onUiChunk: ((String) -> Unit)? = null): String {
         val effort = reasoningEffort(hist)
-        fun request(payload: JSONObject) = JSONObject(post(c.base.trimEnd('/') + "/responses",
-            mapOf("Authorization" to "Bearer " + c.key.trim()), payload.toString()))
+        fun request(payload: JSONObject): JSONObject {
+            val headers = mapOf("Authorization" to "Bearer " + c.key.trim())
+            return if (onUiChunk != null) postResponsesSse(c.base.trimEnd('/') + "/responses", headers, JSONObject(payload.toString()).put("stream", true).toString(), onUiChunk)
+            else JSONObject(post(c.base.trimEnd('/') + "/responses", headers, payload.toString()))
+        }
         val verbosity = if (effort == "xhigh" || effort == "high") "high" else "medium"
         val outputLimit = if (effort == "xhigh") 5000 else 3500
         var response = request(JSONObject().put("model", model).put("instructions", sys).put("input", input)
@@ -519,7 +599,9 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
         throw last ?: Exception("No connected AI provider is available")
     }
 
-    private fun run(c: Cfg, model: String, sys: String, hist: List<Pair<String, String>>, screen: String?, wav: ByteArray?, image: ByteArray? = null, allowTools: Boolean = true): String {
+    private fun run(c: Cfg, model: String, sys: String, hist: List<Pair<String, String>>, screen: String?, wav: ByteArray?, image: ByteArray? = null, allowTools: Boolean = true, onUiMarkdown: ((String) -> Unit)? = null): String {
+        val fieldStream = if (onUiMarkdown != null) JsonStringFieldStream("ui_markdown", onUiMarkdown) else null
+        val emitUi = fieldStream?.let { stream -> { chunk: String -> stream.append(chunk) } }
         when (c.prov.kind) {
             "gemini" -> {
                 val t = turns(hist, screen, "model"); val contents = JSONArray()
@@ -533,8 +615,9 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
                 if (wav != null && t.isEmpty()) contents.put(JSONObject().put("role", "user").put("parts", JSONArray().put(audioPart(wav))))
                 val body = JSONObject().put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sys))))
                     .put("contents", contents).put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("maxOutputTokens", 600))
-                val r = post(c.base.trimEnd('/') + "/models/" + model + ":generateContent", mapOf("x-goog-api-key" to c.key.trim()), body.toString())
-                return JSONObject(r).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+                val endpoint = c.base.trimEnd('/') + "/models/" + model + if (emitUi != null) ":streamGenerateContent?alt=sse" else ":generateContent"
+                val r = if (emitUi != null) postSseText(endpoint, mapOf("x-goog-api-key" to c.key.trim()), body.toString(), emitUi) else post(endpoint, mapOf("x-goog-api-key" to c.key.trim()), body.toString())
+                return if (emitUi != null) r else JSONObject(r).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
             }
             "anthropic" -> {
                 if (wav != null) throw Exception("This provider cannot hear audio")
@@ -548,7 +631,10 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
                     msgs.put(JSONObject().put("role", r).put("content", content))
                 }
                 val body = JSONObject().put("model", model).put("max_tokens", 600).put("system", sys).put("messages", msgs)
-                val r = post(c.base.trimEnd('/') + "/messages", mapOf("x-api-key" to c.key.trim(), "anthropic-version" to "2023-06-01"), body.toString())
+                if (emitUi != null) body.put("stream", true)
+                val endpoint = c.base.trimEnd('/') + "/messages"
+                if (emitUi != null) return postSseText(endpoint, mapOf("x-api-key" to c.key.trim(), "anthropic-version" to "2023-06-01"), body.toString(), emitUi)
+                val r = post(endpoint, mapOf("x-api-key" to c.key.trim(), "anthropic-version" to "2023-06-01"), body.toString())
                 val arr = JSONObject(r).getJSONArray("content"); val sb = StringBuilder()
                 for (i in 0 until arr.length()) if (arr.getJSONObject(i).optString("type") == "text") sb.append(arr.getJSONObject(i).getString("text"))
                 return sb.toString()
@@ -585,18 +671,20 @@ You may get SCREEN text of the current app when the Privacy & Security screen-co
                     }
                     // Text turns use hosted web search and the bounded app-side tool loop.
                     // Keep audio/image turns on their existing multimodal request path.
-                    if (wav == null && image == null && allowTools) return runResponsesAgent(c, model, sys, input, hist)
+                    if (wav == null && image == null && allowTools) return runResponsesAgent(c, model, sys, input, hist, emitUi)
                     val body = JSONObject().put("model", model).put("instructions", sys).put("input", input)
                         .put("reasoning", JSONObject().put("effort", reasoningEffort(hist)))
                         .put("text", JSONObject().put("verbosity", "medium")).put("max_output_tokens", 2400)
-                    val response = JSONObject(post(c.base.trimEnd('/') + "/responses",
-                        mapOf("Authorization" to "Bearer " + c.key.trim()), body.toString()))
+                    val response = if (emitUi != null) postResponsesSse(c.base.trimEnd('/') + "/responses", mapOf("Authorization" to "Bearer " + c.key.trim()), JSONObject(body.toString()).put("stream", true).toString(), emitUi)
+                    else JSONObject(post(c.base.trimEnd('/') + "/responses", mapOf("Authorization" to "Bearer " + c.key.trim()), body.toString()))
                     val textOut = responseText(response)
                     if (textOut.isBlank()) throw Exception("OpenAI Responses API returned no text output.")
                     return textOut
                 }
                 val body = JSONObject().put("model", model).put("messages", msgs).put("max_tokens", 600)
-                val r = post(c.base.trimEnd('/') + "/chat/completions", mapOf("Authorization" to "Bearer " + c.key.trim().ifEmpty { "none" }), body.toString())
+                val headers = mapOf("Authorization" to "Bearer " + c.key.trim().ifEmpty { "none" })
+                if (emitUi != null) return postSseText(c.base.trimEnd('/') + "/chat/completions", headers, body.put("stream", true).toString(), emitUi)
+                val r = post(c.base.trimEnd('/') + "/chat/completions", headers, body.toString())
                 return JSONObject(r).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             }
         }
