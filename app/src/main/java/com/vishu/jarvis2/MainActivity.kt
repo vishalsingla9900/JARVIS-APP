@@ -700,18 +700,36 @@ class MainActivity : Activity() {
                         }
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(9)) }
                     }
-                    card.addView(tv("−  " + title, 15f, CY).apply {
+                    val header = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    header.addView(tv(title, 15f, CY).apply {
                         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                         isClickable = true
                         setOnClickListener { openInAppBrowser(url) }
-                    })
-                    card.addView(tv(url, 11f, 0xFF9BA9BC.toInt()).apply {
-                        setPadding(dp(22), dp(3), 0, dp(4)); isClickable = true
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    val expand = tv("−", 18f, CY).apply {
+                        gravity = Gravity.CENTER
+                        isClickable = true
+                        setPadding(dp(8), dp(2), dp(8), dp(2))
+                    }
+                    header.addView(expand, LinearLayout.LayoutParams(dp(32), dp(32)))
+                    card.addView(header)
+                    details.addView(tv(url, 11f, 0xFF9BA9BC.toInt()).apply {
+                        setPadding(dp(4), dp(3), 0, dp(4)); isClickable = true
                         setOnClickListener { openInAppBrowser(url) }
                     })
-                    if (desc.isNotBlank()) card.addView(tv(desc, 12f, 0xFFD0D8E4.toInt()).apply {
-                        maxLines = 2; setPadding(dp(22), dp(3), 0, 0)
+                    if (desc.isNotBlank()) details.addView(tv(desc, 12f, 0xFFD0D8E4.toInt()).apply {
+                        maxLines = 2; setPadding(dp(4), dp(3), 0, 0)
                     })
+                    card.addView(details)
+                    expand.setOnClickListener {
+                        val showDetails = details.visibility != View.VISIBLE
+                        details.visibility = if (showDetails) View.VISIBLE else View.GONE
+                        expand.text = if (showDetails) "−" else "+"
+                    }
                     stack.addView(card)
                 }
                 if (stack.childCount > 0) return stack
