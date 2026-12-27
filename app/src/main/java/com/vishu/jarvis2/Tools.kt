@@ -43,10 +43,23 @@ object Tools {
         return if (service.swipe(direction)) "ठीक है।" else "यह swipe अभी नहीं हो पाया।"
     }
 
-    fun launch(i: Intent) {
-        ui.post {
-            try { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); (JarvisService.i ?: ctx()).startActivity(i) }
-            catch (e: Exception) { toast("Could not open: " + e.message) }
+    /** Starts an activity and reports whether Android accepted the launch. */
+    fun launch(i: Intent): Boolean {
+        fun startNow(): Boolean = try {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            (JarvisService.i ?: ctx()).startActivity(i)
+            true
+        } catch (e: Exception) {
+            toast("Could not open: " + (e.message ?: "unknown error"))
+            false
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) return startNow()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var launched = false
+        if (!ui.post { launched = startNow(); latch.countDown() }) return false
+        return try { latch.await(6, java.util.concurrent.TimeUnit.SECONDS) && launched } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
         }
     }
 
@@ -156,41 +169,14 @@ object Tools {
         Regex("^(?:call|कॉल)\\s+(.+?)\\s+(?:on|par|pe|पर|से)\\s+(?:whatsapp|व्हाट्सएप|वाट्सएप)$"),
         Regex("^(.+?)\\s+(?:ko|को)\\s+(?:whatsapp|व्हाट्सएप|वाट्सएप|व्हाट्सऐप)\\s*(?:par|pe|पर|से)?\\s+(video\\s+|वीडियो\\s+)?(?:call|कॉल)\\s*(?:karo|kar do|lagao|laga do|करो|कर दो|लगाओ|लगा दो)?$")
     )
-    private fun waCallLocal(l: String): String? {
-        for ((idx, re) in waCallRe.withIndex()) {
-            val m = re.find(l) ?: continue
-            val video: Boolean; val who: String
-            if (idx == 0) { video = m.groupValues[1].isNotBlank(); who = m.groupValues[2].trim() }
-            else if (idx == 1) { video = false; who = m.groupValues[1].trim() }
-            else { who = m.groupValues[1].trim(); video = m.groupValues[2].isNotBlank() }
-            if (who.isEmpty() || who.split(" ").size > 3 || Regex("[\\u0900-\\u097F]").containsMatchIn(who)) continue
-            Thread { Brain.notice(whatsappCall(who, video)) }.start()
-            return (if (video) "Video calling " else "Calling ") + who + " on WhatsApp"
-        }
-        return null
-    }
+    // Calls are routed through the confirmation gate; never auto-dial from the quick parser.
+    private fun waCallLocal(l: String): String? = null
 
-    private fun waLocal(l: String): String? {
-        for (re in waRe) {
-            val m = re.find(l) ?: continue
-            val who = m.groupValues[1].trim(); val msg = m.groupValues[2].trim()
-            if (who.isEmpty() || msg.isEmpty() || who.split(" ").size > 3 || Regex("[\\u0900-\\u097F]").containsMatchIn(who)) continue
-            Thread { Brain.notice(whatsapp(who, msg)) }.start()
-            return "Okay, sending to $who"
-        }
-        return null
-    }
+    // Messages are routed through the confirmation gate instead of auto-sending in the quick parser.
+    private fun waLocal(l: String): String? = null
 
-    private fun callLocal(l: String): String? {
-        for (re in callRe) {
-            val m = re.find(l) ?: continue
-            val who = m.groupValues[1].trim()
-            if (who.isEmpty() || who.length > 25 || who.split(" ").size > 3 || Regex("[\\u0900-\\u097F]").containsMatchIn(who)) continue
-            Thread { Brain.notice(call(who)) }.start()
-            return "Calling $who"
-        }
-        return null
-    }
+    // Phone calls are routed through the confirmation gate instead of auto-dialing locally.
+    private fun callLocal(l: String): String? = null
 
     private fun torch(l: String): String = try {
         val cm = ctx().getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -322,12 +308,10 @@ object Tools {
             if (contains == null || (second != null && best.third - second.third < 0.035)) return false
             val launchInfo = contains.first
             val intent = pm.getLaunchIntentForPackage(launchInfo.activityInfo.packageName) ?: return false
-            launch(intent)
-            return true
+            return launch(intent)
         }
         val intent = pm.getLaunchIntentForPackage(best.first.activityInfo.packageName) ?: return false
-        launch(intent)
-        return true
+        return launch(intent)
     }
 
     // ---------- contacts, calls, messages ----------
@@ -373,25 +357,31 @@ object Tools {
         val pm = ctx().packageManager
         val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { try { pm.getPackageInfo(it, 0); true } catch (e: Exception) { false } }
         if (pkg != null) i.setPackage(pkg)
-        launch(i)
-        if (!Brain.flag("autosend", true)) return ""
-        val s = JarvisService.i ?: return "Message is typed. Turn on Phone control so I can press Send."
+        if (!launch(i)) return "WhatsApp chat could not be opened."
+        if (!Brain.flag("autosend", true)) return "Message draft opened in WhatsApp; automatic sending is disabled."
+        val s = JarvisService.i ?: return "Message draft opened. Turn on Phone control to continue."
         Thread.sleep(3000)
         val seen = s.screenText() ?: ""
         if (!seen.contains(msg.take(12))) s.type(msg)
-        repeat(6) { if (s.tapAny(listOf("Send", "भेजें"))) return ""; Thread.sleep(1200) }
-        return "I typed the message but could not find the Send button."
+        repeat(6) {
+            if (s.tapAny(listOf("Send", "भेजें"))) {
+                return "WhatsApp Send button was tapped; message delivery is not confirmed."
+            }
+            Thread.sleep(1200)
+        }
+        return "Message draft is ready, but the Send button could not be verified."
     }
 
     fun call(target: String): String {
         val num = resolve(target) ?: return note
         val tel = Uri.parse("tel:" + num.filter { it.isDigit() || it == '+' })
         val auto = Brain.flag("autosend", true)
-        if (auto && granted(Manifest.permission.CALL_PHONE)) { launch(Intent(Intent.ACTION_CALL, tel)); return "" }
-        launch(Intent(Intent.ACTION_DIAL, tel))
-        val s = JarvisService.i
-        if (auto && s != null) repeat(4) { Thread.sleep(1500); if (s.tapAny(listOf("Call", "dial", "कॉल"))) return "" }
-        return ""
+        if (auto && granted(Manifest.permission.CALL_PHONE)) {
+            return if (launch(Intent(Intent.ACTION_CALL, tel))) "Phone call launch requested; connection is not confirmed."
+            else "Phone call could not be started."
+        }
+        return if (launch(Intent(Intent.ACTION_DIAL, tel))) "Dialer opened; call has not been placed."
+        else "Dialer could not be opened."
     }
 
 
@@ -423,6 +413,6 @@ object Tools {
         if (!granted(Manifest.permission.SEND_SMS)) return "Allow the SMS permission in JARVIS Settings first."
         val sm: SmsManager = if (Build.VERSION.SDK_INT >= 31) ctx().getSystemService(SmsManager::class.java) else SmsManager.getDefault()
         sm.sendMultipartTextMessage(num.filter { it.isDigit() || it == '+' }, null, sm.divideMessage(msg), null, null)
-        return "Message sent."
+        return "SMS submission handed to Android; carrier delivery is not confirmed."
     }
 }
