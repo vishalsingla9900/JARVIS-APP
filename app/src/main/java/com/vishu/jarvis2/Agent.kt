@@ -173,6 +173,26 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                     else -> log.add("waited")
                 }
                 Thread.sleep(1500)
+                val after = s.snapshot()
+                val outcome = log.lastOrNull().orEmpty()
+                val failed = outcome.contains("failed", ignoreCase = true) || outcome.contains("could not", ignoreCase = true)
+                val verifiedChange = after != null && (after.pkg != fresh.pkg || after.text != fresh.text)
+                val receiptStatus = when {
+                    failed -> "failed"
+                    type == "click" && Regex("(?i)^(send|send message|send now|भेजें|भेजो|संदेश भेजें)$").containsMatchIn((node?.text ?: node?.contentDescription ?: "").toString().trim()) -> "unknown"
+                    verifiedChange -> "completed"
+                    else -> "unknown"
+                }
+                ActionReceipts.record(
+                    type,
+                    receiptStatus,
+                    when (receiptStatus) {
+                        "completed" -> "visible_ui_state_changed"
+                        "failed" -> "execution_attempt_failed"
+                        else -> "attempted_but_not_verified"
+                    },
+                    outcome
+                )
             }
         } catch (e: Exception) { result = "I could not finish: " + (e.message ?: "unknown error") }
         finally { running = false }
