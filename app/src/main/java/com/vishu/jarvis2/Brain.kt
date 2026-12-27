@@ -117,6 +117,9 @@ object Brain {
     // Serialize incoming requests so rapid follow-ups are never run against a half-updated context.
     private val requestQueue = java.util.ArrayDeque<String>()
     private val requestQueueLock = Any()
+    private data class PendingToolConfirmation(val type: String, val arg: String, val remaining: JSONArray)
+    @Volatile private var pendingToolConfirmation: PendingToolConfirmation? = null
+    @Volatile private var approvedActionSignature = ""
     @Volatile private var drainingRequests = false
     private val watch = Runnable { finishSpeak() }
     // Keep the wake-word session open for short follow-up turns instead of
@@ -474,6 +477,7 @@ object Brain {
         val t = wake(h)
         if (t == null) { idle(); return }
         if (t.isEmpty()) { idle(); return }
+        if (handlePendingConfirmation(t, assistantId)) return
         val q = Tools.quick(t)
         if (q != null) {
             if (q.isEmpty()) idle() else { rememberImmediateTurn(t, q, assistantId); done(t, q) }
@@ -548,6 +552,7 @@ object Brain {
         if (was) interrupt()
         val assistantId = AssistantProfiles.activeId(app)
         ensureHistoryProfile(assistantId)
+        if (handlePendingConfirmation(next, assistantId)) return
         val q = Tools.quick(next)
         if (q != null) {
             if (q.isEmpty()) { if (!was) resume(); finishQueuedRequest() }
@@ -567,6 +572,81 @@ object Brain {
 
     private fun finishQueuedRequest() {
         main.post { processNextRequest() }
+    }
+
+    private fun confirmationRequired(type: String): Boolean =
+        type in setOf("whatsapp", "sms", "gmail_send", "call", "whatsapp_call", "whatsapp_video")
+
+    private fun confirmationPrompt(type: String, arg: String): String {
+        val parts = split2(arg)
+        val destination = parts.first.ifBlank { "selected recipient" }
+        val detail = parts.second
+        return when (type) {
+            "whatsapp" -> "WhatsApp पर $destination को यह संदेश भेजना है: $detail. भेजने के बाद इसे वापस लेने की गारंटी नहीं है। भेज दूँ?"
+            "sms" -> "SMS से $destination को यह संदेश भेजना है: $detail. भेज दूँ?"
+            "gmail_send" -> {
+                val fields = arg.split('|', limit = 3)
+                "Gmail से ${fields.getOrElse(0) { destination }} को '${fields.getOrElse(1) { "" }}' विषय वाला email भेजना है। भेज दूँ?"
+            }
+            "call" -> "$destination को फोन कॉल लगानी है। कॉल शुरू कर दूँ?"
+            "whatsapp_call" -> "$destination को WhatsApp voice call करनी है। शुरू करूँ?"
+            "whatsapp_video" -> "$destination को WhatsApp video call करनी है। शुरू करूँ?"
+            else -> "इस बाहरी कार्रवाई से पहले पुष्टि चाहिए। आगे बढ़ूँ?"
+        }
+    }
+
+    /** Consumes a pending high-impact action only after an explicit yes/no reply. */
+    private fun handlePendingConfirmation(text: String, assistantId: String): Boolean {
+        val pendingTool = pendingToolConfirmation
+        val pendingAgentGoal = Agent.pendingSendGoal
+        if (pendingTool == null && pendingAgentGoal.isNullOrBlank()) return false
+
+        val answer = text.trim().lowercase(Locale.ROOT)
+        val yes = Regex("^(yes|yeah|yep|haan|han|ha|ok|okay|कर दो|भेज दो|हाँ|हां|जी|ठीक है|आगे बढ़ो)$").containsMatchIn(answer)
+        val no = Regex("^(no|nope|nah|nahi|nahin|मत करो|रद्द|cancel|नहीं|ना)$").containsMatchIn(answer)
+
+        if (!yes && !no) {
+            done(text, "इस कार्रवाई के लिए बस हाँ या नहीं बताओ।")
+            return true
+        }
+        if (no) {
+            pendingToolConfirmation = null
+            Agent.clearPendingSendGoal()
+            rememberImmediateTurn(text, "ठीक है, कार्रवाई नहीं की।", assistantId)
+            done(text, "ठीक है, कार्रवाई नहीं की।")
+            return true
+        }
+
+        if (!pendingAgentGoal.isNullOrBlank()) {
+            val goal = Agent.takePendingSendGoal() ?: pendingAgentGoal
+            Thread {
+                val result = Agent.run(goal, approvedSend = true)
+                main.post {
+                    rememberImmediateTurn(text, result, assistantId)
+                    done(text, result)
+                }
+            }.start()
+            return true
+        }
+
+        val pending = pendingTool ?: return false
+        pendingToolConfirmation = null
+        approvedActionSignature = pending.type + "|" + pending.arg
+        val actions = JSONArray().put(JSONObject().put("type", pending.type).put("arg", pending.arg))
+        for (i in 0 until pending.remaining.length()) {
+            pending.remaining.optJSONObject(i)?.let { actions.put(it) }
+        }
+        runActs(actions) { results, agentReply ->
+            val response = agentReply ?: when {
+                results.isNotBlank() -> results
+                else -> "कार्रवाई शुरू की गई, लेकिन बाहरी सेवा से अंतिम पुष्टि उपलब्ध नहीं हुई।"
+            }
+            main.post {
+                rememberImmediateTurn(text, response, assistantId)
+                done(text, response)
+            }
+        }
+        return true
     }
 
     private fun runRoutine(shown: String, steps: String) {
@@ -704,6 +784,14 @@ object Brain {
                 if (type.isEmpty()) continue
                 val signature = type + "|" + arg
                 if (!seen.add(signature)) continue
+                if (confirmationRequired(type) && approvedActionSignature != signature) {
+                    val remaining = JSONArray()
+                    for (nextIndex in i + 1 until limit) acts.optJSONObject(nextIndex)?.let { remaining.put(it) }
+                    pendingToolConfirmation = PendingToolConfirmation(type, arg, remaining)
+                    agentReply = confirmationPrompt(type, arg)
+                    break
+                }
+                if (approvedActionSignature == signature) approvedActionSignature = ""
                 Thread.sleep(250)
                 try {
                     if (type == "web_search") {
@@ -954,7 +1042,7 @@ Use these actions only for explicit requests to access the user's Google account
 
     fun speak(t: String, mood: String = "friendly") {
         main.post {
-            val clean = t.trim()
+            val clean = VoiceText.forSpeech(t)
             if (clean.isEmpty()) {
                 // Never start a cloud TTS request for an empty UI/streaming placeholder.
                 finishSpeak()
