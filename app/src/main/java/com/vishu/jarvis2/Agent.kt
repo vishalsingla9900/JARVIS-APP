@@ -4,6 +4,14 @@ package com.vishu.jarvis2
 object Agent {
     @Volatile var running = false
     @Volatile private var cancelled = false
+    @Volatile var pendingSendGoal: String? = null
+        private set
+    fun takePendingSendGoal(): String? = synchronized(this) {
+        val value = pendingSendGoal
+        pendingSendGoal = null
+        value
+    }
+    fun clearPendingSendGoal() { synchronized(this) { pendingSendGoal = null } }
     fun stop() { cancelled = true }
 
     private fun recordAction(description: String) {
@@ -45,7 +53,7 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
 
     private val money = Regex("(pay|buy now|place order|purchase|transfer|send money|checkout|confirm payment|delete account|भुगतान|खरीदें)", RegexOption.IGNORE_CASE)
 
-    fun run(goal: String): String {
+    fun run(goal: String, approvedSend: Boolean = false): String {
         if (!Brain.flag("privacy_screen_context", true)) {
             return "Screen context sharing is disabled. Turn it on in Settings → Privacy & Security before using phone automation."
         }
@@ -55,6 +63,7 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
         var result = "I stopped after a few steps. Please check the screen."
         try {
             val cfg = Llm.load(); val log = ArrayList<String>()
+            var sendApprovalAvailable = approvedSend
             for (step in 0 until 24) {
                 if (cancelled) { result = "Okay, stopped."; break }
                 val s = JarvisService.i ?: break
@@ -100,16 +109,24 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                 when (type) {
                     "click" -> {
                         val label = (node?.text ?: node?.contentDescription ?: "").toString()
+                        val sendButton = Regex("(?i)^(send|send message|send now|भेजें|भेजो|संदेश भेजें)$").containsMatchIn(label.trim())
+                        if (sendButton && !sendApprovalAvailable) {
+                            pendingSendGoal = goal
+                            result = "संदेश तैयार है। भेजने से पहले पुष्टि चाहिए। क्या इसे अभी भेज दूँ?"
+                            break
+                        }
                         if (money.containsMatchIn(label)) { result = "I stopped before \"$label\". Please do that last step yourself."; break }
                         if (node == null) {
                             log.add("click $id failed: node missing")
                         } else if (s.clickNode(node)) {
+                            if (sendButton) sendApprovalAvailable = false
                             log.add("clicked $label")
                             recordAction("clicked " + label)
                         } else {
                             // Retry once by resolving the visible label again, then scroll one viewport and retry.
                             val retried = label.isNotBlank() && s.tap(label)
                             if (retried) {
+                                if (sendButton) sendApprovalAvailable = false
                                 log.add("clicked $label after label re-resolution")
                                 recordAction("clicked " + label)
                             } else {
@@ -118,6 +135,7 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                                 if (moved) Thread.sleep(500)
                                 val finalTry = moved && label.isNotBlank() && s.tap(label)
                                 if (finalTry) {
+                                    if (sendButton) sendApprovalAvailable = false
                                     log.add("clicked $label after one scroll retry")
                                     recordAction("clicked " + label)
                                 } else log.add("click $id failed after click, label and one-scroll retries")
