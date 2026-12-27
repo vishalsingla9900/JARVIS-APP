@@ -191,7 +191,11 @@ Never press buttons that pay, buy, transfer money, place an order or delete an a
                         "failed" -> "execution_attempt_failed"
                         else -> "attempted_but_not_verified"
                     },
-                    outcome
+                    when {
+                        failed -> "action_failed"
+                        verifiedChange -> "screen_changed"
+                        else -> "not_verified"
+                    }
                 )
             }
         } catch (e: Exception) { result = "I could not finish: " + (e.message ?: "unknown error") }
