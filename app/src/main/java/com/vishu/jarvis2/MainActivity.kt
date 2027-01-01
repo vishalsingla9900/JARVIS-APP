@@ -157,7 +157,7 @@ class MainActivity : Activity() {
     }
     private fun page(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(14), dp(22), dp(24)) }
 
-    private fun scroll(v: View): View = ScrollView(this).apply {
+    private fun scroll(v: View): ScrollView = ScrollView(this).apply {
         isVerticalScrollBarEnabled = false
         addView(v)
     }
