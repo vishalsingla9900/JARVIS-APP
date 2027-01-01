@@ -84,7 +84,7 @@ class MainActivity : Activity() {
     private val backupExportRequest = 9301
     private val backupImportRequest = 9302
     private var BG = 0xFF000000.toInt(); private var CY = 0xFF5EE7FF.toInt(); private var VI = 0xFFB07CFF.toInt()
-    private val DIM = 0xFF7D879C.toInt(); private val LINE = 0xFF16233A.toInt(); private val CARD = 0xFF05080F.toInt()
+    private val DIM = 0xFF9AB2C6.toInt(); private val LINE = 0x5578DCFF.toInt(); private val CARD = 0x220D1B30.toInt()
     private var tab = 0
     private var content: FrameLayout? = null
     private var hState: TextView? = null; private var hSub: TextView? = null; private var hud: TextView? = null
@@ -143,16 +143,16 @@ class MainActivity : Activity() {
     }
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0x80172033.toInt(), 0x700A1020.toInt())).apply {
+        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0x33172A42, 0x220A182C)).apply {
             cornerRadius = dp(22).toFloat()
-            setStroke(dp(1), 0x225EE7FF)
+            setStroke(dp(1), 0x5578DCFF)
         }
         elevation = dp(3).toFloat()
         setPadding(dp(20), dp(18), dp(20), dp(18)); layoutParams = lp(-1, -2, 0, 14, 0, 14)
     }
     private fun field(hint: String) = EditText(this).apply {
         this.hint = hint; setHintTextColor(DIM); setTextColor(Color.WHITE); textSize = 14f
-        inputType = InputType.TYPE_CLASS_TEXT; background = shape(0x55202B40, 0x335EE7FF, 16)
+        inputType = InputType.TYPE_CLASS_TEXT; background = shape(0x221B3048, 0x5578DCFF, 16)
         setPadding(dp(16), dp(12), dp(16), dp(12)); layoutParams = lp(-1, -2, 0, 8, 0, 8)
     }
     private fun page(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(14), dp(22), dp(24)) }
@@ -439,7 +439,7 @@ class MainActivity : Activity() {
     private fun shell() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(0xFF07111F.toInt())
         }
         val fl = FrameLayout(this)
         content = fl
@@ -1397,7 +1397,7 @@ class MainActivity : Activity() {
 
     // ---------- SETTINGS ----------
     private fun settings(): View {
-        val homeColor = Color.rgb(33, 33, 33)
+        val homeColor = Color.TRANSPARENT
         val c = page().apply {
             setBackgroundColor(homeColor)
             setPadding(dp(24), dp(20), dp(24), dp(24))
@@ -1440,6 +1440,6 @@ class MainActivity : Activity() {
         updateCard.addView(installButton)
         c.addView(updateCard)
 
-        return scroll(c).apply { setBackgroundColor(homeColor) }
+        return scroll(c).apply { setBackgroundColor(Color.TRANSPARENT); isFillViewport = true }
     }
 }
