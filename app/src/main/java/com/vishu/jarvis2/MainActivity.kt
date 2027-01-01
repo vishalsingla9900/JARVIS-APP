@@ -1440,6 +1440,6 @@ class MainActivity : Activity() {
         updateCard.addView(installButton)
         c.addView(updateCard)
 
-        return scroll(c).apply { setBackgroundColor(Color.TRANSPARENT); isFillViewport = true }
+        return scroll(c).apply { setBackgroundColor(Color.TRANSPARENT); setFillViewport(true) }
     }
 }
